@@ -641,6 +641,11 @@ class AssessmentFlowTest {
         long id = draft();
         var created = questions.create(id, new QuestionRequest("Solve", 10, 0, "Easy", "Python", null, List.of(), QuestionType.CODING, null, coding));
         assertThat(questions.list(id).getFirst().coding().testCases()).hasSize(2);
+        tx.executeWithoutResult(status -> {
+            var q = em.find(Question.class, created.id());
+            q.getCodingProblem().setVerifiedAt(Instant.now());
+            q.getCodingProblem().setVerifiedLanguage("python");
+        });
         questions.publish(id); assign(id); login(candidateEmail, "CANDIDATE");
         var started = submissions.start(id, new StartSubmissionRequest(applicationId));
         assertThat(started.questions().getFirst().coding().harness()).isNull();
@@ -663,6 +668,11 @@ class AssessmentFlowTest {
                         List.of(
                                 new com.smarthire.tenant.assessment.dto.request.CodingRequest.Case("1", "1", true),
                                 new com.smarthire.tenant.assessment.dto.request.CodingRequest.Case("2", "2", false)))));
+        tx.executeWithoutResult(status -> {
+            var q = em.find(Question.class, coding.id());
+            q.getCodingProblem().setVerifiedAt(Instant.now());
+            q.getCodingProblem().setVerifiedLanguage("python");
+        });
         questions.publish(id);
         assign(id);
         login(candidateEmail, "CANDIDATE");
