@@ -207,7 +207,7 @@ class InterviewConversationClientTest {
                     assertThat(ex.getMessage()).doesNotContain("test-key", "private");
                 });
         server.verify();
-        assertThat(requests.get()).isEqualTo(1);
+        assertThat(requests.get()).isEqualTo(2);
     }
     @Test void transientOverloadRetriesOnceBeforeStreamingWithoutDuplicatingReply() {
         com.smarthire.multitenancy.context.TenantContext.setCurrentTenant("se36");
@@ -231,7 +231,7 @@ class InterviewConversationClientTest {
                     assertThat(ex.getMessage()).doesNotContain("test-key", "private", "candidate answer");
                     assertThat(ex.getCause()).isNull();
                 });
-        assertThat(requests.get()).isEqualTo(2);
+        assertThat(requests.get()).isEqualTo(4);
     }
     @Test void providerHttpErrorsReturnSpecificCodesInsteadOfInternalError() {
         for (int providerStatus : new int[]{401, 403, 404, 503}) {

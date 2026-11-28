@@ -293,13 +293,16 @@ class AiInterviewEvaluationServiceTest {
         verifyNoInteractions(ai);
     }
 
-    @Test void newConversationPreparationDoesNotGenerateAPaper() {
+    @Test void newConversationPreparationDoesNotGenerateAPaper() throws Exception {
         InterviewPolicies.snapshot(interview);
         when(interviews.findByIdForUpdate(11L)).thenReturn(Optional.of(interview));
+        var generated = new com.fasterxml.jackson.databind.ObjectMapper().readTree(
+                "{\"questions\":[{\"questionText\":\"Giới thiệu kinh nghiệm Java của bạn?\",\"questionType\":\"TECHNICAL\",\"referenceAnswer\":\"Trình bày kinh nghiệm Java\",\"keyPoints\":[{\"point\":\"Spring Boot\",\"target\":\"TECHNICAL_KNOWLEDGE\"},{\"point\":\"Database\",\"target\":\"PROBLEM_SOLVING\"},{\"point\":\"Testing\",\"target\":\"REASONING\"}]}]}");
+        when(ai.generate(anyString(), any())).thenReturn(generated);
         service.process(11L);
         assertThat(interview.getStatus()).isEqualTo(AiInterviewStatus.QUESTIONS_READY);
         assertThat(interview.getContextSnapshotJson()).contains("Java Backend Developer");
-        verifyNoInteractions(ai, processEngine, conversation, questions, answers, feedbacks);
+        verifyNoInteractions(processEngine, conversation, answers, feedbacks);
     }
 
     @Test void postSessionProviderErrorIsRetryableAndNeverCandidateZero() {

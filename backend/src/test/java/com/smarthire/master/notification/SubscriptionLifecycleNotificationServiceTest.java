@@ -114,7 +114,7 @@ class SubscriptionLifecycleNotificationServiceTest {
                 .planId(2L)
                 .planNameSnapshot("Chuyên Nghiệp")
                 .status("ACTIVE")
-                .endsAt(LocalDateTime.now().plusDays(6).plusHours(2))
+                .endsAt(java.time.LocalDate.now().plusDays(6).atTime(23, 59))
                 .autoRenew(true)
                 .build();
 
@@ -126,7 +126,7 @@ class SubscriptionLifecycleNotificationServiceTest {
                 eq("SUBSCRIPTION_EXPIRY_7D"), anyString(), anyString(), anyMap(), any(Instant.class));
 
         // 3D window (2-3 days left)
-        sub7.setEndsAt(LocalDateTime.now().plusDays(3).plusHours(1));
+        sub7.setEndsAt(java.time.LocalDate.now().plusDays(3).atTime(23, 59));
         assertThat(service.notifyUpcomingExpiry(sub7, plan, tenant)).isTrue();
         verify(masterNotificationService).sendSubscriptionLifecycleEmail(
                 eq(tenant), eq("SUBSCRIPTION_EXPIRY_3D"), anyString(), anyString(), anyMap());

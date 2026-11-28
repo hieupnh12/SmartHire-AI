@@ -78,6 +78,7 @@ class AiInterviewCandidateTest {
 
     private void owned() {
         asCandidate();
+        interview.setContextSnapshotJson("{\"questionsApproved\":true,\"proctorApproved\":true}");
         when(interviews.findByIdForUpdate(11L)).thenReturn(Optional.of(interview));
     }
 
@@ -88,6 +89,7 @@ class AiInterviewCandidateTest {
 
     private void ownsApplicationAndInterview() {
         ownsApplication();
+        interview.setContextSnapshotJson("{\"questionsApproved\":true,\"proctorApproved\":true}");
         when(interviews.findByIdForUpdate(11L)).thenReturn(Optional.of(interview));
     }
 
@@ -112,7 +114,7 @@ class AiInterviewCandidateTest {
         interview.setConfigSnapshotJson("{\"policy\":{\"schemaVersion\":2,\"processes\":[{\"key\":\"COMMUNICATION\",\"enabled\":true,\"order\":1,\"config\":{\"questionCount\":1}}]}}");
         when(questions.findByAiInterview_IdOrderByQuestionOrderAscIdAsc(11L)).thenReturn(List.of(question));
         assertThat(service.generate(11L).status()).isEqualTo(AiInterviewStatus.GENERATING);
-        verify(questions, never()).deleteAll(any());
+        verify(questions).deleteAll(List.of(question));
         assertThat(interview.getAttemptNumber()).isEqualTo(1);
     }
 
@@ -230,11 +232,9 @@ class AiInterviewCandidateTest {
     }
 
     @Test void requestStartBeginsReadyAttempt() {
-        when(consents.findByAiInterview_Id(11L)).thenReturn(Optional.of(AiInterviewConsent.builder().accepted(true).build()));
-        ownsApplicationAndInterview();
+        ownsApplication();
         when(interviews.findByApplication_IdOrderByIdDesc(7L)).thenReturn(List.of(interview));
-        when(questions.findByAiInterview_IdOrderByQuestionOrderAscIdAsc(11L)).thenReturn(List.of(question));
-        assertThat(service.requestStart(7L).status()).isEqualTo(AiInterviewStatus.IN_PROGRESS);
+        assertThat(service.requestStart(7L).status()).isEqualTo(AiInterviewStatus.QUESTIONS_READY);
         verifyNoInteractions(invitations);
     }
 
@@ -256,9 +256,11 @@ class AiInterviewCandidateTest {
         when(interviews.findByApplication_IdOrderByIdDesc(7L)).thenReturn(List.of(interview));
         when(questions.findByAiInterview_IdOrderByQuestionOrderAscIdAsc(11L)).thenReturn(List.of(question));
         var response = service.requestStart(7L);
-        assertThat(response.status()).isEqualTo(AiInterviewStatus.IN_PROGRESS);
+        assertThat(response.status()).isEqualTo(AiInterviewStatus.QUESTIONS_READY);
         assertThat(response.passingScore()).isEqualByComparingTo("70");
-        assertThat(response.expiresAt()).isNotNull();
+        var started = service.start(11L);
+        assertThat(started.status()).isEqualTo(AiInterviewStatus.IN_PROGRESS);
+        assertThat(started.expiresAt()).isNotNull();
     }
 
     @Test void lateAnswerSubmitsSavedPaperAndRejectsNewContent() {
@@ -531,8 +533,8 @@ class AiInterviewCandidateTest {
         if (InterviewPolicies.voiceEnabled(interview)) when(consents.findByAiInterview_Id(11L))
                 .thenReturn(Optional.of(AiInterviewConsent.builder().accepted(true).build()));
         assertThat(service.start(11L).status()).isEqualTo(AiInterviewStatus.IN_PROGRESS);
-        assertThat(interview.getStartedAt()).isNull(); assertThat(interview.getExpiresAt()).isNull();
-        verify(conversation, never()).initialize(any()); verify(processEngine, never()).start(any());
+        assertThat(interview.getStartedAt()).isNull(); assertThat(interview.getExpiresAt()).isNotNull();
+        verify(conversation).initialize(interview); verify(processEngine, never()).start(any());
         assertThatThrownBy(() -> service.complete(11L)).isInstanceOfSatisfying(BusinessException.class,
                 ex -> assertThat(ex.getCode()).isEqualTo("AI_CONVERSATION_PREPARING"));
         assertThat(service.start(11L).status()).isEqualTo(AiInterviewStatus.IN_PROGRESS);
