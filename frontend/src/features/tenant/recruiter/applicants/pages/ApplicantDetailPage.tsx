@@ -32,6 +32,7 @@ import { CvFilePreview } from "@/components/shared/CvFilePreview";
 import { Skeleton, SkeletonCard } from "@/components/ux/Skeleton";
 import { useLocale, useT, type TranslateFn } from "@/i18n";
 import { ApplicantRounds } from "@/features/tenant/recruiter/applicants/components/ApplicantRounds";
+import { SendAssessmentPanel } from "@/features/tenant/recruiter/applicants/components/SendAssessmentPanel";
 import { HiringDecisionPanel } from "@/features/tenant/recruiter/applicants/components/HiringDecisionPanel";
 import {
   ApplicantStatusPill,
@@ -512,7 +513,7 @@ export function ApplicantDetailPage() {
                   </div>
                 </div>
 
-                {/* 4 KPI Summary Tiles */}
+                {/* 4 KPI Summary Tiles: Vòng 1 (CV) -> Vòng 2 (Assessment) -> Vòng 3 (AI Interview) -> Đánh giá chung */}
                 <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                   <KpiBox
                     label={t("recruiter.ops.applicants.rounds.cvScreening")}
@@ -533,18 +534,6 @@ export function ApplicantDetailPage() {
                     tone={rounds?.cv.passed === true ? "pass" : rounds?.cv.passed === false ? "fail" : undefined}
                   />
                   <KpiBox
-                    label={t("recruiter.ops.applicants.rounds.aiInterview")}
-                    value={
-                      rounds?.aiInterview.score != null
-                        ? t("recruiter.ops.applicants.rounds.scoreOutOf100Pts", {
-                            score: formatScreeningScore(rounds.aiInterview.score),
-                          })
-                        : roundStatusSummary(t, rounds?.aiInterview.status, rounds?.aiInterview.passed)
-                    }
-                    hint={roundStatusSummary(t, rounds?.aiInterview.status, rounds?.aiInterview.passed)}
-                    tone={rounds?.aiInterview.passed === true ? "pass" : rounds?.aiInterview.passed === false ? "fail" : undefined}
-                  />
-                  <KpiBox
                     label={t("recruiter.ops.applicants.rounds.assessment")}
                     value={
                       rounds?.assessment.score != null
@@ -555,6 +544,18 @@ export function ApplicantDetailPage() {
                     }
                     hint={roundStatusSummary(t, rounds?.assessment.status, rounds?.assessment.passed)}
                     tone={rounds?.assessment.passed === true ? "pass" : rounds?.assessment.passed === false ? "fail" : undefined}
+                  />
+                  <KpiBox
+                    label={t("recruiter.ops.applicants.rounds.aiInterview")}
+                    value={
+                      rounds?.aiInterview.score != null
+                        ? t("recruiter.ops.applicants.rounds.scoreOutOf100Pts", {
+                            score: formatScreeningScore(rounds.aiInterview.score),
+                          })
+                        : roundStatusSummary(t, rounds?.aiInterview.status, rounds?.aiInterview.passed)
+                    }
+                    hint={roundStatusSummary(t, rounds?.aiInterview.status, rounds?.aiInterview.passed)}
+                    tone={rounds?.aiInterview.passed === true ? "pass" : rounds?.aiInterview.passed === false ? "fail" : undefined}
                   />
                   <KpiBox
                     label={t("recruiter.ops.applicants.detail.overallEvalLabel")}
@@ -656,7 +657,14 @@ export function ApplicantDetailPage() {
                         <ApplicationPipeline status={detail.status} />
                       </div>
                       <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-alt)]/50 p-4">
-                        <ApplicantRounds rounds={detail.rounds} gate={detail.gateScore} />
+                        <ApplicantRounds
+                          rounds={detail.rounds}
+                          gate={detail.gateScore}
+                          applicationId={detail.id}
+                          jobId={detail.jobId}
+                          status={detail.status}
+                          onActionComplete={refreshAll}
+                        />
                       </div>
                     </div>
                   ) : (
@@ -724,6 +732,9 @@ export function ApplicantDetailPage() {
               </div>
 
               <CvScreeningDecision applicationId={detail.id} onDecided={refreshAll} />
+              {(detail.status === "ASSESSMENT" || detail.rounds?.cv.passed) && (
+                <SendAssessmentPanel detail={detail} onSent={refreshAll} />
+              )}
               <HiringDecisionPanel detail={detail} onChanged={refreshAll} />
             </div>
           )}

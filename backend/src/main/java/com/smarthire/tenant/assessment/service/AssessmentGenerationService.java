@@ -28,6 +28,7 @@ public class AssessmentGenerationService {
     private final QuestionRepository questions;
     private final OptionRepository options;
     private final ApplicationRepository applications;
+    private final AiInterviewRepository aiInterviews;
     private final NotificationRepository notifications;
     private final EmailOutboxRepository outbox;
     private final CvAccess access;
@@ -41,13 +42,19 @@ public class AssessmentGenerationService {
     private RecruitmentStageRepository stages;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private AssessmentGradingService grading;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SubmissionRepository submissions;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.smarthire.tenant.notification.email.TenantEmailRenderer emailRenderer;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.smarthire.multitenancy.service.TenantPublicUrlService publicUrls;
 
     public AssessmentGenerationService(JobRepository jobs, JobTestRepository tests, JobSkillRepository skills,
             QuestionRepository questions, OptionRepository options, ApplicationRepository applications,
-            NotificationRepository notifications, EmailOutboxRepository outbox,
+            AiInterviewRepository aiInterviews, NotificationRepository notifications, EmailOutboxRepository outbox,
             CvAccess access, AssessmentMapper mapper, ObjectMapper json, NotificationPreferenceService preferences) {
         this.jobs = jobs; this.tests = tests; this.skills = skills; this.questions = questions; this.options = options;
-        this.applications = applications; this.notifications = notifications;
+        this.applications = applications; this.aiInterviews = aiInterviews; this.notifications = notifications;
         this.outbox = outbox; this.access = access; this.mapper = mapper; this.json = json; this.preferences = preferences;
     }
 
@@ -79,10 +86,21 @@ public class AssessmentGenerationService {
         // or reported via automation_status.
         job.setAssessmentConfigJson(json.valueToTree(config));
 
-        if (config.autoGradingEnabled() != null) {
+        if (config.autoGradingEnabled() != null || config.strictProctorEnabled() != null) {
             var jobTests = tests.findByJob_IdOrderByIdDesc(jobId);
+            String cleanMeetUrl = blankToNull(config.proctorMeetUrl());
             for (var t : jobTests) {
-                t.setAutoGradingEnabled(config.autoGradingEnabled());
+                if (config.autoGradingEnabled() != null) {
+                    t.setAutoGradingEnabled(config.autoGradingEnabled());
+                }
+                if (config.strictProctorEnabled() != null && !AssessmentDemoSeedService.isDemoPaper(t)) {
+                    boolean alreadyStarted = submissions != null
+                            && submissions.existsByTest_IdAndStatusNot(t.getId(), TestSubmissionStatus.NOT_STARTED);
+                    if (!alreadyStarted) {
+                        t.setStrictProctorEnabled(config.strictProctorEnabled());
+                        t.setProctorMeetUrl(cleanMeetUrl);
+                    }
+                }
             }
             tests.saveAll(jobTests);
 
@@ -111,6 +129,19 @@ public class AssessmentGenerationService {
         if (application.getJob().getId() != jobId) {
             throw invalid("Hồ sơ ứng viên không thuộc vị trí này");
         }
+        if (application.getArchivedAt() != null || application.getWithdrawnAt() != null
+                || com.smarthire.tenant.applicant.service.ApplicationClosureService.closed(application.getStatus())) {
+            throw new BusinessException("Hồ sơ không đủ điều kiện để giao bài Assessment", HttpStatus.CONFLICT, "APPLICATION_NOT_ELIGIBLE");
+        }
+        if (application.getCvScreeningStatus() != CvScreeningStatus.PASSED) {
+            throw new BusinessException("Ứng viên phải vượt qua vòng lọc CV trước khi giao bài Assessment", HttpStatus.CONFLICT, "CV_SCREENING_NOT_PASSED");
+        }
+        if (!aiInterviews.existsByApplication_IdAndStatus(applicationId, AiInterviewStatus.PASSED)) {
+            throw new BusinessException("Ứng viên phải vượt qua vòng Phỏng vấn AI trước khi giao bài Assessment", HttpStatus.CONFLICT, "AI_INTERVIEW_NOT_PASSED");
+        }
+        if (application.getStatus() != ApplicationStatus.ASSESSMENT && application.getStatus() != ApplicationStatus.INTERVIEW) {
+            throw new BusinessException("Hồ sơ chưa ở vòng Assessment", HttpStatus.CONFLICT, "APPLICATION_NOT_ELIGIBLE");
+        }
         if (tests.existsByAssignedApplication_Id(applicationId)) {
             throw invalid("Ứng viên này đã có bài đánh giá riêng");
         }
@@ -133,11 +164,14 @@ public class AssessmentGenerationService {
             }
             applications.save(application);
         }
-        String path = "/candidate/assessments?applicationId=" + applicationId;
+        String path = "/assessments?applicationId=" + applicationId;
         String title = "Bài Assessment đã sẵn sàng";
         String body = "Bạn đã được giao bài đánh giá năng lực cho vị trí " + test.getJob().getTitle()
                 + ". Bài \"" + test.getTitle() + "\" đã được tạo riêng cho bạn. Thời gian làm bài "
-                + test.getDurationMinutes() + " phút, tính từ lúc bắt đầu.";
+                + test.getDurationMinutes() + " phút, tính từ lúc bắt đầu."
+                + (test.isStrictProctorEnabled()
+                        ? " Lưu ý: Bài thi áp dụng Giám sát trực tiếp (Strict Live Proctoring) — bạn cần quét mã QR vào phòng Meet bằng điện thoại phụ góc 45° và chờ Giám sát viên duyệt trước khi bắt đầu."
+                        : "");
         if (!preferences.webOff(application.getCandidate(), NotificationCategory.ASSESSMENT)) {
             notifications.save(Notification.builder().candidate(application.getCandidate()).type("ASSESSMENT_INVITATION")
                     .title(title).body(body).payloadJson("{\"testId\":" + test.getId() + ",\"applicationId\":" + applicationId
@@ -145,9 +179,31 @@ public class AssessmentGenerationService {
         }
         if (application.getCandidate().getEmail() != null && !application.getCandidate().getEmail().isBlank()
                 && !preferences.emailOff(application.getCandidate(), NotificationCategory.ASSESSMENT)) {
+            String subject = title + " — " + test.getJob().getTitle();
+            String link = publicUrls != null ? publicUrls.path(path) : null;
+            String htmlBody = null;
+            if (emailRenderer != null) {
+                String brand = com.smarthire.multitenancy.service.TenantPublicUrlService.brandOrDefault(publicUrls);
+                var model = com.smarthire.tenant.notification.email.TenantEmailModel.builder()
+                        .brand(brand)
+                        .title(subject)
+                        .badgeText("Vòng Đánh Giá Chuyên Môn")
+                        .badgeColor("blue")
+                        .headline("Bài Đánh Giá Năng Lực Đã Sẵn Sàng")
+                        .recipientName(application.getCandidate().getFullName())
+                        .paragraphs(java.util.List.of(body))
+                        .details(java.util.List.of(
+                                new com.smarthire.tenant.notification.email.TenantEmailModel.DetailRow("Vị trí tuyển dụng", test.getJob().getTitle()),
+                                new com.smarthire.tenant.notification.email.TenantEmailModel.DetailRow("Tên bài đánh giá", test.getTitle()),
+                                new com.smarthire.tenant.notification.email.TenantEmailModel.DetailRow("Thời gian làm bài", test.getDurationMinutes() + " phút")))
+                        .ctaLabel("Làm Bài Assessment")
+                        .ctaUrl(link)
+                        .build();
+                htmlBody = emailRenderer.renderHtml("tenant-invitation.html", model);
+            }
             outbox.save(EmailOutbox.builder().purpose("ASSESSMENT_INVITATION")
-                    .toEmail(application.getCandidate().getEmail()).subject(title + " — " + test.getJob().getTitle())
-                    .body(body + "\n\nĐăng nhập vào workspace để mở mục Bài đánh giá.")
+                    .toEmail(application.getCandidate().getEmail()).subject(subject)
+                    .body(htmlBody != null ? htmlBody : (body + "\n\nĐăng nhập vào workspace để mở mục Bài đánh giá."))
                     .status(NotificationStatus.PENDING).attempts(0).build());
         }
         return mapper.response(test);
@@ -157,7 +213,9 @@ public class AssessmentGenerationService {
     public List<Long> eligibleApplications(long jobId) {
         return applications.findByJob_IdOrderByIdDesc(jobId).stream()
                 .filter(a -> a.getStatus() == ApplicationStatus.ASSESSMENT && a.getArchivedAt() == null && a.getWithdrawnAt() == null)
-                .map(Application::getId).toList();
+                .map(Application::getId)
+                .filter(id -> aiInterviews.existsByApplication_IdAndStatus(id, AiInterviewStatus.PASSED))
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -181,11 +239,12 @@ public class AssessmentGenerationService {
                 || application.getArchivedAt() != null || application.getWithdrawnAt() != null
                 || application.getJob().getDeletedAt() != null || tests.existsByAssignedApplication_Id(id)) return false;
         var config = readConfig(application.getJob());
-        if (config == null || !config.autoAssign()) return false;
+        if (config == null || !config.autoAssign()
+                || !aiInterviews.existsByApplication_IdAndStatus(id, AiInterviewStatus.PASSED)) return false;
         JobTest test = create(application.getJob(), config, application, application.getJob().getCreatedBy());
-        String path = "/candidate/assessments?applicationId=" + id;
+        String path = "/assessments?applicationId=" + id;
         String title = "Bài Assessment đã sẵn sàng";
-        String body = "Bạn đã vượt qua vòng lọc CV cho vị trí " + test.getJob().getTitle()
+        String body = "Bạn đã vượt qua AI Interview cho vị trí " + test.getJob().getTitle()
                 + ". Bài \"" + test.getTitle() + "\" đã được tạo riêng cho bạn. Thời gian làm bài "
                 + test.getDurationMinutes() + " phút, tính từ lúc bắt đầu.";
         if (!preferences.webOff(application.getCandidate(), NotificationCategory.ASSESSMENT)) {
@@ -195,9 +254,31 @@ public class AssessmentGenerationService {
         }
         if (application.getCandidate().getEmail() != null && !application.getCandidate().getEmail().isBlank()
                 && !preferences.emailOff(application.getCandidate(), NotificationCategory.ASSESSMENT)) {
+            String subject = title + " — " + test.getJob().getTitle();
+            String link = publicUrls != null ? publicUrls.path(path) : null;
+            String htmlBody = null;
+            if (emailRenderer != null) {
+                String brand = com.smarthire.multitenancy.service.TenantPublicUrlService.brandOrDefault(publicUrls);
+                var model = com.smarthire.tenant.notification.email.TenantEmailModel.builder()
+                        .brand(brand)
+                        .title(subject)
+                        .badgeText("Vòng Đánh Giá Chuyên Môn")
+                        .badgeColor("blue")
+                        .headline("Bài Đánh Giá Năng Lực Đã Sẵn Sàng")
+                        .recipientName(application.getCandidate().getFullName())
+                        .paragraphs(java.util.List.of(body))
+                        .details(java.util.List.of(
+                                new com.smarthire.tenant.notification.email.TenantEmailModel.DetailRow("Vị trí tuyển dụng", test.getJob().getTitle()),
+                                new com.smarthire.tenant.notification.email.TenantEmailModel.DetailRow("Tên bài đánh giá", test.getTitle()),
+                                new com.smarthire.tenant.notification.email.TenantEmailModel.DetailRow("Thời gian làm bài", test.getDurationMinutes() + " phút")))
+                        .ctaLabel("Làm Bài Assessment")
+                        .ctaUrl(link)
+                        .build();
+                htmlBody = emailRenderer.renderHtml("tenant-invitation.html", model);
+            }
             outbox.save(EmailOutbox.builder().purpose("ASSESSMENT_INVITATION")
-                    .toEmail(application.getCandidate().getEmail()).subject(title + " — " + test.getJob().getTitle())
-                    .body(body + "\n\nĐăng nhập vào workspace để mở mục Bài đánh giá.")
+                    .toEmail(application.getCandidate().getEmail()).subject(subject)
+                    .body(htmlBody != null ? htmlBody : (body + "\n\nĐăng nhập vào workspace để mở mục Bài đánh giá."))
                     .status(NotificationStatus.PENDING).attempts(0).build());
         }
         return true;
@@ -212,7 +293,10 @@ public class AssessmentGenerationService {
                 .durationMinutes(config.durationMinutes()).objectiveDurationMinutes(config.objectiveDurationMinutes())
                 .passingScore(BigDecimal.valueOf(total).multiply(BigDecimal.valueOf(config.passingPercent()))
                         .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP))
+                .codingTestWeightPercent(config.codingTestWeightPercent() != null ? config.codingTestWeightPercent() : 80)
                 .autoGradingEnabled(Boolean.TRUE.equals(config.autoGradingEnabled()))
+                .strictProctorEnabled(Boolean.TRUE.equals(config.strictProctorEnabled()))
+                .proctorMeetUrl(blankToNull(config.proctorMeetUrl()))
                 .origin(TestOrigin.GENERATED)
                 .status(application == null ? TestStatus.DRAFT : TestStatus.PUBLISHED).build();
         tests.save(test);
@@ -248,9 +332,12 @@ public class AssessmentGenerationService {
     private List<Selected> select(Job job, AssessmentConfigRequest config) {
         validate(job, config);
         if (config.objectiveDurationMinutes() != null && config.objectiveDurationMinutes() >= config.durationMinutes()) throw invalid("Objective duration must be less than total duration");
-        var pool = new ArrayList<>(questions.findAll().stream().filter(q -> !q.isBankArchived()
-                && (q.getTest() == null || q.getTest().getStatus() != TestStatus.ARCHIVED))
-                .filter(q -> q.getTest() == null || q.getTest().getAssignedApplication() == null).toList());
+        var pool = new ArrayList<>(questions.findAll().stream()
+                .filter(q -> !q.isBankArchived())
+                .filter(q -> q.getTest() != null && q.getTest().getJob() != null && q.getTest().getJob().getId().equals(job.getId()))
+                .filter(q -> q.getTest().getStatus() == TestStatus.PUBLISHED)
+                .filter(q -> q.getTest().getAssignedApplication() == null)
+                .toList());
         Collections.shuffle(pool);
         var selected = new ArrayList<Selected>();
         var used = new HashSet<String>();
@@ -279,6 +366,10 @@ public class AssessmentGenerationService {
     }
 
     private void validate(Job job, AssessmentConfigRequest config) {
+        if (config.autoAssign() && Boolean.TRUE.equals(config.strictProctorEnabled())) {
+            throw invalid("Không thể bật đồng thời Tự động giao đề và Giám sát trực tiếp (Strict Live Proctoring). "
+                    + "Chế độ Giám sát trực tiếp yêu cầu nhà tuyển dụng chủ động giao đề theo khung giờ đã hẹn.");
+        }
         var names = skills.findByJob_IdOrderByIdAsc(job.getId()).stream().map(s -> s.getSkill().getName().trim().toLowerCase(Locale.ROOT)).toList();
         if (config.sections() == null || config.sections().isEmpty()
                 || config.sections().stream().mapToInt(AssessmentConfigRequest.Section::count).sum() > 100) {
@@ -311,6 +402,10 @@ public class AssessmentGenerationService {
         access.requireJob(job);
         if (job.getDeletedAt() != null) throw invalid("Job is unavailable");
         return job;
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private BusinessException invalid(String message) {

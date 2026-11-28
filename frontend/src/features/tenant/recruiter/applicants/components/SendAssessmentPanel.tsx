@@ -3,6 +3,7 @@ import { useState } from "react";
 import { assessmentApi } from "@/api/tenant/assessmentApi";
 import { useT } from "@/i18n";
 import { getApiErrorMessage } from "@/lib/axios";
+import { toast } from "@/stores/toastStore";
 import { queryKeys } from "@/lib/query-keys";
 import { button, input, muted } from "@/features/tenant/recruiter/matching/components/rankingUi";
 import { Skeleton } from "@/components/ux/Skeleton";
@@ -13,7 +14,6 @@ export function SendAssessmentPanel({ detail, onSent }: { detail: ApplicationDet
   const t = useT();
   const client = useQueryClient();
   const [testId, setTestId] = useState<number | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   const tests = useQuery({
     queryKey: [...queryKeys.assessments.all(), "job", detail.jobId],
@@ -34,7 +34,7 @@ export function SendAssessmentPanel({ detail, onSent }: { detail: ApplicationDet
   const assignAndSend = useMutation({
     mutationFn: (id: number) => assessmentApi.assignToApplication(id, detail.id),
     onSuccess: async (result) => {
-      setNotice(
+      toast.success(
         result.emailSent
           ? t("recruiter.ops.applicants.sendAssessment.sentWithEmail")
           : t("recruiter.ops.applicants.sendAssessment.sentWithoutEmail"),
@@ -42,9 +42,14 @@ export function SendAssessmentPanel({ detail, onSent }: { detail: ApplicationDet
       await client.invalidateQueries({ queryKey: queryKeys.assessments.all() });
       onSent();
     },
+    onError: (err) => {
+      toast.error(getApiErrorMessage(err));
+    },
   });
 
   const isAssigned = selected?.assignedApplicationId === detail.id;
+  const aiInterviewPassed = detail.rounds?.aiInterview?.passed === true;
+  const canSend = detail.status === "ASSESSMENT" && aiInterviewPassed;
 
   return (
     <div className="space-y-3 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-container-low)] p-4">
@@ -84,7 +89,6 @@ export function SendAssessmentPanel({ detail, onSent }: { detail: ApplicationDet
               value={selected.id}
               onChange={(e) => {
                 setTestId(Number(e.target.value));
-                setNotice(null);
                 assignAndSend.reset();
               }}
             >
@@ -105,7 +109,8 @@ export function SendAssessmentPanel({ detail, onSent }: { detail: ApplicationDet
           <button
             className={`${button} inline-flex items-center gap-1.5`}
             type="button"
-            disabled={assignAndSend.isPending}
+            disabled={assignAndSend.isPending || !canSend}
+            title={!canSend ? t("recruiter.assessments.assigner.stageNotAllowedTooltip") : undefined}
             onClick={() => assignAndSend.mutate(selected.id)}
           >
             {assignAndSend.isPending ? (
@@ -125,11 +130,6 @@ export function SendAssessmentPanel({ detail, onSent }: { detail: ApplicationDet
         </div>
       )}
 
-      {notice && (
-        <p role="status" className="rounded-lg bg-[var(--color-primary-subtle)] p-2.5 text-xs text-[var(--color-primary)]">
-          {notice}
-        </p>
-      )}
       {assignAndSend.isError && (
         <p role="alert" className="text-xs text-red-600">
           {getApiErrorMessage(assignAndSend.error)}
