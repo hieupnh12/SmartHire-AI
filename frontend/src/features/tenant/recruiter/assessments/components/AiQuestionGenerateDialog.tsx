@@ -41,6 +41,7 @@ type Props = {
   skillOptions?: string[];
   defaultTopic?: string;
   jobContext?: string;
+  jobId?: number;
 };
 
 type Rubric = { referenceAnswer?: string; criteria?: { description: string; weight: number }[] };
@@ -177,6 +178,7 @@ export function AiQuestionGenerateDialog({
   skillOptions,
   defaultTopic = "",
   jobContext = "",
+  jobId,
 }: Props) {
   const t = useT();
   const helpText = t("recruiter.assessments.aiStudio.dialogHelp");
@@ -330,7 +332,7 @@ export function AiQuestionGenerateDialog({
           authoringMetadata: item.authoringMetadata,
         }));
       if (!picked.length) throw new Error(t("recruiter.assessments.aiStudio.pickAtLeastOneError"));
-      return questionBankApi.create(picked);
+      return questionBankApi.create(picked, { jobId, ready: true });
     },
     onSuccess: (saved) => {
       toast.success(
