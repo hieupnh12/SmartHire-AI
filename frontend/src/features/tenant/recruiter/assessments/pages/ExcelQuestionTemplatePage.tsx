@@ -26,7 +26,12 @@ import {
   ShieldCheck,
   Trash2,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { questionBankApi } from "@/api/tenant/questionBankApi";
+import { queryKeys } from "@/lib/query-keys";
+import { validateExcelQuestions } from "../utils/excelImportValidation";
+import { toQuestionRequest } from "../utils/assessmentQuestionRequest";
 import { Button } from "@/components/ux/Button";
 import { DetailDialog } from "@/components/ux/DetailDialog";
 import { t as globalT, useT, type TranslateFn } from "@/i18n";
@@ -44,6 +49,7 @@ import {
   type ViewId,
 } from "../constants/excelTemplateMock";
 import {
+  clearExcelQuestionDraft,
   hasExcelQuestionDraft,
   loadExcelQuestionDraft,
   saveExcelQuestionDraft,
@@ -792,7 +798,54 @@ function TypeSelect({
 
 export function ExcelQuestionTemplatePage() {
   const job = useRecruitmentJob();
-  return <ExcelQuestionEditor job={job} />;
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const t = useT();
+
+  const saveMutation = useMutation({
+    mutationFn: async (questions: BankQuestion[]) => {
+      const rows = validateExcelQuestions(questions, 5, t);
+      const body = rows
+        .filter((row) => !row.skipped)
+        .map((row, index) => ({
+          question: toQuestionRequest(row, index, 5),
+          authoringMetadata: { ...row.row, rubricJsonText: undefined, codingJsonText: undefined },
+        }));
+      await questionBankApi.create(body, { jobId: job.id, ready: true });
+    },
+    onSuccess: async (_, questions) => {
+      try {
+        clearExcelQuestionDraft(job.id);
+      } catch {}
+      await client.invalidateQueries({ queryKey: queryKeys.assessments.all() });
+      toast.success(
+        t("recruiter.assessments.bank.general.importSuccessTitle", { defaultValue: "Lưu vào ngân hàng thành công" }),
+        t("recruiter.assessments.bank.general.importSuccessDesc", {
+          count: questions.length,
+          defaultValue: `Đã lưu ${questions.length} câu hỏi vào ngân hàng của ${job.title}`,
+        }),
+      );
+      navigate(`/recruiter/jobs/${job.id}/assessments/question-bank`, { state: { savedQuestions: questions.length } });
+    },
+    onError: (err: unknown) => {
+      const msg = err instanceof Error ? err.message : "Không thể lưu câu hỏi vào ngân hàng";
+      toast.error("Lỗi lưu ngân hàng", msg);
+    },
+  });
+
+  return (
+    <ExcelQuestionEditor
+      job={job}
+      generalBank={{
+        initialQuestions: loadExcelQuestionDraft(job.id),
+        onSaveDraft: (questions) => saveExcelQuestionDraft(job.id, questions),
+        onSave: (questions) => saveMutation.mutateAsync(questions),
+        busy: saveMutation.isPending,
+        error: saveMutation.error,
+        customBankPath: `/recruiter/jobs/${job.id}/assessments/question-bank`,
+      }}
+    />
+  );
 }
 
 type GeneralBankEditor = {
@@ -801,6 +854,7 @@ type GeneralBankEditor = {
   onSave: (questions: BankQuestion[]) => Promise<void>;
   busy: boolean;
   error: unknown;
+  customBankPath?: string;
 };
 
 export function ExcelQuestionEditor({ job, generalBank }: {
@@ -811,7 +865,7 @@ export function ExcelQuestionEditor({ job, generalBank }: {
   const dictionaryRows = useMemo(() => getDictionaryRows(t), [t]);
   const jobId = job?.id ?? 0;
   const basePath = generalBank ? "/recruiter" : `/recruiter/jobs/${jobId}/assessments`;
-  const bankPath = generalBank ? "/recruiter/question-bank" : `${basePath}/question-bank`;
+  const bankPath = generalBank?.customBankPath ?? (generalBank ? "/recruiter/question-bank" : `${basePath}/question-bank`);
   const [validation, setValidation] = useState<string[]>([]);
   const validationRef = useRef<HTMLDivElement>(null);
   useEffect(() => {

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { assessmentApi } from "@/api/tenant/assessmentApi";
 import { useT } from "@/i18n";
 import { getApiErrorMessage } from "@/lib/axios";
+import { toast } from "@/stores/toastStore";
 import { queryKeys } from "@/lib/query-keys";
 import { button, input, muted } from "@/features/tenant/recruiter/matching/components/rankingUi";
 import { Skeleton } from "@/components/ux/Skeleton";
@@ -13,7 +14,6 @@ export function SendAssessmentPanel({ detail, onSent }: { detail: ApplicationDet
   const t = useT();
   const client = useQueryClient();
   const [testId, setTestId] = useState<number | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   const tests = useQuery({
     queryKey: [...queryKeys.assessments.all(), "job", detail.jobId],
@@ -34,13 +34,16 @@ export function SendAssessmentPanel({ detail, onSent }: { detail: ApplicationDet
   const assignAndSend = useMutation({
     mutationFn: (id: number) => assessmentApi.assignToApplication(id, detail.id),
     onSuccess: async (result) => {
-      setNotice(
+      toast.success(
         result.emailSent
           ? t("recruiter.ops.applicants.sendAssessment.sentWithEmail")
           : t("recruiter.ops.applicants.sendAssessment.sentWithoutEmail"),
       );
       await client.invalidateQueries({ queryKey: queryKeys.assessments.all() });
       onSent();
+    },
+    onError: (err) => {
+      toast.error(getApiErrorMessage(err));
     },
   });
 
@@ -84,7 +87,6 @@ export function SendAssessmentPanel({ detail, onSent }: { detail: ApplicationDet
               value={selected.id}
               onChange={(e) => {
                 setTestId(Number(e.target.value));
-                setNotice(null);
                 assignAndSend.reset();
               }}
             >
@@ -125,11 +127,6 @@ export function SendAssessmentPanel({ detail, onSent }: { detail: ApplicationDet
         </div>
       )}
 
-      {notice && (
-        <p role="status" className="rounded-lg bg-[var(--color-primary-subtle)] p-2.5 text-xs text-[var(--color-primary)]">
-          {notice}
-        </p>
-      )}
       {assignAndSend.isError && (
         <p role="alert" className="text-xs text-red-600">
           {getApiErrorMessage(assignAndSend.error)}

@@ -1,6 +1,7 @@
 package com.smarthire.tenant.assessment.controller;
 
 import com.smarthire.common.api.ApiResponse;
+import com.smarthire.tenant.assessment.dto.request.BankApproveBatchRequest;
 import com.smarthire.tenant.assessment.dto.request.BankArchiveRequest;
 import com.smarthire.tenant.assessment.dto.request.BankQuestionBatchRequest;
 import com.smarthire.tenant.assessment.dto.request.BankQuestionRequest;
@@ -78,8 +79,26 @@ public class QuestionBankController {
 
     @PostMapping("/create_questions")
     @Operation(summary = "Create 1-999 standalone questions atomically without creating an assessment (staff only)")
-    public ResponseEntity<ApiResponse<List<BankQuestionResponse>>> create(@Valid @RequestBody BankQuestionBatchRequest body) {
-        return ResponseEntity.status(201).body(ApiResponse.ok(service.create(body.questions())));
+    public ResponseEntity<ApiResponse<List<BankQuestionResponse>>> create(
+            @Valid @RequestBody BankQuestionBatchRequest body,
+            @RequestParam(required = false) Long jobId,
+            @RequestParam(required = false, defaultValue = "true") Boolean ready) {
+        return ResponseEntity.status(201).body(ApiResponse.ok(service.create(body.questions(), jobId, ready)));
+    }
+
+    @PostMapping("/approve_question/{id}")
+    @Operation(summary = "Approve a bank question and mark it published/ready (staff only)")
+    public ApiResponse<BankQuestionResponse> approve(@PathVariable long id) {
+        return ApiResponse.ok(service.approve(id));
+    }
+
+    @PostMapping("/approve_questions")
+    @Operation(summary = "Batch approve bank questions into published/ready status (staff only)")
+    public ApiResponse<Void> approveBatch(
+            @Valid @RequestBody BankApproveBatchRequest body,
+            @RequestParam(required = false) Long jobId) {
+        service.approveBatch(body.questionIds(), jobId);
+        return ApiResponse.ok(null);
     }
 
     @PutMapping("/update_question/{id}")

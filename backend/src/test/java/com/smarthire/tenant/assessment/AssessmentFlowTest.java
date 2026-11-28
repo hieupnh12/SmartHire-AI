@@ -141,7 +141,7 @@ class AssessmentFlowTest {
         });
         bank.create(List.of(new BankQuestionRequest(new QuestionRequest("Bank source " + jobId, 3, 0,
                 "Easy", skillName, "Explanation", List.of(new QuestionRequest.OptionRequest("Yes", true),
-                new QuestionRequest.OptionRequest("No", false)), QuestionType.MCQ), null)));
+                new QuestionRequest.OptionRequest("No", false)), QuestionType.MCQ), null)), jobId, true);
         return new AssessmentConfigRequest(30, 70, automatic, List.of(
                 new AssessmentConfigRequest.Section(skillName, QuestionType.MCQ, "Easy", 1, 10)));
     }
@@ -155,7 +155,7 @@ class AssessmentFlowTest {
         String skill = "Skill-" + jobId;
         bank.create(List.of(new BankQuestionRequest(new QuestionRequest("Second source " + jobId, 1, 0,
                 "Easy", skill, null, List.of(new QuestionRequest.OptionRequest("Yes", true),
-                new QuestionRequest.OptionRequest("No", false)), QuestionType.MCQ), null)));
+                new QuestionRequest.OptionRequest("No", false)), QuestionType.MCQ), null)), jobId, true);
         var config = new AssessmentConfigRequest(17, 60, true, List.of(
                 new AssessmentConfigRequest.Section(skill, QuestionType.MCQ, "Easy", 2, 3)));
         generation.saveConfig(jobId, config);

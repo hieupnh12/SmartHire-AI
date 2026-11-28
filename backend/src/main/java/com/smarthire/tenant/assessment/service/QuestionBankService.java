@@ -26,6 +26,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.smarthire.domain.enums.TestOrigin;
+import com.smarthire.domain.tenant.entity.Job;
+import com.smarthire.domain.tenant.entity.JobTest;
+import com.smarthire.domain.tenant.repository.JobRepository;
+import com.smarthire.domain.tenant.repository.JobTestRepository;
 import com.smarthire.domain.tenant.repository.JobSkillRepository;
 
 @Service
@@ -37,11 +42,14 @@ public class QuestionBankService {
     private final CvAccess access;
     private final AssessmentMapper mapper;
     private final JobSkillRepository jobSkills;
+    private final JobRepository jobs;
+    private final JobTestRepository tests;
 
     @org.springframework.beans.factory.annotation.Autowired
     public QuestionBankService(QuestionRepository questions, OptionRepository options, SkillRepository skills,
             QuestionSkillRepository questionSkills, CvAccess access, AssessmentMapper mapper,
-            @org.springframework.beans.factory.annotation.Autowired(required = false) JobSkillRepository jobSkills) {
+            @org.springframework.beans.factory.annotation.Autowired(required = false) JobSkillRepository jobSkills,
+            JobRepository jobs, JobTestRepository tests) {
         this.questions = questions;
         this.options = options;
         this.skills = skills;
@@ -49,11 +57,13 @@ public class QuestionBankService {
         this.access = access;
         this.mapper = mapper;
         this.jobSkills = jobSkills;
+        this.jobs = jobs;
+        this.tests = tests;
     }
 
     public QuestionBankService(QuestionRepository questions, OptionRepository options, SkillRepository skills,
             QuestionSkillRepository questionSkills, CvAccess access, AssessmentMapper mapper) {
-        this(questions, options, skills, questionSkills, access, mapper, null);
+        this(questions, options, skills, questionSkills, access, mapper, null, null, null);
     }
 
     @Transactional(readOnly = true)
@@ -115,28 +125,8 @@ public class QuestionBankService {
             var job = test.join("job", jakarta.persistence.criteria.JoinType.LEFT);
 
             if (jobId != null) {
-                var jobPredicateList = new java.util.ArrayList<jakarta.persistence.criteria.Predicate>();
-                jobPredicateList.add(cb.equal(job.get("id"), jobId));
-
-                List<String> jobSkillNames = List.of();
-                if (jobSkills != null) {
-                    jobSkillNames = jobSkills.findByJob_IdOrderByIdAsc(jobId).stream()
-                            .map(js -> js.getSkill() != null ? js.getSkill().getName() : null)
-                            .filter(name -> name != null && !name.isBlank())
-                            .map(String::trim)
-                            .map(String::toLowerCase)
-                            .distinct()
-                            .toList();
-                }
-
-                if (!jobSkillNames.isEmpty()) {
-                    var notBankArchived = cb.or(cb.isNull(root.get("bankArchived")), cb.isFalse(root.get("bankArchived")));
-                    var notTestArchived = cb.or(cb.isNull(test.get("status")), cb.notEqual(test.get("status"), TestStatus.ARCHIVED));
-                    var skillMatch = cb.lower(root.get("skill")).in(jobSkillNames);
-                    jobPredicateList.add(cb.and(notBankArchived, notTestArchived, skillMatch));
-                }
-
-                predicates.add(cb.or(jobPredicateList.toArray(jakarta.persistence.criteria.Predicate[]::new)));
+                // Chỉ lấy câu hỏi được tạo riêng cho đúng jobId này
+                predicates.add(cb.equal(job.get("id"), jobId));
             }
 
             if ("favorites".equalsIgnoreCase(collection)) {
@@ -235,11 +225,27 @@ public class QuestionBankService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public List<BankQuestionResponse> create(List<BankQuestionRequest> requests) {
+        return create(requests, null, true);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public List<BankQuestionResponse> create(List<BankQuestionRequest> requests, Long jobId, Boolean ready) {
         staff();
         // Validate the complete batch before writing; any later failure rolls back every row.
         requests.forEach(this::validate);
+
+        JobTest assignedTest = null;
+        if (jobId != null) {
+            boolean isReady = ready == null || ready;
+            assignedTest = getOrCreateJobBankTest(jobId, isReady);
+        }
+
+        final JobTest testContainer = assignedTest;
         return requests.stream().map(request -> {
             Question question = new Question();
+            if (testContainer != null) {
+                question.setTest(testContainer);
+            }
             QuestionService.apply(question, request.question());
             question.setAuthoringMetadata(metadata(request.authoringMetadata()));
             questions.save(question);
@@ -250,9 +256,62 @@ public class QuestionBankService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
+    public BankQuestionResponse approve(long id) {
+        staff();
+        Question question = editableQuestion(id);
+        JobTest currentTest = question.getTest();
+        if (currentTest != null && currentTest.getJob() != null) {
+            JobTest publishedTest = getOrCreateJobBankTest(currentTest.getJob().getId(), true);
+            question.setTest(publishedTest);
+        }
+        question.setBankArchived(false);
+        questions.save(question);
+        return response(question);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void approveBatch(List<Long> ids, Long jobId) {
+        staff();
+        if (ids == null || ids.isEmpty()) return;
+        JobTest publishedTest = jobId != null ? getOrCreateJobBankTest(jobId, true) : null;
+        for (Long id : ids.stream().distinct().toList()) {
+            Question question = editableQuestion(id);
+            if (publishedTest != null) {
+                question.setTest(publishedTest);
+            } else if (question.getTest() != null && question.getTest().getJob() != null) {
+                JobTest jobPublishedTest = getOrCreateJobBankTest(question.getTest().getJob().getId(), true);
+                question.setTest(jobPublishedTest);
+            }
+            question.setBankArchived(false);
+            questions.save(question);
+        }
+    }
+
+    private JobTest getOrCreateJobBankTest(Long jobId, boolean ready) {
+        Job job = jobs.findById(jobId).orElseThrow(() -> new BusinessException("Job not found", HttpStatus.NOT_FOUND, "JOB_NOT_FOUND"));
+        access.requireJob(job);
+        TestStatus targetStatus = ready ? TestStatus.PUBLISHED : TestStatus.DRAFT;
+        List<JobTest> existing = tests.findByJob_IdAndStatusOrderByIdDesc(jobId, targetStatus).stream()
+                .filter(t -> t.getAssignedApplication() == null)
+                .toList();
+        if (!existing.isEmpty()) {
+            return existing.get(0);
+        }
+        JobTest bankTest = JobTest.builder()
+                .job(job)
+                .title(job.getTitle() + " - " + (ready ? "Ngân hàng câu hỏi (Sẵn sàng)" : "Ngân hàng câu hỏi (Bản nháp)"))
+                .status(targetStatus)
+                .durationMinutes(60)
+                .origin(TestOrigin.AUTHORED)
+                .createdBy(access.actor())
+                .build();
+        return tests.save(bankTest);
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public BankQuestionResponse update(long id, BankQuestionRequest request) {
         staff();
-        Question question = standalone(id);
+        Question question = editableQuestion(id);
         validate(request);
         QuestionService.apply(question, request.question());
         question.setAuthoringMetadata(metadata(request.authoringMetadata()));
@@ -265,7 +324,7 @@ public class QuestionBankService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void archive(List<Long> ids, boolean archived) {
         staff();
-        var locked = ids.stream().distinct().sorted().map(this::standalone).toList();
+        var locked = ids.stream().distinct().sorted().map(this::editableQuestion).toList();
         locked.forEach(question -> question.setBankArchived(archived));
     }
 
@@ -275,11 +334,11 @@ public class QuestionBankService {
         access.actor();
     }
 
-    private Question standalone(long id) {
+    private Question editableQuestion(long id) {
         Question question = questions.findLockedById(id).orElseThrow(this::notFound);
-        if (question.getTest() != null) {
-            throw new BusinessException("Edit assessment questions in their original draft test",
-                    HttpStatus.CONFLICT, "BANK_QUESTION_IN_TEST");
+        if (question.getTest() != null && question.getTest().getAssignedApplication() != null) {
+            throw new BusinessException("Cannot edit question in an assigned candidate test",
+                    HttpStatus.CONFLICT, "BANK_QUESTION_IN_ASSIGNED_TEST");
         }
         return question;
     }

@@ -141,6 +141,13 @@ public class ApplicantController {
         return ApiResponse.ok(applicants.decideCvScreening(id, body.passed(), body.note()));
     }
 
+    @PostMapping("/applications/{id}/invite-ai-interview")
+    @Operation(summary = "Recruiter invites applicant to Round 3: AI Interview after Technical Assessment",
+            description = "Moves application from ASSESSMENT to INTERVIEW and sends AI interview invitation.")
+    public ApiResponse<ApplicationDetail> inviteAiInterview(@PathVariable long id) {
+        return ApiResponse.ok(applicants.inviteAiInterview(id));
+    }
+
     @PostMapping("/applications/{id}/reject")
     @Operation(summary = "Reject an application")
     public ApiResponse<ApplicationDetail> reject(@PathVariable long id, @RequestBody(required = false) StatusRequest body) {

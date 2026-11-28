@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import jakarta.validation.Valid;
+import com.smarthire.tenant.assessment.dto.request.CreateManualTestRequest;
 import com.smarthire.tenant.assessment.dto.request.JobTestRequest;
 import com.smarthire.tenant.assessment.dto.response.JobTestResponse;
 import com.smarthire.tenant.assessment.dto.response.JobTestPage;
@@ -40,6 +41,12 @@ public class AssessmentController {
             description = "Requires a staff JWT and its matching tenant. Does not create questions or candidate submissions.")
     public ResponseEntity<ApiResponse<JobTestResponse>> create(@Valid @RequestBody JobTestRequest request) {
         return ResponseEntity.status(201).body(ApiResponse.ok(assessmentService.create(request)));
+    }
+
+    @PostMapping("/create_manual_test")
+    @Operation(summary = "Create a manual JobTest with chosen questions from question bank (staff only)")
+    public ResponseEntity<ApiResponse<JobTestResponse>> createManual(@Valid @RequestBody CreateManualTestRequest request) {
+        return ResponseEntity.status(201).body(ApiResponse.ok(assessmentService.createManual(request)));
     }
 
     @GetMapping("/list_tenant_tests")

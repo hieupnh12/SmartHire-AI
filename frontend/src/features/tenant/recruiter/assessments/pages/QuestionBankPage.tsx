@@ -1,6 +1,6 @@
 import { useRecruitmentJob } from "../../jobs/components/JobRecruitmentWorkspace";
 import { useEffect, useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   Archive,
@@ -8,6 +8,7 @@ import {
   Bot,
   Briefcase,
   Check,
+  CheckCheck,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
@@ -35,6 +36,7 @@ import {
 } from "lucide-react";
 import { questionBankApi } from "@/api/tenant/questionBankApi";
 import { AiQuestionGenerateDialog } from "../components/AiQuestionGenerateDialog";
+import { CreateManualAssessmentDialog } from "../components/CreateManualAssessmentDialog";
 import { bankQuestionAuthoring } from "../utils/bankQuestionAuthoring";
 import { typeMeta, type BankQuestion as BankQuestionAuthoring } from "../constants/excelTemplateMock";
 import type { Question, TestStatus } from "@/api/types/assessment";
@@ -324,6 +326,7 @@ export function QuestionBankPage() {
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("content");
   const [menuKey, setMenuKey] = useState<string | null>(null);
   const [aiOpen, setAiOpen] = useState(false);
+  const [manualTestOpen, setManualTestOpen] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState<"skill" | "type" | "difficulty" | "sort" | "export" | null>(null);
   const [skillSearchQuery, setSkillSearchQuery] = useState("");
 
@@ -458,9 +461,7 @@ export function QuestionBankPage() {
       aiGenerated: isAiGenerated(item.authoringMetadata),
     }));
   }, [tests.data, job, t]);
-  const questionPath = (row: BankRow) => row.testId && row.jobId
-    ? `/recruiter/jobs/${row.jobId}/assessments/${row.testId}`
-    : `/recruiter/question-bank/${row.question.id}/edit`;
+  const questionPath = (row: BankRow) => `/recruiter/question-bank/${row.question.id}/edit?jobId=${job.id}`;
 
   const skillOptions = useMemo(() => {
     const list = tests.data?.skills ?? [];
@@ -501,6 +502,42 @@ export function QuestionBankPage() {
   };
   const readyCount = counts.ready;
   const coverage = counts.all ? Math.round((readyCount / counts.all) * 100) : 0;
+
+  const approveSingleMutation = useMutation({
+    mutationFn: (id: number) => questionBankApi.approve(id),
+    onSuccess: (data) => {
+      toast.success(
+        t("recruiter.assessments.bank.general.approveSuccessTitle", { defaultValue: "Phê duyệt thành công" }),
+        t("recruiter.assessments.bank.general.approveSuccessDesc", {
+          id: data.question.id,
+          defaultValue: `Đã đưa câu hỏi #${data.question.id} vào trạng thái Sẵn sàng`,
+        }),
+      );
+      void client.invalidateQueries({ queryKey: queryKeys.assessments.all() });
+    },
+    onError: (err: unknown) => {
+      const msg = err instanceof Error ? err.message : "Không thể phê duyệt câu hỏi";
+      toast.error(t("recruiter.assessments.bank.general.approveErrorTitle", { defaultValue: "Lỗi phê duyệt" }), msg);
+    },
+  });
+
+  const approveBatchMutation = useMutation({
+    mutationFn: (ids: number[]) => questionBankApi.approveBatch(ids, job.id),
+    onSuccess: () => {
+      toast.success(
+        t("recruiter.assessments.bank.general.approveBatchSuccessTitle", { defaultValue: "Phê duyệt hàng loạt thành công" }),
+        t("recruiter.assessments.bank.general.approveBatchSuccessDesc", {
+          defaultValue: "Các câu hỏi đã được chuyển sang trạng thái Sẵn sàng",
+        }),
+      );
+      setSelected([]);
+      void client.invalidateQueries({ queryKey: queryKeys.assessments.all() });
+    },
+    onError: (err: unknown) => {
+      const msg = err instanceof Error ? err.message : "Không thể phê duyệt câu hỏi";
+      toast.error(t("recruiter.assessments.bank.general.approveErrorTitle", { defaultValue: "Lỗi phê duyệt" }), msg);
+    },
+  });
 
   // Boundary clamping if totalPages shrinks below current page
   useEffect(() => {
@@ -1004,6 +1041,15 @@ export function QuestionBankPage() {
                   <Sparkles className="size-3.5" aria-hidden="true" />
                   <span>{t("recruiter.assessments.bank.general.aiGenerateBtn")}</span>
                 </Link>
+                <button
+                  type="button"
+                  onClick={() => setAiOpen(true)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--color-primary)]/30 bg-[var(--color-primary-soft)] px-3 text-xs font-semibold text-[var(--color-primary-hover)] hover:bg-[var(--color-primary)]/15 transition-all cursor-pointer whitespace-nowrap"
+                  title="Mở popup sinh nhanh bằng AI"
+                >
+                  <Sparkles className="size-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">Tạo nhanh</span>
+                </button>
 
                 {/* Dropdown Nhập/Xuất */}
                 <div className="relative" data-dropdown-root>
@@ -1027,6 +1073,26 @@ export function QuestionBankPage() {
                       <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                         {t("recruiter.assessments.bank.jobBank.dataTemplatesHeader")}
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveDropdown(null);
+                          setManualTestOpen(true);
+                        }}
+                        className="flex w-full items-start gap-2.5 rounded-xl p-2 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer text-left"
+                      >
+                        <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400 mt-0.5">
+                          <ClipboardList className="size-4" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                            {t("recruiter.assessments.bank.jobBank.createManualTestTitle", { defaultValue: "Tạo bài đánh giá thủ công" })}
+                          </p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            {t("recruiter.assessments.bank.jobBank.createManualTestDesc", { defaultValue: "Chọn câu hỏi từ ngân hàng (kể cả câu chờ duyệt) để tạo bài thi" })}
+                          </p>
+                        </div>
+                      </button>
                       <Link
                         to={`${basePath}/excel-template`}
                         onClick={() => setActiveDropdown(null)}
@@ -1192,9 +1258,26 @@ export function QuestionBankPage() {
                 </button>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Link to={basePath} className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-medium hover:bg-white/20">
-                  <ClipboardList className="size-3.5" /> {t("recruiter.assessments.bank.jobBank.addToAssessment")}
-                </Link>
+                <button
+                  type="button"
+                  disabled={approveBatchMutation.isPending}
+                  onClick={() => {
+                    const ids = selectedRows.map((r) => r.question.id);
+                    approveBatchMutation.mutate(ids);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors cursor-pointer"
+                >
+                  <CheckCircle2 className="size-3.5" />
+                  {t("recruiter.assessments.bank.general.approveSelectedAction", { defaultValue: "Duyệt đã chọn" })}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setManualTestOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors cursor-pointer"
+                >
+                  <ClipboardList className="size-3.5" />
+                  {t("recruiter.assessments.bank.jobBank.createManualTestWithSelected", { defaultValue: "Tạo bài thi từ đã chọn" })}
+                </button>
                 <Link to={`/recruiter/jobs/${job.id}/ai-interviews`} className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-medium hover:bg-white/20">
                   <Bot className="size-3.5" /> {t("recruiter.assessments.bank.jobBank.addToAiInterview")}
                 </Link>
@@ -1209,6 +1292,31 @@ export function QuestionBankPage() {
                   <Archive className="size-3.5" /> {t("recruiter.assessments.bank.general.archiveAction")}
                 </button>
               </div>
+            </div>
+          )}
+
+          {collection === "pending" && counts.pending > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/70 p-3 dark:border-amber-900/60 dark:bg-amber-950/30">
+              <div className="flex items-center gap-2">
+                <Clock className="size-4 text-amber-600 dark:text-amber-400" />
+                <span className="text-xs font-medium text-amber-800 dark:text-amber-300">
+                  {t("recruiter.assessments.bank.general.pendingNotice", { count: counts.pending, defaultValue: `Có ${counts.pending} câu hỏi đang chờ phê duyệt trước khi có thể sử dụng vào đề thi.` })}
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={approveBatchMutation.isPending}
+                onClick={() => {
+                  const pendingIds = rows.filter((r) => r.testStatus === "DRAFT" || !r.testStatus).map((r) => r.question.id);
+                  if (pendingIds.length > 0) {
+                    approveBatchMutation.mutate(pendingIds);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-colors cursor-pointer"
+              >
+                <CheckCheck className="size-3.5" />
+                {t("recruiter.assessments.bank.general.approveAllPendingAction", { defaultValue: "Duyệt tất cả vào Ngân hàng" })} ({counts.pending})
+              </button>
             </div>
           )}
 
@@ -1389,6 +1497,22 @@ export function QuestionBankPage() {
                                 "relative flex items-center justify-center gap-0.5 transition-opacity",
                                 menuKey === row.key ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
                               )}>
+                                {(row.testStatus === "DRAFT" || !row.testStatus) && (
+                                  <Tooltip content={t("recruiter.assessments.bank.general.approveQuickTooltip", { defaultValue: "Phê duyệt vào ngân hàng" })} side="top">
+                                    <button
+                                      type="button"
+                                      aria-label="Phê duyệt"
+                                      disabled={approveSingleMutation.isPending}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        approveSingleMutation.mutate(row.question.id);
+                                      }}
+                                      className="flex size-7 items-center justify-center rounded-lg text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/60 transition-colors cursor-pointer"
+                                    >
+                                      <CheckCircle2 className="size-3.5" />
+                                    </button>
+                                  </Tooltip>
+                                )}
                                 <Tooltip content={t("recruiter.assessments.common.actions.viewDetails")} side="top">
                                   <button
                                     type="button"
@@ -1427,6 +1551,18 @@ export function QuestionBankPage() {
 
                                   {menuKey === row.key && (
                                     <div className="absolute right-0 top-full mt-1.5 z-40 w-48 rounded-2xl bg-white dark:bg-slate-900 p-1.5 text-left text-xs shadow-xl border border-slate-200 dark:border-slate-800 animate-in fade-in-50 zoom-in-95">
+                                      {(row.testStatus === "DRAFT" || !row.testStatus) && (
+                                        <button
+                                          type="button"
+                                          className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 transition-colors cursor-pointer font-medium"
+                                          onClick={() => {
+                                            approveSingleMutation.mutate(row.question.id);
+                                            setMenuKey(null);
+                                          }}
+                                        >
+                                          <CheckCircle2 className="size-3.5" /> {t("recruiter.assessments.bank.general.approveAction", { defaultValue: "Phê duyệt" })}
+                                        </button>
+                                      )}
                                       <button
                                         type="button"
                                         className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
@@ -1890,13 +2026,26 @@ export function QuestionBankPage() {
                   {favorites.has(active.key) ? t("recruiter.assessments.bank.general.favorited") : t("recruiter.assessments.bank.general.favorite")}
                 </button>
               </div>
-              <div className="grid grid-cols-2 gap-2">
-                <Link to={questionPath(active)} className="rounded-lg bg-[var(--color-surface-card)] px-3 py-2.5 text-center text-sm font-semibold shadow-sm">
-                  {t("recruiter.assessments.bank.general.editQuestionBtn")}
-                </Link>
-                <Link to={basePath} className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--color-primary)] px-3 py-2.5 text-sm font-semibold text-white">
-                  <ClipboardList className="size-4" /> {t("recruiter.assessments.bank.jobBank.backToAssessmentBtn")}
-                </Link>
+              <div className="flex flex-col gap-2">
+                {(active.testStatus === "DRAFT" || !active.testStatus) && (
+                  <button
+                    type="button"
+                    disabled={approveSingleMutation.isPending}
+                    onClick={() => approveSingleMutation.mutate(active.question.id)}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors cursor-pointer"
+                  >
+                    <CheckCircle2 className="size-4" />
+                    {t("recruiter.assessments.bank.general.approveDetailBtn", { defaultValue: "Phê duyệt vào Ngân hàng (Sẵn sàng)" })}
+                  </button>
+                )}
+                <div className="grid grid-cols-2 gap-2">
+                  <Link to={questionPath(active)} className="rounded-lg bg-[var(--color-surface-card)] px-3 py-2.5 text-center text-sm font-semibold shadow-sm">
+                    {t("recruiter.assessments.bank.general.editQuestionBtn")}
+                  </Link>
+                  <Link to={basePath} className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--color-primary)] px-3 py-2.5 text-sm font-semibold text-white">
+                    <ClipboardList className="size-4" /> {t("recruiter.assessments.bank.jobBank.backToAssessmentBtn")}
+                  </Link>
+                </div>
               </div>
             </div>
           </aside>
@@ -1905,6 +2054,7 @@ export function QuestionBankPage() {
       <AiQuestionGenerateDialog
         open={aiOpen}
         onClose={() => setAiOpen(false)}
+        jobId={job.id}
         defaultSkill={skill || jobSkills[0] || ""}
         skillOptions={jobSkills.length ? jobSkills : skillOptions}
         defaultTopic={job.title}
@@ -1915,6 +2065,12 @@ export function QuestionBankPage() {
           setAiOnly(true);
           await client.invalidateQueries({ queryKey: queryKeys.assessments.all() });
         }}
+      />
+      <CreateManualAssessmentDialog
+        open={manualTestOpen}
+        onClose={() => setManualTestOpen(false)}
+        job={job}
+        initialSelectedQuestionIds={selectedRows.map((r) => r.question.id)}
       />
     </section>
   );

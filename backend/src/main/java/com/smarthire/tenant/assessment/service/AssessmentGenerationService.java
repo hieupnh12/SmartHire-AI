@@ -248,9 +248,12 @@ public class AssessmentGenerationService {
     private List<Selected> select(Job job, AssessmentConfigRequest config) {
         validate(job, config);
         if (config.objectiveDurationMinutes() != null && config.objectiveDurationMinutes() >= config.durationMinutes()) throw invalid("Objective duration must be less than total duration");
-        var pool = new ArrayList<>(questions.findAll().stream().filter(q -> !q.isBankArchived()
-                && (q.getTest() == null || q.getTest().getStatus() != TestStatus.ARCHIVED))
-                .filter(q -> q.getTest() == null || q.getTest().getAssignedApplication() == null).toList());
+        var pool = new ArrayList<>(questions.findAll().stream()
+                .filter(q -> !q.isBankArchived())
+                .filter(q -> q.getTest() != null && q.getTest().getJob() != null && q.getTest().getJob().getId().equals(job.getId()))
+                .filter(q -> q.getTest().getStatus() == TestStatus.PUBLISHED)
+                .filter(q -> q.getTest().getAssignedApplication() == null)
+                .toList());
         Collections.shuffle(pool);
         var selected = new ArrayList<Selected>();
         var used = new HashSet<String>();
