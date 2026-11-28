@@ -489,7 +489,7 @@ export function AiQuestionGeneratorPage() {
           authoringMetadata: item.authoringMetadata,
         }));
       if (!picked.length) throw new Error(t("recruiter.assessments.aiStudio.pickAtLeastOneError"));
-      return questionBankApi.create(picked);
+      return questionBankApi.create(picked, { jobId: effectiveJobId, ready: true });
     },
     onSuccess: async (saved) => {
       const remainingDrafts = drafts.filter((item) => !selected.has(item.id));

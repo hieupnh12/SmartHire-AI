@@ -3,8 +3,8 @@ import { muted } from "@/features/tenant/recruiter/matching/components/rankingUi
 
 export const PIPELINE_STEPS = [
   { id: "cv", label: "Sàng lọc CV", statuses: ["NEW", "IN_REVIEW"] },
-  { id: "ai", label: "Phỏng vấn AI", statuses: ["INTERVIEW"] },
   { id: "test", label: "Technical test", statuses: ["ASSESSMENT"] },
+  { id: "ai", label: "Phỏng vấn AI", statuses: ["INTERVIEW"] },
   { id: "human", label: "Phỏng vấn trực tiếp", statuses: ["HUMAN_INTERVIEW"] },
   { id: "decision", label: "Đánh giá chung", statuses: ["OFFER", "HIRED"] },
 ] as const;
@@ -12,8 +12,8 @@ export const PIPELINE_STEPS = [
 export function getPipelineSteps(translate: TranslateFn = globalT) {
   return [
     { id: "cv", label: translate("recruiter.screening.pipeline.cv"), statuses: ["NEW", "IN_REVIEW"] },
-    { id: "ai", label: translate("recruiter.screening.pipeline.ai"), statuses: ["INTERVIEW"] },
     { id: "test", label: translate("recruiter.screening.pipeline.test"), statuses: ["ASSESSMENT"] },
+    { id: "ai", label: translate("recruiter.screening.pipeline.ai"), statuses: ["INTERVIEW"] },
     { id: "human", label: translate("recruiter.screening.pipeline.human"), statuses: ["HUMAN_INTERVIEW"] },
     { id: "decision", label: translate("recruiter.screening.pipeline.decision"), statuses: ["OFFER", "HIRED"] },
   ] as const;

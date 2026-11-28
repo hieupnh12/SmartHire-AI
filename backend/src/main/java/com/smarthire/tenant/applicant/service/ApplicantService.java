@@ -176,6 +176,13 @@ public class ApplicantService {
         this.candidateNotifications = candidateNotifications;
     }
 
+    private com.smarthire.tenant.assessment.service.AssessmentGenerationService assessmentGeneration;
+
+    @Autowired(required = false)
+    public void setAssessmentGeneration(com.smarthire.tenant.assessment.service.AssessmentGenerationService assessmentGeneration) {
+        this.assessmentGeneration = assessmentGeneration;
+    }
+
     private void notifyStaff(Application application, String type, String title, String body) {
         if (staffNotifications == null) return;
         Job job = application.getJob();
@@ -589,6 +596,51 @@ public class ApplicantService {
         } else {
             application.setCvScreeningStatus(CvScreeningStatus.FAILED);
             rejectAtCvRound(application, noteOr(note, "Recruiter marked CV screening as not passed"), actorIdOrNull());
+        }
+        gateScreening.recalculate(application);
+        return toDetail(application);
+    }
+
+    private void triggerAssessmentGeneration(Application application) {
+        if (assessmentGeneration == null) return;
+        try {
+            assessmentGeneration.generateForApplication(application.getId());
+        } catch (Exception ex) {
+            log.warn("Automatic assessment generation deferred for application {}: {}", application.getId(), ex.getMessage());
+        }
+    }
+
+    /**
+     * Vòng 2 sang Vòng 3: Sau khi ứng viên hoàn thành bài test lập trình,
+     * nhà tuyển dụng bấm mời phỏng vấn AI. Hồ sơ chuyển sang Vòng 3 (INTERVIEW).
+     */
+    @Transactional
+    public ApplicationDetail inviteAiInterview(long id) {
+        Application application = loadForStaff(id);
+        application = applications.findByIdForUpdate(application.getId()).orElseThrow();
+        if (application.getArchivedAt() != null || application.getWithdrawnAt() != null) {
+            throw new BusinessException("Application is unavailable", HttpStatus.CONFLICT, "APPLICATION_UNAVAILABLE");
+        }
+        if (application.getCvScreeningStatus() != CvScreeningStatus.PASSED) {
+            throw new BusinessException("CV screening must be passed first", HttpStatus.CONFLICT, "CV_SCREENING_NOT_PASSED");
+        }
+        if (application.getStatus() == ApplicationStatus.REJECTED || application.getStatus() == ApplicationStatus.FAILED) {
+            throw new BusinessException("Cannot invite closed application to AI Interview", HttpStatus.CONFLICT, "APPLICATION_CLOSED");
+        }
+
+        application.setStatus(ApplicationStatus.INTERVIEW);
+        record(application, ApplicationStatus.INTERVIEW, "Chuyển sang Vòng 3: Mời phỏng vấn AI sau vòng Technical Assessment");
+        if (stages != null) {
+            stages.findByJob_IdOrderBySortOrderAsc(application.getJob().getId()).stream()
+                    .filter(stage -> "INTERVIEW".equalsIgnoreCase(stage.getStageCode())
+                            || "AI Interview".equalsIgnoreCase(stage.getName())
+                            || "Interview".equalsIgnoreCase(stage.getName()))
+                    .findFirst()
+                    .ifPresent(application::setStage);
+        }
+
+        if (invitations != null) {
+            invitations.invite(application.getId(), null);
         }
         gateScreening.recalculate(application);
         return toDetail(application);

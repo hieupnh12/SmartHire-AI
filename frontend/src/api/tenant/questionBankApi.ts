@@ -161,10 +161,17 @@ export const questionBankApi = {
     params: { size: 100 },
     signal,
   }).then(response => response.data.data.items),
-  create: (questions: BankQuestionRequest[]) =>
+  create: (questions: BankQuestionRequest[], options?: { jobId?: number; ready?: boolean }) =>
     api.post<ApiResponse<BankQuestion[]>>("/question-bank/create_questions", {
       questions: questions.map(sanitizeBankQuestionRequest),
+    }, {
+      params: options ? { jobId: options.jobId, ready: options.ready } : undefined,
     }).then(response => response.data.data),
+  approve: (id: number) => api.post<ApiResponse<BankQuestion>>(`/question-bank/approve_question/${id}`).then(res => res.data.data),
+  approveBatch: (ids: number[], jobId?: number) =>
+    api.post<ApiResponse<void>>("/question-bank/approve_questions", { questionIds: ids }, {
+      params: jobId ? { jobId } : undefined,
+    }).then(res => res.data.data),
   update: (id: number, body: BankQuestionRequest) =>
     api.put<ApiResponse<BankQuestion>>(`/question-bank/update_question/${id}`, sanitizeBankQuestionRequest(body)).then(response => response.data.data),
   archive: (questionIds: number[], archived = true) => api.put("/question-bank/archive_questions", { questionIds, archived }),
