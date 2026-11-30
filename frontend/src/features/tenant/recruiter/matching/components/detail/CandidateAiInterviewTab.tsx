@@ -370,6 +370,9 @@ export function CandidateAiInterviewTab({
                   </span>
                 )}
               </div>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                {t("recruiter.screening.aiInterview.candidateMeta", { name: candidateName || "—" })}
+              </p>
             </div>
           </div>
 
