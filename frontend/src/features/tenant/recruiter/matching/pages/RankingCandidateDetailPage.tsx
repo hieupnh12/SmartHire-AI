@@ -132,10 +132,7 @@ export function RankingCandidateDetailPage() {
         </Link>
         <span aria-hidden="true" className="text-slate-300">/</span>
         <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
-          {t("recruiter.screening.rankingDetailPage.candidateRecord", {
-            name: row.candidateName,
-            id: row.applicationId,
-          })}
+          {row.candidateName}
         </span>
       </nav>
 

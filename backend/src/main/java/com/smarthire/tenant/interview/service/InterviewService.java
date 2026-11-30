@@ -304,9 +304,12 @@ public class InterviewService {
         }
         var actor=access.actor();
         var panel = participants.findByInterviewIdOrderByUserId(id);
-        if (panel.stream().noneMatch(p -> p.getUserId().equals(actor.getId()) && !p.getParticipantRole().equals("NOTE_TAKER"))) throw forbidden();
-        if (finalize && panel.stream().noneMatch(p -> p.getUserId().equals(actor.getId()) && "LEAD".equals(p.getParticipantRole()))) {
-            throw new BusinessException("Chỉ Lead Interviewer được ra quyết định Đậu/Trượt cuối cùng", HttpStatus.FORBIDDEN, "INTERVIEW_FORBIDDEN");
+        boolean isStaff = !UserRole.isCandidate(actor.getRole());
+        boolean inPanel = panel.stream().anyMatch(p -> p.getUserId().equals(actor.getId()) && !p.getParticipantRole().equals("NOTE_TAKER"));
+        if (!inPanel && !isStaff) throw forbidden();
+        boolean isLead = panel.stream().anyMatch(p -> p.getUserId().equals(actor.getId()) && "LEAD".equals(p.getParticipantRole())) || isStaff;
+        if (finalize && !isLead) {
+            throw new BusinessException("Chỉ Lead Interviewer hoặc người phụ trách tuyển dụng được ra quyết định Đậu/Trượt cuối cùng", HttpStatus.FORBIDDEN, "INTERVIEW_FORBIDDEN");
         }
         var e=evaluations.findFirstByInterview_IdAndEvaluator_Id(id,actor.getId()).orElseGet(InterviewEvaluation::new);
         e.setInterview(i); e.setEvaluator(actor); e.setTechnicalScore(r.technicalScore()); e.setCommunicationScore(r.communicationScore()); e.setCultureScore(r.cultureScore());

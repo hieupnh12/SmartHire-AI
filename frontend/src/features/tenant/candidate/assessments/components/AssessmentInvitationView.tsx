@@ -80,12 +80,12 @@ export function AssessmentInvitationView({
   const statusLabel = getAssessmentStatusLabel(test.submissionStatus ?? "NOT_STARTED", t);
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden">
+    <div className="flex w-full flex-col gap-4">
       {!!applications?.length && applications.length > 1 && onSelectApplication && (
         <label className="flex shrink-0 flex-wrap items-center gap-2 text-sm">
-          <span className="font-medium">{t("candidate.assess.invitation.applicationSelectLabel")}</span>
+          <span className="font-medium text-slate-700 dark:text-slate-300">{t("candidate.assess.invitation.applicationSelectLabel")}</span>
           <select
-            className="min-h-10 min-w-64 flex-1 rounded-lg border border-[var(--color-border-default)] bg-white px-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]"
+            className="min-h-10 min-w-64 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary dark:border-slate-700 dark:bg-slate-800"
             value={application.id}
             disabled={starting}
             onChange={(event) => onSelectApplication(Number(event.target.value))}
@@ -99,24 +99,24 @@ export function AssessmentInvitationView({
         </label>
       )}
 
-      <article className="grid h-full min-h-0 flex-1 overflow-hidden rounded-2xl border border-[var(--color-border-default)] bg-white shadow-[var(--shadow-card)] max-lg:overflow-y-auto lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
-        <section className="flex min-h-0 flex-col border-b border-[var(--color-border-default)] lg:border-b-0 lg:border-r">
-          <header className="shrink-0 border-b border-[var(--color-border-default)] bg-[linear-gradient(135deg,var(--color-primary-subtle),white_72%)] px-5 py-4 sm:px-6">
-            <div className="flex items-start gap-3">
-              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[var(--color-primary)] text-white">
+      <article className="grid w-full gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] items-start">
+        <section className="flex flex-col rounded-2xl border border-slate-200/80 bg-white shadow-2xs dark:border-slate-800 dark:bg-slate-900 overflow-hidden">
+          <header className="border-b border-slate-200/80 bg-gradient-to-br from-indigo-50/60 via-white to-white p-5 sm:p-6 dark:border-slate-800 dark:from-slate-800/50 dark:to-slate-900">
+            <div className="flex items-start gap-3.5">
+              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-primary text-white shadow-sm">
                 <ClipboardCheck className="size-5" aria-hidden="true" />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--color-primary)]">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-brand-primary">
                   {t("candidate.assess.invitation.eyebrow", { companyName })}
                 </p>
-                <h1 className="mt-1 truncate text-xl font-semibold tracking-tight sm:text-2xl">{test.title}</h1>
-                <p className="mt-1 truncate text-sm text-[var(--color-on-surface-variant)]">
-                  {application.jobTitle} · {candidateName}
+                <h1 className="mt-1 text-lg font-bold text-slate-900 dark:text-white sm:text-xl">{test.title}</h1>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  {application.jobTitle} · <span className="font-semibold text-slate-700 dark:text-slate-200">{candidateName}</span>
                 </p>
               </div>
             </div>
-            <dl className="mt-3 grid grid-cols-3 gap-2">
+            <dl className="mt-4 grid grid-cols-3 gap-2.5">
               <Fact
                 icon={Clock3}
                 label={t("candidate.assess.invitation.durationLabel")}
@@ -131,33 +131,33 @@ export function AssessmentInvitationView({
             </dl>
           </header>
 
-          <div className="flex min-h-0 flex-1 flex-col justify-between gap-4 p-4 sm:p-5">
-            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
+          <div className="flex flex-col gap-5 p-5 sm:p-6">
+            <div className="flex flex-col gap-5">
               {test.description ? (
-                <p className="shrink-0 text-sm leading-6 text-[var(--color-on-surface-variant)]">
+                <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
                   {test.description}
                 </p>
               ) : null}
 
-              <div className="flex flex-col gap-2">
-                <div className="flex shrink-0 items-center gap-2">
-                  <Scale className="size-4 text-[var(--color-primary)]" aria-hidden="true" />
-                  <h2 className="text-sm font-semibold">{t("candidate.assess.invitation.rulesHeading")}</h2>
+              <div className="flex flex-col gap-2.5">
+                <div className="flex items-center gap-2">
+                  <Scale className="size-4 text-brand-primary" aria-hidden="true" />
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">{t("candidate.assess.invitation.rulesHeading")}</h2>
                 </div>
-                <ul className="flex flex-col gap-2">
+                <ul className="flex flex-col gap-2.5">
                   {regulations.map((rule) => {
                     const Icon = regulationIcons[rule.icon];
                     return (
                       <li
                         key={rule.title}
-                        className="flex items-start gap-3 rounded-xl border border-[var(--color-border-default)]/60 bg-[var(--color-surface-alt)] px-3.5 py-2.5 text-sm transition-colors"
+                        className="flex items-start gap-3 rounded-xl border border-slate-200/70 bg-slate-50/70 p-3 text-xs transition-colors dark:border-slate-800 dark:bg-slate-800/40"
                       >
-                        <div className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-[var(--color-primary-subtle)] text-[var(--color-primary)]">
-                          <Icon className="size-4" aria-hidden="true" />
+                        <div className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg bg-brand-primary/10 text-brand-primary dark:bg-brand-primary/20">
+                          <Icon className="size-3.5" aria-hidden="true" />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="font-medium text-[var(--color-on-surface)]">{rule.title}</p>
-                          <p className="mt-0.5 text-xs leading-relaxed text-[var(--color-on-surface-variant)]">{rule.body}</p>
+                          <p className="font-bold text-slate-900 dark:text-slate-100">{rule.title}</p>
+                          <p className="mt-0.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">{rule.body}</p>
                         </div>
                       </li>
                     );
@@ -165,17 +165,17 @@ export function AssessmentInvitationView({
                 </ul>
               </div>
 
-              <div className="rounded-xl border border-[var(--color-border-default)]/60 bg-white p-3.5 shadow-sm">
-                <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-[var(--color-primary)]">
+              <div className="rounded-xl border border-slate-200/70 bg-indigo-50/40 p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-800/30">
+                <div className="mb-2 flex items-center gap-2 text-xs font-bold text-brand-primary">
                   <Info className="size-4" aria-hidden="true" />
                   <span>{t("candidate.assess.invitation.guidelinesHeading")}</span>
                 </div>
-                <ul className="space-y-2 text-xs text-[var(--color-on-surface-variant)]">
+                <ul className="space-y-2 text-xs text-slate-600 dark:text-slate-400">
                   {guidelines.map((item) => (
                     <li key={item.id} className="flex items-start gap-2 leading-relaxed">
-                      <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-[var(--color-primary)]" />
+                      <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-brand-primary" />
                       <div>
-                        <strong className="font-medium text-[var(--color-on-surface)]">{item.title}</strong>{" "}
+                        <strong className="font-bold text-slate-900 dark:text-slate-200">{item.title}:</strong>{" "}
                         {item.body}
                       </div>
                     </li>
@@ -184,10 +184,10 @@ export function AssessmentInvitationView({
               </div>
             </div>
 
-            <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-[var(--color-border-default)] pt-3 text-xs text-[var(--color-on-surface-variant)]">
-              <span>{t("candidate.assess.invitation.applicationRef", { id: application.id })}</span>
+            <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-slate-100 dark:border-slate-800 pt-3.5 text-xs text-slate-500">
+              <span className="font-medium text-slate-600 dark:text-slate-400">{application.jobTitle}</span>
               <Link
-                className="inline-flex items-center gap-1 font-medium text-[var(--color-primary)] hover:underline"
+                className="inline-flex items-center gap-1 font-semibold text-brand-primary hover:underline"
                 to={`/applications/${application.id}`}
               >
                 {t("candidate.assess.invitation.applicationDetailLink")}
@@ -197,7 +197,7 @@ export function AssessmentInvitationView({
           </div>
         </section>
 
-        <aside className="flex min-h-0 flex-col gap-4 overflow-y-auto bg-[var(--color-surface-alt)]/40 p-4 sm:p-5 max-lg:overflow-visible">
+        <aside className="sticky top-6 flex flex-col gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
           {needsGate ? (
             <div className="flex flex-col gap-4">
               <div className="shrink-0">
@@ -306,11 +306,11 @@ function Fact({
   value: string;
 }) {
   return (
-    <div className="flex min-w-0 gap-2 rounded-xl bg-white/85 px-2.5 py-2">
-      <Icon className="mt-0.5 size-4 shrink-0 text-[var(--color-primary)]" aria-hidden="true" />
+    <div className="flex min-w-0 gap-2.5 rounded-xl border border-slate-200/60 bg-white p-2.5 shadow-2xs dark:border-slate-700 dark:bg-slate-800/80">
+      <Icon className="mt-0.5 size-4 shrink-0 text-brand-primary" aria-hidden="true" />
       <div className="min-w-0">
-        <dt className="text-[11px] text-[var(--color-on-surface-variant)]">{label}</dt>
-        <dd className="truncate text-sm font-semibold">{value}</dd>
+        <dt className="text-[10px] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-wider">{label}</dt>
+        <dd className="truncate text-xs font-bold text-slate-900 dark:text-white mt-0.5">{value}</dd>
       </div>
     </div>
   );
