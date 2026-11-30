@@ -571,6 +571,7 @@ export const recruiterScreeningEn = {
       "{name} has not completed an AI interview session or no session has been triggered for application #{id}.",
     manageLink: "Manage Job AI Interviews",
     headerTitle: "AI Interview Result",
+    candidateMeta: "Candidate: {name}",
     conversationalBadge: "Live Dialogue (Voice / Chat)",
     fallbackJobTitle: "AI Competency Evaluation",
     startedAt: "Started at {time}",
@@ -635,7 +636,7 @@ export const recruiterScreeningEn = {
       GRADED: "Finalized",
       SUBMITTED: "Submitted",
     },
-    submissionMeta: "Submission ID #{id} · Candidate: {name}",
+    submissionMeta: "Candidate: {name}",
     scoreBoxLabel: "SUBMISSION SCORE",
     passingScoreLabel: "Passing score",
     totalQuestionsLabel: "Total questions",
@@ -795,7 +796,7 @@ export const recruiterScreeningEn = {
   },
   scheduling: {
     headerTitle: "Live Panel Interview Schedule",
-    candidateMeta: "Candidate: {name} · Application #{id}",
+    candidateMeta: "Candidate: {name}",
     updateScheduleBtn: "Update / Reschedule Interview",
     scheduleNowBtn: "Schedule Interview Now",
     ineligibleTitle:
