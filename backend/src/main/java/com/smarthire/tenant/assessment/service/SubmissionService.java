@@ -266,7 +266,8 @@ public class SubmissionService {
                     status, submission.getStartedAt(), expiresAt, overdue ? null : submission.getSubmittedAt(),
                     remaining, score, totalPoints, threshold, passed,
                     submission.isProctorApproved(), submission.isProctorCandidateReady(),
-                    submission.getProctorTerminatedReason(), test.isStrictProctorEnabled(), meetUrl);
+                    submission.getProctorTerminatedReason(), test.isStrictProctorEnabled(), meetUrl,
+                    submission.getProctorViolationsCount());
         }).toList();
     }
 

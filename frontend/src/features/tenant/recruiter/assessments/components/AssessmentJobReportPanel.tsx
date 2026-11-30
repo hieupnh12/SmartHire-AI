@@ -164,6 +164,27 @@ export function AssessmentJobReportPanel({ jobId }: { jobId: number }) {
                 {totalProctorEvents > 0 ? t("recruiter.assessments.report.proctorDetected") : t("recruiter.assessments.report.proctorClean")}
               </p>
             </div>
+            {attempts.filter((a) => (a.proctorEventCount ?? 0) > 0).length > 0 && (
+              <div className="mt-2.5 border-t border-slate-100 dark:border-slate-800 pt-2 text-[11px]">
+                <span className="font-semibold text-rose-600 dark:text-rose-400 block mb-1">
+                  Ứng viên phát hiện cảnh báo ({attempts.filter((a) => (a.proctorEventCount ?? 0) > 0).length}):
+                </span>
+                <div className="flex flex-wrap gap-1">
+                  {attempts
+                    .filter((a) => (a.proctorEventCount ?? 0) > 0)
+                    .map((a) => (
+                      <span
+                        key={a.submissionId}
+                        className="inline-flex items-center gap-1 rounded bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-950/50 dark:border-rose-900 dark:text-rose-300"
+                        title={`${a.candidateName}: ${a.proctorEventCount} cảnh báo (đổi tab / rời màn hình)`}
+                      >
+                        <ShieldAlert className="size-2.5 text-rose-500" />
+                        {a.candidateName} ({a.proctorEventCount} cảnh báo)
+                      </span>
+                    ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 

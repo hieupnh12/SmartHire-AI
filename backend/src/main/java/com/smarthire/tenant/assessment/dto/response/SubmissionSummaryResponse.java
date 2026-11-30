@@ -9,7 +9,17 @@ public record SubmissionSummaryResponse(Long id, Long testId, String testTitle, 
         Instant startedAt, Instant expiresAt, Instant submittedAt, long remainingSeconds,
         BigDecimal score, int totalPoints, BigDecimal passingScore, Boolean passed,
         boolean proctorApproved, boolean proctorCandidateReady, String proctorTerminatedReason,
-        boolean strictProctorEnabled, String proctorMeetUrl) {
+        boolean strictProctorEnabled, String proctorMeetUrl, int proctorViolationsCount) {
+    public SubmissionSummaryResponse(Long id, Long testId, String testTitle, Long applicationId,
+            Long candidateId, String candidateName, String candidateEmail, TestSubmissionStatus status,
+            Instant startedAt, Instant expiresAt, Instant submittedAt, long remainingSeconds,
+            BigDecimal score, int totalPoints, BigDecimal passingScore, Boolean passed,
+            boolean proctorApproved, boolean proctorCandidateReady, String proctorTerminatedReason,
+            boolean strictProctorEnabled, String proctorMeetUrl) {
+        this(id, testId, testTitle, applicationId, candidateId, candidateName, candidateEmail, status,
+                startedAt, expiresAt, submittedAt, remainingSeconds, score, totalPoints, passingScore, passed,
+                proctorApproved, proctorCandidateReady, proctorTerminatedReason, strictProctorEnabled, proctorMeetUrl, 0);
+    }
     public SubmissionSummaryResponse(Long id, Long testId, String testTitle, Long applicationId,
             Long candidateId, String candidateName, String candidateEmail, TestSubmissionStatus status,
             Instant startedAt, Instant expiresAt, Instant submittedAt, long remainingSeconds,
@@ -17,7 +27,7 @@ public record SubmissionSummaryResponse(Long id, Long testId, String testTitle, 
             boolean proctorApproved, boolean proctorCandidateReady, String proctorTerminatedReason) {
         this(id, testId, testTitle, applicationId, candidateId, candidateName, candidateEmail, status,
                 startedAt, expiresAt, submittedAt, remainingSeconds, score, totalPoints, passingScore, passed,
-                proctorApproved, proctorCandidateReady, proctorTerminatedReason, false, null);
+                proctorApproved, proctorCandidateReady, proctorTerminatedReason, false, null, 0);
     }
     public SubmissionSummaryResponse(Long id, Long testId, String testTitle, Long applicationId,
             Long candidateId, String candidateName, String candidateEmail, TestSubmissionStatus status,
@@ -25,6 +35,6 @@ public record SubmissionSummaryResponse(Long id, Long testId, String testTitle, 
             BigDecimal score, int totalPoints, BigDecimal passingScore, Boolean passed) {
         this(id, testId, testTitle, applicationId, candidateId, candidateName, candidateEmail, status,
                 startedAt, expiresAt, submittedAt, remainingSeconds, score, totalPoints, passingScore, passed,
-                true, false, null, false, null);
+                true, false, null, false, null, 0);
     }
 }
