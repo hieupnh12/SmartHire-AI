@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
+  ArrowLeft,
   CalendarDays,
   CalendarPlus,
   ChevronLeft,
@@ -187,6 +188,16 @@ export function SchedulesPage() {
     <section className="space-y-4 text-[var(--color-on-surface)]">
       <div className="flex flex-col gap-3 rounded-xl border border-[var(--color-border-default)] bg-white p-3 shadow-2xs lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => navigate(-1)}
+            className="h-9 gap-1.5 px-3 text-xs font-semibold mr-1"
+          >
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            <span>{t("recruiter.ops.common.back", { defaultValue: "Quay lại" })}</span>
+          </Button>
+
           <Button variant="secondary" size="sm" aria-label={t("recruiter.ops.schedules.page.prevMonthAria")} onClick={() => shiftMonth(-1)} className="h-9 w-9 rounded-lg p-0">
             <ChevronLeft className="size-4" aria-hidden="true" />
           </Button>
@@ -202,34 +213,38 @@ export function SchedulesPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[180px] flex-1 sm:w-52">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-[var(--color-outline)]" />
-            <input
-              type="search"
-              placeholder={t("recruiter.ops.schedules.page.searchPlaceholder")}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-9 w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-alt)] pl-9 pr-3 text-xs outline-none focus:border-brand-primary focus:bg-white focus:ring-2 focus:ring-brand-primary/15"
-            />
+          {/* Gộp Job và Search vào cùng một khối */}
+          <div className="flex items-center rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-alt)] focus-within:border-brand-primary focus-within:bg-white focus-within:ring-2 focus-within:ring-brand-primary/15">
+            {!scopedJobId && (
+              <select
+                aria-label={t("recruiter.ops.schedules.page.filterJobAria")}
+                value={jobFilter}
+                onChange={(e) => setJobFilter(e.target.value === "ALL" ? "ALL" : Number(e.target.value))}
+                className="h-9 max-w-[160px] sm:max-w-[200px] truncate rounded-l-lg border-r border-[var(--color-border-default)] bg-transparent px-2.5 text-xs font-medium text-slate-700 outline-none cursor-pointer"
+              >
+                <option value="ALL">{t("recruiter.ops.schedules.page.allJobs")}</option>
+                {availableJobs.map((j) => (
+                  <option key={j.id} value={j.id}>{j.title}</option>
+                ))}
+              </select>
+            )}
+            <div className="relative min-w-[150px] flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-[var(--color-outline)]" />
+              <input
+                type="search"
+                placeholder={t("recruiter.ops.schedules.page.searchPlaceholder")}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="h-9 w-full rounded-r-lg bg-transparent pl-9 pr-3 text-xs outline-none"
+              />
+            </div>
           </div>
-          {!scopedJobId && (
-            <select
-              aria-label={t("recruiter.ops.schedules.page.filterJobAria")}
-              value={jobFilter}
-              onChange={(e) => setJobFilter(e.target.value === "ALL" ? "ALL" : Number(e.target.value))}
-              className="h-9 rounded-lg border border-[var(--color-border-default)] bg-white px-3 text-xs font-medium outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15"
-            >
-              <option value="ALL">{t("recruiter.ops.schedules.page.allJobs")}</option>
-              {availableJobs.map((j) => (
-                <option key={j.id} value={j.id}>{j.title}</option>
-              ))}
-            </select>
-          )}
+
           <select
             aria-label={t("recruiter.ops.schedules.page.filterRoundAria")}
             value={roundFilter}
             onChange={(e) => setRoundFilter(e.target.value as InterviewRound | "ALL")}
-            className="h-9 rounded-lg border border-[var(--color-border-default)] bg-white px-3 text-xs font-medium outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15"
+            className="h-9 rounded-lg border border-[var(--color-border-default)] bg-white px-2.5 text-xs font-medium outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15"
           >
             <option value="ALL">{t("recruiter.ops.schedules.page.allRounds")}</option>
             <option value="TECHNICAL">{t("recruiter.ops.schedules.roundLabels.TECHNICAL")}</option>
@@ -240,7 +255,7 @@ export function SchedulesPage() {
             aria-label={t("recruiter.ops.schedules.page.filterModeAria")}
             value={modeFilter}
             onChange={(e) => setModeFilter(e.target.value as InterviewMode | "ALL")}
-            className="h-9 rounded-lg border border-[var(--color-border-default)] bg-white px-3 text-xs font-medium outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15"
+            className="h-9 rounded-lg border border-[var(--color-border-default)] bg-white px-2.5 text-xs font-medium outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15"
           >
             <option value="ALL">{t("recruiter.ops.schedules.page.allModes")}</option>
             <option value="ONLINE">{t("recruiter.ops.schedules.modeLabels.ONLINE")}</option>
@@ -250,7 +265,7 @@ export function SchedulesPage() {
             aria-label={t("recruiter.ops.schedules.page.filterStatusAria")}
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as InterviewStatus | "ALL")}
-            className="h-9 rounded-lg border border-[var(--color-border-default)] bg-white px-3 text-xs font-medium outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15"
+            className="h-9 rounded-lg border border-[var(--color-border-default)] bg-white px-2.5 text-xs font-medium outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15"
           >
             <option value="ALL">{t("recruiter.ops.schedules.page.allStatuses")}</option>
             <option value="CONFIRMED">{t("recruiter.ops.schedules.statusLabels.CONFIRMED")}</option>
@@ -258,46 +273,45 @@ export function SchedulesPage() {
             <option value="DONE">{t("recruiter.ops.schedules.statusLabels.DONE")}</option>
             <option value="CANCELLED">{t("recruiter.ops.schedules.statusLabels.CANCELLED")}</option>
           </select>
-          <Button size="sm" onClick={openSchedule} className="h-9 gap-1.5 px-3.5 text-xs font-semibold">
-            <CalendarPlus className="size-4" />
-            {t("recruiter.ops.schedules.page.scheduleBtn")}
-          </Button>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--color-border-default)] bg-white px-3.5 py-2.5 text-xs shadow-2xs">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-          <span className="font-semibold text-slate-800">
-            {t("recruiter.ops.schedules.page.legendStatus")}
+      {/* Thanh trạng thái và hình thức - thiết kế chỉn chu, không bị vỡ bố cục */}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-[var(--color-border-default)] bg-white px-3.5 py-2.5 text-xs shadow-2xs">
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5">
+          <span className="font-semibold text-slate-700">
+            {t("recruiter.ops.schedules.page.legendStatus")}:
           </span>
-          <span className="inline-flex items-center gap-1.5 text-slate-600">
-            <span className="size-2 rounded-full bg-emerald-500" aria-hidden="true" />
+          <span className="inline-flex items-center gap-1.5 rounded-md bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700">
+            <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
             {t("recruiter.ops.schedules.statusLabels.CONFIRMED")}
           </span>
-          <span className="inline-flex items-center gap-1.5 text-slate-600">
-            <span className="size-2 rounded-full bg-amber-500" aria-hidden="true" />
+          <span className="inline-flex items-center gap-1.5 rounded-md bg-amber-50 px-2 py-0.5 font-medium text-amber-700">
+            <span className="size-1.5 rounded-full bg-amber-500" aria-hidden="true" />
             {t("recruiter.ops.schedules.statusLabels.PENDING")}
           </span>
-          <span className="inline-flex items-center gap-1.5 text-slate-600">
-            <span className="size-2 rounded-full bg-slate-400" aria-hidden="true" />
+          <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2 py-0.5 font-medium text-slate-600">
+            <span className="size-1.5 rounded-full bg-slate-400" aria-hidden="true" />
             {t("recruiter.ops.schedules.statusLabels.DONE")}
           </span>
-          <span className="inline-flex items-center gap-1.5 text-slate-600">
-            <span className="size-2 rounded-full bg-rose-400" aria-hidden="true" />
+          <span className="inline-flex items-center gap-1.5 rounded-md bg-rose-50 px-2 py-0.5 font-medium text-rose-600">
+            <span className="size-1.5 rounded-full bg-rose-400" aria-hidden="true" />
             {t("recruiter.ops.schedules.statusLabels.CANCELLED")}
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-slate-600 border-t sm:border-t-0 sm:border-l border-slate-200 pt-1.5 sm:pt-0 sm:pl-4">
-          <span className="font-semibold text-slate-800">
-            {t("recruiter.ops.schedules.page.legendMode")}
+        <div className="hidden h-4 w-px bg-slate-200 sm:block" aria-hidden="true" />
+
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-slate-600">
+          <span className="font-semibold text-slate-700">
+            {t("recruiter.ops.schedules.page.legendMode")}:
           </span>
-          <span className="inline-flex items-center gap-1 font-medium text-sky-700">
-            <Video className="size-3.5 text-sky-600" aria-hidden="true" />
+          <span className="inline-flex items-center gap-1 rounded-md bg-sky-50 px-2 py-0.5 font-medium text-sky-700">
+            <Video className="size-3 text-sky-600" aria-hidden="true" />
             {t("recruiter.ops.schedules.modeLabels.ONLINE")}
           </span>
-          <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
-            <MapPin className="size-3.5 text-emerald-600" aria-hidden="true" />
+          <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700">
+            <MapPin className="size-3 text-emerald-600" aria-hidden="true" />
             {t("recruiter.ops.schedules.modeLabels.OFFLINE")}
           </span>
         </div>

@@ -14,6 +14,11 @@ import com.smarthire.domain.tenant.entity.JobTest;
 import com.smarthire.domain.tenant.repository.JobRepository;
 import com.smarthire.domain.tenant.repository.JobTestRepository;
 import com.smarthire.tenant.cv.service.CvAccess;
+import com.smarthire.domain.tenant.entity.Option;
+import com.smarthire.domain.tenant.entity.Question;
+import com.smarthire.domain.tenant.repository.OptionRepository;
+import com.smarthire.domain.tenant.repository.QuestionRepository;
+import com.smarthire.tenant.assessment.dto.request.CreateManualTestRequest;
 import com.smarthire.tenant.assessment.dto.request.JobTestRequest;
 import com.smarthire.tenant.assessment.dto.response.JobTestResponse;
 import com.smarthire.tenant.assessment.dto.response.JobTestPage;
@@ -25,12 +30,22 @@ public class AssessmentService {
     private final JobRepository jobs;
     private final CvAccess access;
     private final AssessmentMapper mapper;
+    private final QuestionRepository questions;
+    private final OptionRepository options;
 
-    public AssessmentService(JobTestRepository tests, JobRepository jobs, CvAccess access, AssessmentMapper mapper) {
+    @org.springframework.beans.factory.annotation.Autowired
+    public AssessmentService(JobTestRepository tests, JobRepository jobs, CvAccess access, AssessmentMapper mapper,
+            QuestionRepository questions, OptionRepository options) {
         this.tests = tests;
         this.jobs = jobs;
         this.access = access;
         this.mapper = mapper;
+        this.questions = questions;
+        this.options = options;
+    }
+
+    public AssessmentService(JobTestRepository tests, JobRepository jobs, CvAccess access, AssessmentMapper mapper) {
+        this(tests, jobs, access, mapper, null, null);
     }
 
     @Transactional
@@ -46,6 +61,55 @@ public class AssessmentService {
         test.setCreatedBy(access.actor());
         apply(test, request);
         return mapper.response(tests.save(test));
+    }
+
+    @Transactional
+    public JobTestResponse createManual(CreateManualTestRequest request) {
+        requireStaff();
+        var job = jobs.findById(request.jobId()).orElseThrow(() ->
+                new BusinessException("Job not found", HttpStatus.NOT_FOUND, "JOB_NOT_FOUND"));
+        access.requireJob(job);
+        JobTest test = new JobTest();
+        test.setJob(job);
+        test.setTitle(request.title().trim());
+        test.setDescription(request.description());
+        test.setDurationMinutes(request.durationMinutes() > 0 ? request.durationMinutes() : 45);
+        test.setPassingScore(request.passingScore());
+        test.setStatus(TestStatus.DRAFT);
+        test.setOrigin(TestOrigin.AUTHORED);
+        test.setCreatedBy(access.actor());
+        test = tests.save(test);
+
+        if (request.questionIds() != null && !request.questionIds().isEmpty() && questions != null) {
+            int order = 0;
+            for (Long qId : request.questionIds()) {
+                Question source = questions.findById(qId).orElse(null);
+                if (source == null) continue;
+                Question copy = new Question();
+                copy.setTest(test);
+                copy.setQuestionText(source.getQuestionText());
+                copy.setQuestionType(source.getQuestionType());
+                copy.setPoints(source.getPoints());
+                copy.setQuestionOrder(order++);
+                copy.setDifficulty(source.getDifficulty());
+                copy.setSkill(source.getSkill());
+                copy.setExplanation(source.getExplanation());
+                copy.setAuthoringMetadata(source.getAuthoringMetadata());
+                copy.setRubricJson(source.getRubricJson());
+                questions.save(copy);
+
+                if (options != null) {
+                    for (var opt : options.findByQuestion_IdOrderByIdAsc(source.getId())) {
+                        Option optCopy = new Option();
+                        optCopy.setQuestion(copy);
+                        optCopy.setOptionText(opt.getOptionText());
+                        optCopy.setCorrect(opt.isCorrect());
+                        options.save(optCopy);
+                    }
+                }
+            }
+        }
+        return mapper.response(test);
     }
 
     @Transactional(readOnly = true)

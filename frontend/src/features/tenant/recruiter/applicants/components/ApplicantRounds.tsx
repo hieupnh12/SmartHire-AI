@@ -1,117 +1,340 @@
 import { Link } from "react-router-dom";
-import { Bot, ClipboardList, FileSearch } from "lucide-react";
-import type { GateScoreView, ScreeningRoundsView } from "@/api/types/applicant";
-import { button, muted } from "@/features/tenant/recruiter/matching/components/rankingUi";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  Bot,
+  Calendar,
+  ChevronRight,
+  ClipboardList,
+  FileSearch,
+  Loader2,
+  Trophy,
+  Users,
+} from "lucide-react";
+import type { ApplicationDetail } from "@/api/types/applicant";
+import { applicantApi } from "@/api/tenant/applicantApi";
+import { toast } from "@/stores/toastStore";
+import { getApiErrorMessage } from "@/lib/axios";
+import { button, primary } from "@/features/tenant/recruiter/matching/components/rankingUi";
 import { formatDateTime, formatNumber, useLocale, useT } from "@/i18n";
+import { CvScreeningDecision } from "@/features/tenant/recruiter/cv-screening/components/CvScreeningDecision";
+import { SendAssessmentPanel } from "@/features/tenant/recruiter/applicants/components/SendAssessmentPanel";
+import { HiringDecisionPanel } from "@/features/tenant/recruiter/applicants/components/HiringDecisionPanel";
+import { cn } from "@/lib/utils";
 
-const row = "flex items-start justify-between gap-3 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-card)] px-3 py-3";
-const chip = "shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium";
-const passChip = `${chip} bg-[var(--color-primary-container)] text-[var(--color-on-primary)]`;
-const waitChip = `${chip} bg-[var(--color-surface-container-low)] text-[var(--color-on-surface-variant)]`;
-const failChip = `${chip} bg-[var(--color-tertiary-container)] text-[var(--color-on-primary)]`;
+const chip = "inline-flex items-center gap-1.5 shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold";
+const passChip = `${chip} bg-emerald-50 text-emerald-700 border border-emerald-200/80`;
+const waitChip = `${chip} bg-slate-100 text-slate-700 border border-slate-200`;
+const failChip = `${chip} bg-rose-50 text-rose-700 border border-rose-200/80`;
 
-export function ApplicantRounds({
-  rounds,
-  gate,
-}: {
-  rounds?: ScreeningRoundsView | null;
-  gate?: GateScoreView | null;
-}) {
+interface ApplicantRoundsProps {
+  detail: ApplicationDetail;
+  onActionComplete?: () => void;
+}
+
+export function ApplicantRounds({ detail, onActionComplete }: ApplicantRoundsProps) {
   const t = useT();
   const locale = useLocale();
-  const fmtScore = (value: number | null) =>
-    value === null ? "—" : formatNumber(value, { maximumFractionDigits: 2 }, locale);
+  const queryClient = useQueryClient();
+
+  const rounds = detail.rounds;
+  const gate = detail.gateScore;
+  const applicationId = detail.id;
+  const jobId = detail.jobId;
+  const status = detail.status;
+
+  const inviteAi = useMutation({
+    mutationFn: () => {
+      if (!applicationId) throw new Error("Missing applicationId");
+      return applicantApi.inviteAiInterview(applicationId);
+    },
+    onSuccess: () => {
+      toast.success("Đã gửi lời mời phỏng vấn AI và chuyển ứng viên sang Vòng 3 (AI Interview)!");
+      void queryClient.invalidateQueries({ queryKey: ["applicants"] });
+      onActionComplete?.();
+    },
+    onError: (err) => {
+      toast.error(getApiErrorMessage(err));
+    },
+  });
+
+  const fmtScore = (value: number | null | undefined) =>
+    value == null ? "—" : formatNumber(value, { maximumFractionDigits: 2 }, locale);
+
   const invited = rounds?.aiInterviewInvitedAt
     ? formatDateTime(rounds.aiInterviewInvitedAt, { dateStyle: "short", timeStyle: "short" }, locale)
     : null;
-  const labelOrRaw = (group: "cvStatus" | "aiStatus" | "testStatus", status?: string) => {
-    const code = status ?? "MISSING";
-    const key = `recruiter.ops.applicants.rounds.${group}.${code}`;
-    const label = t(key);
-    return label === key ? (status ?? code) : label;
+
+  const translateOrFallback = (key: string, fallback: string) => {
+    const val = t(key);
+    return !val || val === key ? fallback : val;
   };
 
+  const labelOrRaw = (group: "cvStatus" | "aiStatus" | "testStatus", roundStatus?: string) => {
+    const code = roundStatus ?? "MISSING";
+    const key = `recruiter.ops.applicants.rounds.${group}.${code}`;
+    const label = t(key);
+    return label === key ? (roundStatus ?? code) : label;
+  };
+
+  const canInviteAi =
+    Boolean(applicationId) &&
+    (status === "ASSESSMENT" ||
+      rounds?.assessment.status === "PASSED" ||
+      rounds?.assessment.status === "GRADED" ||
+      rounds?.assessment.passed) &&
+    rounds?.aiInterview.status !== "PASSED" &&
+    rounds?.aiInterview.status !== "SCORED";
+
+  const inCvRound = (status === "NEW" || status === "IN_REVIEW") && !detail.archived && !detail.withdrawnAt;
+  const showAssessmentPanel = (status === "ASSESSMENT" || rounds?.cv.passed) && !detail.archived;
+  const showHiringDecision =
+    (status === "HUMAN_INTERVIEW" || status === "OFFER" || status === "HIRED" || status === "REJECTED") &&
+    !detail.archived;
+
   return (
-    <div className="space-y-3">
-      <div>
-        <p className="font-semibold">{t("recruiter.ops.applicants.rounds.title")}</p>
-        <p className={muted}>{t("recruiter.ops.applicants.rounds.subtitle")}</p>
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="text-base font-bold text-slate-900">{t("recruiter.ops.applicants.rounds.title")}</h3>
+          <p className="text-xs text-slate-500">{t("recruiter.ops.applicants.rounds.subtitle")}</p>
+        </div>
+        {jobId && (
+          <Link
+            className={cn(button, "text-xs font-semibold text-amber-700 hover:text-amber-800")}
+            to={`/recruiter/jobs/${jobId}/rank`}
+          >
+            <Trophy className="size-3.5 text-amber-600" aria-hidden="true" />
+            {translateOrFallback("recruiter.ops.applicants.rounds.rankingLink", "Bảng xếp hạng")}
+          </Link>
+        )}
       </div>
-      <ul className="space-y-2">
-        <li className={row}>
-          <div className="min-w-0 space-y-1">
-            <p className="flex items-center gap-2 font-medium">
-              <FileSearch className="size-4 text-[var(--color-primary)]" aria-hidden="true" />
-              {t("recruiter.ops.applicants.rounds.cvScreening")}
-            </p>
-            <p className={muted}>
-              {rounds?.cv.score != null
-                ? t("recruiter.ops.applicants.rounds.scoreOutOf100", { score: fmtScore(rounds.cv.score) })
-                : t("recruiter.ops.applicants.rounds.notAnalyzed")}
-              {rounds?.cv.threshold != null
-                ? t("recruiter.ops.applicants.rounds.thresholdInline", { score: fmtScore(rounds.cv.threshold) })
-                : ""}
-            </p>
+
+      <div className="space-y-3">
+        {/* VÒNG 1: Sàng lọc CV */}
+        <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] p-4 shadow-2xs transition-all">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-600">
+                <FileSearch className="size-4" aria-hidden="true" />
+              </span>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h4 className="text-sm font-bold text-slate-900">
+                    1. {t("recruiter.ops.applicants.rounds.cvScreening")}
+                  </h4>
+                  <span className={tone(rounds?.cv.status, rounds?.cv.passed)}>
+                    {labelOrRaw("cvStatus", rounds?.cv.status)}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {rounds?.cv.score != null
+                    ? t("recruiter.ops.applicants.rounds.scoreOutOf100", { score: fmtScore(rounds.cv.score) })
+                    : t("recruiter.ops.applicants.rounds.notAnalyzed")}
+                  {rounds?.cv.threshold != null && (
+                    <span className="ml-1 font-medium text-slate-600">
+                      {t("recruiter.ops.applicants.rounds.thresholdInline", { score: fmtScore(rounds.cv.threshold) })}
+                    </span>
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {jobId && (
+                <Link
+                  to={`/recruiter/jobs/${jobId}/cvs`}
+                  className={cn(button, "text-xs")}
+                >
+                  {translateOrFallback("recruiter.ops.applicants.rounds.viewCvScreeningList", "Sàng lọc CV")}
+                  <ChevronRight className="size-3" aria-hidden="true" />
+                </Link>
+              )}
+            </div>
           </div>
-          <span className={tone(rounds?.cv.status, rounds?.cv.passed)}>
-            {labelOrRaw("cvStatus", rounds?.cv.status)}
-          </span>
-        </li>
-        <li className={row}>
-          <div className="min-w-0 space-y-1">
-            <p className="flex items-center gap-2 font-medium">
-              <Bot className="size-4 text-[var(--color-primary)]" aria-hidden="true" />
-              {t("recruiter.ops.applicants.rounds.aiInterview")}
-            </p>
-            <p className={muted}>
-              {rounds?.aiInterview.score != null
-                ? t("recruiter.ops.applicants.rounds.scoreOutOf100", { score: fmtScore(rounds.aiInterview.score) })
-                : t("recruiter.ops.applicants.rounds.noScore")}
-              {invited
-                ? t("recruiter.ops.applicants.rounds.invitedAtInline", { time: invited })
-                : rounds?.cv.passed
-                  ? t("recruiter.ops.applicants.rounds.pendingSmtpInline")
-                  : ""}
-            </p>
+
+          {inCvRound && (
+            <div className="mt-3 border-t border-slate-100 pt-3">
+              <CvScreeningDecision applicationId={applicationId} onDecided={onActionComplete} />
+            </div>
+          )}
+        </div>
+
+        {/* VÒNG 2: Bài kiểm tra kỹ thuật (Technical Assessment) */}
+        <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] p-4 shadow-2xs transition-all">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-purple-50 text-purple-600">
+                <ClipboardList className="size-4" aria-hidden="true" />
+              </span>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h4 className="text-sm font-bold text-slate-900">
+                    2. {t("recruiter.ops.applicants.rounds.assessment")}
+                  </h4>
+                  <span className={tone(rounds?.assessment.status, rounds?.assessment.passed)}>
+                    {labelOrRaw("testStatus", rounds?.assessment.status)}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {rounds?.assessment.score != null
+                    ? t("recruiter.ops.applicants.rounds.scoreOutOf100", { score: fmtScore(rounds.assessment.score) })
+                    : t("recruiter.ops.applicants.rounds.noScore")}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Link to="/recruiter/assessments" className={cn(button, "text-xs")}>
+                {t("recruiter.ops.applicants.rounds.manageTestsLink")}
+                <ChevronRight className="size-3" aria-hidden="true" />
+              </Link>
+            </div>
           </div>
-          <span className={tone(rounds?.aiInterview.status, rounds?.aiInterview.passed)}>
-            {labelOrRaw("aiStatus", rounds?.aiInterview.status)}
-          </span>
-        </li>
-        <li className={row}>
-          <div className="min-w-0 space-y-1">
-            <p className="flex items-center gap-2 font-medium">
-              <ClipboardList className="size-4 text-[var(--color-primary)]" aria-hidden="true" />
-              {t("recruiter.ops.applicants.rounds.assessment")}
-            </p>
-            <p className={muted}>
-              {rounds?.assessment.score != null
-                ? t("recruiter.ops.applicants.rounds.scoreOutOf100", { score: fmtScore(rounds.assessment.score) })
-                : t("recruiter.ops.applicants.rounds.noScore")}
-            </p>
+
+          {showAssessmentPanel && (
+            <div className="mt-3 border-t border-slate-100 pt-3">
+              <SendAssessmentPanel detail={detail} onSent={onActionComplete ?? (() => { })} />
+            </div>
+          )}
+        </div>
+
+        {/* VÒNG 3: Phỏng vấn AI (AI Voice Interview) */}
+        <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] p-4 shadow-2xs transition-all">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-600">
+                <Bot className="size-4" aria-hidden="true" />
+              </span>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h4 className="text-sm font-bold text-slate-900">
+                    3. {t("recruiter.ops.applicants.rounds.aiInterview")}
+                  </h4>
+                  <span className={tone(rounds?.aiInterview.status, rounds?.aiInterview.passed)}>
+                    {labelOrRaw("aiStatus", rounds?.aiInterview.status)}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {rounds?.aiInterview.score != null
+                    ? t("recruiter.ops.applicants.rounds.scoreOutOf100", { score: fmtScore(rounds.aiInterview.score) })
+                    : t("recruiter.ops.applicants.rounds.noScore")}
+                  {invited && (
+                    <span className="ml-1 text-slate-400">
+                      • {t("recruiter.ops.applicants.rounds.invitedAtInline", { time: invited })}
+                    </span>
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {canInviteAi && (
+                <button
+                  type="button"
+                  className={cn(primary, "text-xs")}
+                  disabled={inviteAi.isPending}
+                  onClick={() => inviteAi.mutate()}
+                >
+                  {inviteAi.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <Bot className="size-3.5" />}
+                  Gửi lời mời phỏng vấn AI
+                </button>
+              )}
+              <Link to="/recruiter/interviews" className={cn(button, "text-xs")}>
+                {t("recruiter.ops.applicants.rounds.aiInterviewsLink")}
+                <ChevronRight className="size-3" aria-hidden="true" />
+              </Link>
+            </div>
           </div>
-          <span className={tone(rounds?.assessment.status, rounds?.assessment.passed)}>
-            {labelOrRaw("testStatus", rounds?.assessment.status)}
-          </span>
-        </li>
-      </ul>
+        </div>
+
+        {/* VÒNG 4: Phỏng vấn trực tiếp & Quyết định tuyển dụng */}
+        <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] p-4 shadow-2xs transition-all">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-indigo-50 text-indigo-600">
+                <Users className="size-4" aria-hidden="true" />
+              </span>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h4 className="text-sm font-bold text-slate-900">
+                    4. {translateOrFallback("recruiter.ops.applicants.rounds.humanInterview", "Phỏng vấn trực tiếp & Tuyển dụng")}
+                  </h4>
+                  <span
+                    className={cn(
+                      chip,
+                      status === "HIRED"
+                        ? passChip
+                        : status === "REJECTED"
+                          ? failChip
+                          : status === "HUMAN_INTERVIEW" || status === "OFFER"
+                            ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
+                            : waitChip,
+                    )}
+                  >
+                    {status === "HIRED"
+                      ? "Đã tuyển dụng"
+                      : status === "OFFER"
+                        ? "Đã gửi Offer"
+                        : status === "HUMAN_INTERVIEW"
+                          ? "Đang phỏng vấn"
+                          : status === "REJECTED"
+                            ? "Đã từ chối"
+                            : "Chưa tới vòng này"}
+                  </span>
+                </div>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {rounds?.cv.passed && rounds?.assessment.passed && rounds?.aiInterview.passed
+                    ? "Đã hoàn thành xuất sắc cả 3 vòng sàng lọc và phỏng vấn AI."
+                    : "Cần vượt qua các vòng sàng lọc tiên quyết trước khi lên lịch phỏng vấn trực tiếp."}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Link to="/recruiter/schedules" className={cn(button, "text-xs")}>
+                <Calendar className="size-3.5" aria-hidden="true" />
+                {t("recruiter.ops.applicants.rounds.scheduleHumanLink")}
+              </Link>
+            </div>
+          </div>
+
+          {showHiringDecision && (
+            <div className="mt-3 border-t border-slate-100 pt-3">
+              <HiringDecisionPanel detail={detail} onChanged={onActionComplete ?? (() => { })} />
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* GATE SCORE SUMMARY */}
       {gate && (
-        <div className="rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-container-low)] px-3 py-3">
+        <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] p-4 shadow-2xs">
           <div className="flex items-baseline justify-between gap-3">
-            <p className="font-semibold">{t("recruiter.ops.applicants.rounds.gateTitle")}</p>
-            <p className="font-mono text-xl">{fmtScore(gate.score)}</p>
+            <div>
+              <p className="text-sm font-bold text-slate-900">{t("recruiter.ops.applicants.rounds.gateTitle")}</p>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {gate.complete
+                  ? gate.passed
+                    ? t("recruiter.ops.applicants.rounds.gatePassed")
+                    : t("recruiter.ops.applicants.rounds.gateFailed")
+                  : t("recruiter.ops.applicants.rounds.gateIncomplete")}
+                {gate.passThreshold != null && (
+                  <span className="ml-1 font-medium text-slate-700">
+                    {t("recruiter.ops.applicants.rounds.thresholdInline", { score: fmtScore(gate.passThreshold) })}
+                  </span>
+                )}
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Composite Score</p>
+              <p className={cn("text-2xl font-bold tabular-nums", gate.passed ? "text-emerald-600" : "text-brand-primary")}>
+                {fmtScore(gate.score)}
+                <span className="text-xs font-normal text-slate-400"> / 100</span>
+              </p>
+            </div>
           </div>
-          <p className={`mt-1 ${muted}`}>
-            {gate.complete
-              ? gate.passed
-                ? t("recruiter.ops.applicants.rounds.gatePassed")
-                : t("recruiter.ops.applicants.rounds.gateFailed")
-              : t("recruiter.ops.applicants.rounds.gateIncomplete")}
-            {gate.passThreshold != null
-              ? t("recruiter.ops.applicants.rounds.thresholdInline", { score: fmtScore(gate.passThreshold) })
-              : ""}
-          </p>
-          <p className={`mt-1 ${muted}`}>
+
+          <p className="mt-2.5 text-xs text-slate-500 border-t border-slate-100 pt-2.5">
             {t("recruiter.ops.applicants.rounds.gateFormula", {
               cvScore: gate.cvScore ?? "—",
               cvWeight: gate.cvWeight ?? "—",
@@ -123,20 +346,6 @@ export function ApplicantRounds({
           </p>
         </div>
       )}
-      <div className="flex flex-wrap gap-2">
-        <Link className={button} to="/recruiter/assessments">{t("recruiter.ops.applicants.rounds.manageTestsLink")}</Link>
-        <Link className={button} to="/recruiter/interviews">{t("recruiter.ops.applicants.rounds.aiInterviewsLink")}</Link>
-        {rounds?.cv.passed && rounds?.aiInterview.passed && rounds?.assessment.passed ? (
-          <Link className={button} to="/recruiter/interviews">{t("recruiter.ops.applicants.rounds.scheduleHumanLink")}</Link>
-        ) : (
-          <span
-            className={`${button} cursor-not-allowed opacity-60`}
-            title={t("recruiter.ops.applicants.rounds.notEligibleHumanTitle")}
-          >
-            {t("recruiter.ops.applicants.rounds.notEligibleHumanBtn")}
-          </span>
-        )}
-      </div>
     </div>
   );
 }

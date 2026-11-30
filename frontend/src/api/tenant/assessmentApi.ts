@@ -17,6 +17,14 @@ export const assessmentApi = {
     }).then(r => r.data.data),
   get: (id: number) => api.get<ApiResponse<JobTest>>(`/assessments/get_test_metadata/${id}`).then(r => r.data.data),
   create: (body: TestRequest) => api.post<ApiResponse<JobTest>>("/assessments/create_draft_test", body).then(r => r.data.data),
+  createManual: (body: {
+    jobId: number;
+    title: string;
+    description?: string;
+    durationMinutes: number;
+    passingScore?: number | null;
+    questionIds: number[];
+  }) => api.post<ApiResponse<JobTest>>("/assessments/create_manual_test", body).then(r => r.data.data),
   update: (id: number, body: TestRequest) => api.put<ApiResponse<JobTest>>(`/assessments/update_draft_test/${id}`, body).then(r => r.data.data),
   questions: (id: number) => api.get<ApiResponse<Question[]>>(`/assessments/${id}/list_questions`).then(r => r.data.data),
   createQuestion: (id: number, body: QuestionRequest) => api.post<ApiResponse<Question>>(`/assessments/${id}/create_question`, body).then(r => r.data.data),

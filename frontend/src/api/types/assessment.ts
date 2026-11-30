@@ -23,12 +23,14 @@ export type JobTest = {
   autoGradingEnabled?: boolean;
   strictProctorEnabled?: boolean;
   proctorMeetUrl?: string | null;
+  proctorViolationsCount?: number;
 };
 export type TestRequest = Pick<JobTest, "jobId" | "title" | "description" | "durationMinutes" | "passingScore" | "objectiveDurationMinutes"> & {
   codingTestWeightPercent?: number | null;
   autoGradingEnabled?: boolean;
   strictProctorEnabled?: boolean;
   proctorMeetUrl?: string | null;
+  proctorViolationsCount?: number;
 };
 export type TestPage = { items: JobTest[]; total: number; page: number; size: number };
 export type QuestionRequest = {
@@ -83,6 +85,9 @@ export type SubmissionSummary = {
   proctorApproved?: boolean;
   proctorCandidateReady?: boolean;
   proctorTerminatedReason?: string | null;
+  strictProctorEnabled?: boolean;
+  proctorMeetUrl?: string | null;
+  proctorViolationsCount?: number;
 };
 export type SendAssessmentResult = { testId: number; applicationId: number; applicationStatus: string; emailSent: boolean };
 export type AvailableAssessment = Pick<JobTest, "id" | "title" | "description" | "durationMinutes" | "passingScore"> & {
