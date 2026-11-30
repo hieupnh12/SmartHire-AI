@@ -373,9 +373,12 @@ export const recruiterOpsVi = {
     rounds: {
       title: "Kết quả vòng",
       subtitle: "Điểm thật từ CV, phỏng vấn AI và bài kiểm tra — không dùng dữ liệu mẫu.",
+      rankingLink: "Bảng xếp hạng",
+      viewCvScreeningList: "Sàng lọc CV",
       cvScreening: "Sàng lọc CV",
       aiInterview: "Phỏng vấn AI",
       assessment: "Bài kiểm tra",
+      humanInterview: "Phỏng vấn trực tiếp & Tuyển dụng",
       notAnalyzed: "Chưa phân tích",
       noScore: "Chưa có điểm",
       thresholdInline: " · ngưỡng {score}",

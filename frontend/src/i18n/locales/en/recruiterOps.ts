@@ -373,9 +373,12 @@ export const recruiterOpsEn = {
     rounds: {
       title: "Round Results",
       subtitle: "Actual scores from CV screening, AI interview, and assessments — no sample data.",
+      rankingLink: "Leaderboard",
+      viewCvScreeningList: "CV Screening",
       cvScreening: "CV Screening",
       aiInterview: "AI Interview",
       assessment: "Assessment",
+      humanInterview: "In-Person Interview & Offer",
       notAnalyzed: "Not analyzed yet",
       noScore: "No score yet",
       thresholdInline: " · threshold {score}",
