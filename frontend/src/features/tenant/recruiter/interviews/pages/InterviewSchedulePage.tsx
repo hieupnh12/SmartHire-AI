@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -31,6 +31,7 @@ import { humanInterviewApi } from "@/api/tenant/humanInterviewApi";
 import { applicantApi } from "@/api/tenant/applicantApi";
 import { cvApi } from "@/api/tenant/cvApi";
 import type { Availability, SaveInterview } from "@/api/types/humanInterview";
+import { useAuthStore } from "@/features/tenant/auth/stores/authStore";
 import { DetailDialog } from "@/components/ux/DetailDialog";
 import { Skeleton, SkeletonCard } from "@/components/ux/Skeleton";
 import { useT, useI18nStore, type TranslateFn } from "@/i18n";
@@ -405,6 +406,9 @@ export function InterviewSchedulePage() {
   const navigate = useNavigate();
   const client = useQueryClient();
   const params = useParams<{ id: string; interviewId?: string }>();
+  const [searchParams] = useSearchParams();
+  const requestedAppId = Number(searchParams.get("applicationId")) || 0;
+  const user = useAuthStore((s) => s.user);
   const numericJobId = Number(job.id);
   const interviewId = params.interviewId ? Number(params.interviewId) : undefined;
   const isEditing = Boolean(interviewId);
@@ -498,7 +502,7 @@ export function InterviewSchedulePage() {
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
-      applicationId: 0,
+      applicationId: requestedAppId || 0,
       round: "TECHNICAL",
       rubric: "TECHNICAL",
       mode: "ONLINE",
@@ -538,12 +542,20 @@ export function InterviewSchedulePage() {
         participants: existing.participants.map((p) => ({ userId: p.userId, role: p.role })),
       });
     } else if (options.candidates.length > 0 && form.getValues("applicationId") === 0) {
-      form.setValue("applicationId", options.candidates[0].applicationId);
-      if (options.interviewers.length > 0 && form.getValues("participants").length === 0) {
-        form.setValue("participants", [{ userId: options.interviewers[0].userId, role: "LEAD" }]);
+      const targetAppId =
+        (requestedAppId && options.candidates.some((c) => c.applicationId === requestedAppId))
+          ? requestedAppId
+          : options.candidates[0].applicationId;
+      form.setValue("applicationId", targetAppId);
+
+      // Người nào mời thì người đó làm chủ và quyết định (mặc định người đăng nhập là LEAD)
+      const currentUserInterviewer = options.interviewers.find((i) => i.userId === user?.id || i.email === user?.email);
+      const leadInterviewer = currentUserInterviewer || options.interviewers[0];
+      if (leadInterviewer && form.getValues("participants").length === 0) {
+        form.setValue("participants", [{ userId: leadInterviewer.userId, role: "LEAD" }]);
       }
     }
-  }, [options, existing, form]);
+  }, [options, existing, form, requestedAppId, user]);
 
   const values = form.watch();
 

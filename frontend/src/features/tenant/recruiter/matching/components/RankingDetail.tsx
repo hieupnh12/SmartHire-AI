@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -56,7 +56,7 @@ export interface RankingCandidateDetailViewProps {
 export function RankingCandidateDetailView({
   row,
   jobId,
-  jobTitle,
+  jobTitle: _jobTitle,
   tenantKey,
   preview = false,
   fallback = false,
@@ -242,9 +242,6 @@ export function RankingCandidateDetailView({
                   {applicationStatusLabel(row.status, t)}
                 </span>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                {t("recruiter.screening.rankingDetail.applicationAndJob", { id: row.applicationId, jobTitle })}
-              </p>
             </div>
 
             <div className="hidden h-8 w-px bg-slate-200 dark:bg-slate-800 sm:block mx-1" />
@@ -271,14 +268,13 @@ export function RankingCandidateDetailView({
 
           <div className="flex items-center gap-2">
             {eligible && (
-              <button
-                type="button"
-                onClick={() => setScheduling(true)}
+              <Link
+                to={`/recruiter/jobs/${jobId}/interviews/new?applicationId=${row.applicationId}`}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-brand-primary px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-brand-primary-hover transition-all cursor-pointer"
               >
                 <CalendarDays className="size-3.5" />
                 <span>{t("recruiter.screening.rankingDetail.scheduleBtn")}</span>
-              </button>
+              </Link>
             )}
             <button
               type="button"

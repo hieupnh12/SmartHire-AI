@@ -1,7 +1,7 @@
 import { useRecruitmentJob } from "../../jobs/components/JobRecruitmentWorkspace";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   Archive,
   ArrowUpDown,
@@ -287,6 +287,7 @@ function QuestionCardsSkeleton({ count = 6 }: { count?: number }) {
 }
 
 export function QuestionBankPage() {
+  const navigate = useNavigate();
   const t = useT();
   const locale = useLocale();
   const collections = getCollections(t);
@@ -703,11 +704,11 @@ export function QuestionBankPage() {
   const chips = [
     questionType
       ? {
-          id: "type",
-          label: t("recruiter.assessments.bank.chipTypePrefix", {
-            label: questionTypeLabels[questionType] ?? t("recruiter.assessments.common.questionTypes.essayTheory"),
-          }),
-        }
+        id: "type",
+        label: t("recruiter.assessments.bank.chipTypePrefix", {
+          label: questionTypeLabels[questionType] ?? t("recruiter.assessments.common.questionTypes.essayTheory"),
+        }),
+      }
       : null,
     skill ? { id: "skill", label: t("recruiter.assessments.bank.chipSkillPrefix", { skill }) } : null,
     difficulty ? { id: "difficulty", label: t("recruiter.assessments.bank.chipDifficultyPrefix", { difficulty: difficultyLabelText(difficulty) }) } : null,
@@ -1129,12 +1130,9 @@ export function QuestionBankPage() {
                       <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                         {t("recruiter.assessments.bank.jobBank.dataTemplatesHeader")}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveDropdown(null);
-                          setManualTestOpen(true);
-                        }}
+                      <Link
+                        to={`${basePath}/manual-new`}
+                        onClick={() => setActiveDropdown(null)}
                         className="flex w-full items-start gap-2.5 rounded-xl p-2 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer text-left"
                       >
                         <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400 mt-0.5">
@@ -1142,13 +1140,13 @@ export function QuestionBankPage() {
                         </div>
                         <div>
                           <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                            {t("recruiter.assessments.bank.jobBank.createManualTestTitle", { defaultValue: "Tạo bài đánh giá thủ công" })}
+                            {t("recruiter.assessments.bank.jobBank.createManualTestTitle")}
                           </p>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {t("recruiter.assessments.bank.jobBank.createManualTestDesc", { defaultValue: "Chọn câu hỏi từ ngân hàng (kể cả câu chờ duyệt) để tạo bài thi" })}
+                            {t("recruiter.assessments.bank.jobBank.createManualTestDesc")}
                           </p>
                         </div>
-                      </button>
+                      </Link>
                       <Link
                         to={`${basePath}/excel-template`}
                         onClick={() => setActiveDropdown(null)}
@@ -1328,11 +1326,15 @@ export function QuestionBankPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setManualTestOpen(true)}
+                  onClick={() =>
+                    navigate(`${basePath}/manual-new`, {
+                      state: { selectedQuestionIds: selectedRows.map((r) => r.question.id) },
+                    })
+                  }
                   className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors cursor-pointer"
                 >
                   <ClipboardList className="size-3.5" />
-                  {t("recruiter.assessments.bank.jobBank.createManualTestWithSelected", { defaultValue: "Tạo bài thi từ đã chọn" })}
+                  {t("recruiter.assessments.bank.jobBank.createManualTestWithSelected")}
                 </button>
                 <Link to={`/recruiter/jobs/${job.id}/ai-interviews`} className="inline-flex items-center gap-1.5 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-medium hover:bg-white/20">
                   <Bot className="size-3.5" /> {t("recruiter.assessments.bank.jobBank.addToAiInterview")}
