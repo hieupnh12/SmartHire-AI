@@ -324,9 +324,10 @@ class AssessmentFlowTest {
         long testId = draft();
         var attached = questions.create(testId, question("Frozen question", 5, 0));
         questions.publish(testId);
+        assign(testId);
         assertThat(bank.list(0, 100).items()).anyMatch(item -> item.question().id().equals(attached.id()) && item.testId().equals(testId));
         assertThatThrownBy(() -> bank.update(attached.id(), new BankQuestionRequest(question("Changed", 5, 0), null)))
-                .isInstanceOf(BusinessException.class).hasMessageContaining("original draft test");
+                .isInstanceOf(BusinessException.class).hasMessageContaining("assigned candidate test");
         assertThatThrownBy(() -> bank.archive(List.of(created.question().id(), attached.id()), true)).isInstanceOf(BusinessException.class);
         assertThat(bank.get(created.question().id()).archived()).isFalse();
         assertThat(questions.list(testId).getFirst().questionText()).isEqualTo("Frozen question");
@@ -699,6 +700,7 @@ class AssessmentFlowTest {
         long id = draft();
         var created = questions.create(id, new QuestionRequest("Solve", 10, 0, "Easy", "Python", null, List.of(), QuestionType.CODING, null, coding));
         assertThat(questions.list(id).getFirst().coding().testCases()).hasSize(2);
+        verifyCodingProblems(id);
         questions.publish(id); assign(id); login(candidateEmail, "CANDIDATE");
         var started = submissions.start(id, new StartSubmissionRequest(applicationId));
         assertThat(started.questions().getFirst().coding().harness()).isNull();
@@ -721,6 +723,7 @@ class AssessmentFlowTest {
                         List.of(
                                 new com.smarthire.tenant.assessment.dto.request.CodingRequest.Case("1", "1", true),
                                 new com.smarthire.tenant.assessment.dto.request.CodingRequest.Case("2", "2", false)))));
+        verifyCodingProblems(id);
         questions.publish(id);
         assign(id);
         login(candidateEmail, "CANDIDATE");
@@ -851,6 +854,15 @@ class AssessmentFlowTest {
 
     private long draft() { return assessments.create(request()).id(); }
     private long published() { long id = draft(); questions.create(id, question("One", 5, 0)); questions.publish(id); assign(id); return id; }
+
+    private void verifyCodingProblems(long testId) {
+        tx.executeWithoutResult(status -> {
+            for (var cp : em.createQuery("select c from CodingProblem c where c.test.id = :id",
+                    com.smarthire.domain.tenant.entity.CodingProblem.class).setParameter("id", testId).getResultList()) {
+                cp.setVerifiedAt(java.time.Instant.now());
+            }
+        });
+    }
 
     private void assign(long testId) {
         tx.executeWithoutResult(status -> {

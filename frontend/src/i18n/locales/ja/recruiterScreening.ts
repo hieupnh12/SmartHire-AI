@@ -303,7 +303,7 @@ export const recruiterScreeningJa = {
     backToList: "CV一覧へ戻る",
     jobFallback: "求人 #{id}",
     breadcrumbPrefix: "書類選考: {jobTitle}",
-    cvCode: "(CV #{id})",
+    cvCode: "",
     cvPassed: "書類選考通過",
     cvFailed: "書類選考不合格",
     submittedAt: "提出 {date}",
@@ -339,7 +339,7 @@ export const recruiterScreeningJa = {
       done: "完了",
     },
     overview: {
-      cardTitle: "CVスクリーニング結果 · CV #{id}",
+      cardTitle: "CVスクリーニング結果",
       passed: "基準達成",
       failed: "基準未達",
       extractedWith: "{jobTitle} · {model} 抽出データより更新",
@@ -549,7 +549,7 @@ export const recruiterScreeningJa = {
     emptyDesc:
       "{name} さんはまだAI面接を実施していないか、応募 #{id} のセッションが開始されていません。",
     manageLink: "この求人のAI面接を管理",
-    headerTitle: "AI面接結果 · セッション #{id}",
+    headerTitle: "AI面接結果",
     conversationalBadge: "リアルタイム対話（音声 / チャット）",
     fallbackJobTitle: "AI能力評価セッション",
     startedAt: "開始時刻: {time}",

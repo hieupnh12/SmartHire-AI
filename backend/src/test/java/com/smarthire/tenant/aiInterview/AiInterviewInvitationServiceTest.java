@@ -67,7 +67,7 @@ class AiInterviewInvitationServiceTest {
         var notification = ArgumentCaptor.forClass(Notification.class);
         verify(notifications).save(notification.capture());
         assertThat(notification.getValue().getCandidate().getId()).isEqualTo(9L);
-        assertThat(notification.getValue().getPayloadJson()).contains("/candidate/interviews/11");
+        assertThat(notification.getValue().getPayloadJson()).contains("/interviews/11");
         assertThat(notification.getValue().getBody()).contains("Java Backend Developer");
         var invitationTime = java.time.format.DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy")
                 .withZone(java.time.ZoneId.of("Asia/Bangkok"));

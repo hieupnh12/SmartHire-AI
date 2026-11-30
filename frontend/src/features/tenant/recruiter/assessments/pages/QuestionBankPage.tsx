@@ -19,6 +19,7 @@ import {
   Clock,
   Copy,
   Download,
+  ExternalLink,
   Eye,
   FolderOpen,
   Grid3x3,
@@ -26,14 +27,19 @@ import {
   Loader2,
   MoreVertical,
   Pencil,
+  Plus,
+  Save,
   Search,
   Shield,
   Sparkles,
   Star,
   Table2,
+  Trash2,
   UserRound,
   X,
 } from "lucide-react";
+import { getApiErrorMessage } from "@/lib/axios";
+import type { BankQuestionRequest } from "@/api/types/questionBank";
 import { questionBankApi } from "@/api/tenant/questionBankApi";
 import { AiQuestionGenerateDialog } from "../components/AiQuestionGenerateDialog";
 import { CreateManualAssessmentDialog } from "../components/CreateManualAssessmentDialog";
@@ -75,6 +81,7 @@ type BankRow = {
   skills: string[];
   difficulty: Difficulty;
   aiGenerated: boolean;
+  authoringMetadata?: Record<string, unknown> | null;
 };
 
 function isAiGenerated(meta: Record<string, unknown> | null | undefined) {
@@ -323,6 +330,11 @@ export function QuestionBankPage() {
   const [selected, setSelected] = useState<string[]>([]);
   const [favorites, setFavorites] = useState<Set<string>>(loadFavorites);
   const [activeKey, setActiveKey] = useState<string | null>(null);
+  const [isEditingQuestion, setIsEditingQuestion] = useState(false);
+  const [editPrompt, setEditPrompt] = useState("");
+  const [editPoints, setEditPoints] = useState(1);
+  const [editDifficulty, setEditDifficulty] = useState<"Easy" | "Medium" | "Hard">("Medium");
+  const [editOptions, setEditOptions] = useState<Array<{ id: number | string; optionText: string; correct: boolean }>>([]);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("content");
   const [menuKey, setMenuKey] = useState<string | null>(null);
   const [aiOpen, setAiOpen] = useState(false);
@@ -459,6 +471,7 @@ export function QuestionBankPage() {
       skills: skillsOf(item.question.questionText, item.question.skill),
       difficulty: difficultyLabel(item.question.difficulty, item.question.points),
       aiGenerated: isAiGenerated(item.authoringMetadata),
+      authoringMetadata: item.authoringMetadata ?? null,
     }));
   }, [tests.data, job, t]);
   const questionPath = (row: BankRow) => `/recruiter/question-bank/${row.question.id}/edit?jobId=${job.id}`;
@@ -492,6 +505,49 @@ export function QuestionBankPage() {
   const selectedRows = rows.filter((row) => selected.includes(row.key));
   const pageKeys = useMemo(() => pageRows.map((row) => row.key), [pageRows]);
   const allPageSelected = pageKeys.length > 0 && pageKeys.every((key) => selected.includes(key));
+
+  const startEditQuestion = (row: BankRow) => {
+    setEditPrompt(row.question.questionText);
+    setEditPoints(row.question.points || 1);
+    const diff = row.difficulty === "easy" ? "Easy" : row.difficulty === "hard" ? "Hard" : "Medium";
+    setEditDifficulty(diff);
+    setEditOptions(row.question.options.map((o) => ({ id: o.id, optionText: o.optionText, correct: o.correct })));
+    setIsEditingQuestion(true);
+    setDrawerTab("content");
+  };
+
+  const saveQuestionMutation = useMutation({
+    mutationFn: async () => {
+      if (!active) throw new Error("No active question");
+      if (!editPrompt.trim()) throw new Error("Nội dung câu hỏi không được để trống");
+
+      const payload: BankQuestionRequest = {
+        question: {
+          ...active.question,
+          questionText: editPrompt.trim(),
+          points: editPoints,
+          difficulty: editDifficulty,
+          options: editOptions.map((opt, idx) => ({
+            id: typeof opt.id === "number" ? opt.id : 0,
+            optionText: opt.optionText.trim(),
+            correct: opt.correct,
+            sequenceOrder: idx + 1,
+          })),
+        },
+        authoringMetadata: active.authoringMetadata ?? null,
+      };
+
+      return questionBankApi.update(active.question.id, payload);
+    },
+    onSuccess: async () => {
+      toast.success("Đã cập nhật câu hỏi thành công!");
+      setIsEditingQuestion(false);
+      await client.invalidateQueries({ queryKey: queryKeys.assessments.all() });
+    },
+    onError: (err) => {
+      toast.error(getApiErrorMessage(err));
+    },
+  });
 
   const counts: Record<Collection, number> = {
     all: tests.data?.counts?.all ?? 0,
@@ -1811,27 +1867,60 @@ export function QuestionBankPage() {
 
       {active && (
         <>
-          <button type="button" aria-label={t("recruiter.assessments.bank.general.drawerCloseOverlayAria")} className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-sm" onClick={() => setActiveKey(null)} />
+          <button
+            type="button"
+            aria-label={t("recruiter.assessments.bank.general.drawerCloseOverlayAria")}
+            className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-sm"
+            onClick={() => {
+              setActiveKey(null);
+              setIsEditingQuestion(false);
+            }}
+          />
           <aside className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[540px] flex-col bg-[var(--color-surface-card)] shadow-2xl" aria-label={t("recruiter.assessments.bank.general.drawerAria")}>
-            <div className="flex items-center justify-between gap-2 bg-[var(--color-surface-container-low)] px-5 py-4">
+            <div className="flex items-center justify-between gap-3 border-b border-slate-200/80 bg-slate-50/70 px-5 py-4 dark:border-slate-800 dark:bg-slate-900/60">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-sm font-bold text-[var(--color-primary)]">{active.code}</span>
+                <span className="rounded-lg bg-blue-50 px-2.5 py-1 font-mono text-xs font-bold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                  {active.code}
+                </span>
                 <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold", statusMeta(active.testStatus, t).chip)}>
                   <span className={cn("size-1.5 rounded-full", statusMeta(active.testStatus, t).dot)} />
                   {statusMeta(active.testStatus, t).label}
                 </span>
+                {isEditingQuestion && (
+                  <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 border border-amber-200/60">
+                    Đang chỉnh sửa
+                  </span>
+                )}
               </div>
-              <button type="button" aria-label={t("recruiter.assessments.bank.general.drawerCloseAria")} onClick={() => setActiveKey(null)} className="rounded-lg p-1.5 text-[var(--color-on-surface-variant)] hover:bg-[var(--color-surface-container)]">
-                <X className="size-5" />
+              <button
+                type="button"
+                aria-label={t("recruiter.assessments.bank.general.drawerCloseAria")}
+                onClick={() => {
+                  setActiveKey(null);
+                  setIsEditingQuestion(false);
+                }}
+                className="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors"
+              >
+                <X className="size-4" />
               </button>
             </div>
-            <div className="flex border-b border-[var(--color-surface-container)] px-3">
+            <div className="flex border-b border-slate-200/80 bg-white px-4 dark:border-slate-800 dark:bg-slate-900">
               {([
                 ["content", t("recruiter.assessments.bank.general.drawerTabContent")],
                 ["usage", t("recruiter.assessments.bank.general.drawerTabUsage")],
                 ["history", t("recruiter.assessments.bank.general.drawerTabHistory")],
               ] as const).map(([id, label]) => (
-                <button key={id} type="button" onClick={() => setDrawerTab(id)} className={cn("px-3 py-3 text-sm", drawerTab === id ? "border-b-2 border-[var(--color-primary)] font-bold text-[var(--color-primary)]" : "font-medium text-[var(--color-on-surface-variant)]")}>
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setDrawerTab(id)}
+                  className={cn(
+                    "px-3 py-3 text-sm font-semibold transition-colors",
+                    drawerTab === id
+                      ? "border-b-2 border-[var(--color-primary)] text-[var(--color-primary)]"
+                      : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                  )}
+                >
                   {label}
                 </button>
               ))}
@@ -1839,87 +1928,240 @@ export function QuestionBankPage() {
             <div className="flex-1 space-y-5 overflow-y-auto p-5">
               {drawerTab === "content" && (
                 <>
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-on-surface-variant)]">{t("recruiter.assessments.bank.general.promptLabel")}</p>
-                    <p className="mt-2 rounded-xl bg-[var(--color-surface-container-low)] p-4 text-sm leading-6">{active.question.questionText}</p>
-                  </div>
-                  {active.question.options.length > 0 && (
-                    <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-on-surface-variant)]">{t("recruiter.assessments.bank.general.optionsLabel")}</p>
-                      <ul className="mt-2 space-y-2">
-                        {active.question.options.map((option) => (
-                          <li key={option.id} className={cn("rounded-xl px-3.5 py-3 text-sm", option.correct ? "bg-emerald-50 text-emerald-950" : "bg-[var(--color-surface-container)]")}>
-                            <span className="flex items-start gap-2">
-                              {option.correct && <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-700" aria-hidden="true" />}
-                              {option.optionText}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                  {active.content && active.question.questionType === "ESSAY" && (
-                    <div className="mt-3 space-y-3 text-sm">
-                      <p>{t("recruiter.assessments.bank.general.kindPrefix")}{typeMeta(active.content.kind, t).label}</p>
-                      <p>{t("recruiter.assessments.bank.general.languagePrefix")}{active.content.language || t("recruiter.assessments.common.dash")}</p>
-                      {active.content.snippet && (
-                        <pre className="overflow-x-auto whitespace-pre-wrap rounded-lg bg-[var(--color-surface-container)] p-3">{active.content.snippet}</pre>
-                      )}
-                      <p className="whitespace-pre-wrap">{t("recruiter.assessments.bank.general.sampleAnswerPrefix")}{active.content.sample || t("recruiter.assessments.bank.general.notAvailable")}</p>
-                      {active.content.rubric.map((item) => (
-                        <p key={item.level} className="whitespace-pre-wrap">{item.text}</p>
-                      ))}
-                    </div>
-                  )}
-                  {active.question.rubricJson && (
-                    <div className="space-y-2 rounded-lg bg-[var(--color-surface-container-low)] p-3 text-sm">
-                      <h3 className="font-semibold">{t("recruiter.assessments.bank.general.rubricHeading")}</h3>
-                      <p className="whitespace-pre-wrap">{active.question.rubricJson.referenceAnswer}</p>
-                      {active.question.rubricJson.criteria.map((criterion, i) => (
-                        <p key={i}>{criterion.weight}% · {criterion.description}</p>
-                      ))}
-                    </div>
-                  )}
-                  {active.question.coding && (
-                    <div className="space-y-2 rounded-lg bg-[var(--color-surface-container-low)] p-3 text-sm">
-                      <h3 className="font-semibold">{t("recruiter.assessments.bank.general.codingHeading")}</h3>
-                      <p>{active.question.coding.category} · {active.question.coding.timeLimitMs} ms · {active.question.coding.memoryMb} MB</p>
-                      <p>{t("recruiter.assessments.bank.general.codingTestsSummary", { sample: active.question.coding.testCases.filter(test => test.sample).length, hidden: active.question.coding.testCases.filter(test => !test.sample).length })}</p>
-                      {Object.entries(active.question.coding.starterCode).map(([language, code]) => (
-                        <pre key={language} className="overflow-auto whitespace-pre-wrap font-mono text-xs">{language}{"\n"}{code}</pre>
-                      ))}
-                    </div>
-                  )}
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="rounded-lg bg-[var(--color-surface-container)] p-3">
-                      <p className="text-[11px] text-[var(--color-on-surface-variant)]">{t("recruiter.assessments.bank.general.pointsCardLabel")}</p>
-                      <p className="text-base font-bold">{active.question.points} {t("recruiter.assessments.common.pointsUnit")}</p>
-                    </div>
-                    <div className="rounded-lg bg-[var(--color-surface-container)] p-3">
-                      <p className="text-[11px] text-[var(--color-on-surface-variant)]">{t("recruiter.assessments.bank.general.pointsDifficultyCardLabel")}</p>
-                      <p className="text-base font-bold">{difficultyLabelText(active.difficulty)}</p>
-                    </div>
-                  </div>
-                  <div className="rounded-xl bg-[var(--color-surface-container-low)] p-4 text-sm">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-on-surface-variant)]">{t("recruiter.assessments.bank.general.classificationCardTitle")}</p>
-                    <dl className="mt-3 grid grid-cols-2 gap-3">
-                      <div><dt className="text-xs text-[var(--color-on-surface-variant)]">{t("recruiter.assessments.bank.general.groupFieldLabel")}</dt><dd className="font-semibold">{active.department}</dd></div>
-                      <div><dt className="text-xs text-[var(--color-on-surface-variant)]">{t("recruiter.assessments.bank.general.jobFieldLabel")}</dt><dd className="font-semibold">{active.jobTitle}</dd></div>
-                      <div className="col-span-2">
-                        <dt className="text-xs text-[var(--color-on-surface-variant)]">{t("recruiter.assessments.bank.general.detectedSkillsLabel")}</dt>
-                        <dd className="mt-1 flex flex-wrap gap-1">
-                          {(active.skills.length ? active.skills : [t("recruiter.assessments.bank.general.noKeywordMatch")]).map((item) => (
-                            <span key={item} className="rounded bg-[var(--color-surface-card)] px-2 py-0.5 text-xs font-semibold">{item}</span>
-                          ))}
-                        </dd>
+                  {isEditingQuestion ? (
+                    <div className="space-y-4">
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                          {t("recruiter.assessments.bank.general.promptLabel")} *
+                        </label>
+                        <textarea
+                          rows={4}
+                          value={editPrompt}
+                          onChange={(e) => setEditPrompt(e.target.value)}
+                          className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 shadow-2xs outline-none focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary)]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                          placeholder="Nhập nội dung câu hỏi..."
+                        />
                       </div>
-                    </dl>
-                  </div>
-                  {active.testStatus === "PUBLISHED" && (
-                    <div className="flex gap-2 rounded-xl bg-amber-50 p-3.5 text-sm text-amber-950">
-                      <Shield className="mt-0.5 size-5 shrink-0 text-amber-600" aria-hidden="true" />
-                      <p>{t("recruiter.assessments.bank.general.publishedLockWarning", { title: active.testTitle })}</p>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                            {t("recruiter.assessments.bank.general.pointsCardLabel")}
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={100}
+                            value={editPoints}
+                            onChange={(e) => setEditPoints(Math.max(1, Number(e.target.value) || 1))}
+                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-2xs outline-none focus:border-[var(--color-primary)] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                            {t("recruiter.assessments.bank.general.pointsDifficultyCardLabel")}
+                          </label>
+                          <select
+                            value={editDifficulty}
+                            onChange={(e) => setEditDifficulty(e.target.value as "Easy" | "Medium" | "Hard")}
+                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-2xs outline-none focus:border-[var(--color-primary)] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                          >
+                            <option value="Easy">Dễ (Easy)</option>
+                            <option value="Medium">Trung bình (Medium)</option>
+                            <option value="Hard">Khó (Hard)</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      {editOptions.length > 0 && (
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <label className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                              {t("recruiter.assessments.bank.general.optionsLabel")} (Chọn đáp án đúng)
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditOptions((prev) => [
+                                  ...prev,
+                                  { id: `temp-${Date.now()}`, optionText: "", correct: false },
+                                ])
+                              }
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-primary)] hover:underline"
+                            >
+                              <Plus className="size-3.5" /> Thêm lựa chọn
+                            </button>
+                          </div>
+                          <div className="space-y-2">
+                            {editOptions.map((opt, idx) => (
+                              <div
+                                key={opt.id}
+                                className={cn(
+                                  "flex items-center gap-2 rounded-xl border p-2.5 transition-all",
+                                  opt.correct
+                                    ? "border-emerald-300 bg-emerald-50/60 dark:border-emerald-800 dark:bg-emerald-950/30"
+                                    : "border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800"
+                                )}
+                              >
+                                <button
+                                  type="button"
+                                  title={opt.correct ? "Đáp án đúng" : "Đánh dấu là đáp án đúng"}
+                                  onClick={() => {
+                                    setEditOptions((prev) =>
+                                      prev.map((o, i) => ({
+                                        ...o,
+                                        correct: i === idx,
+                                      }))
+                                    );
+                                  }}
+                                  className={cn(
+                                    "grid size-6 shrink-0 place-items-center rounded-full transition-colors cursor-pointer",
+                                    opt.correct
+                                      ? "bg-emerald-600 text-white"
+                                      : "border border-slate-300 text-slate-400 hover:border-emerald-500 hover:text-emerald-600"
+                                  )}
+                                >
+                                  {opt.correct ? <Check className="size-3.5" /> : <span className="text-[11px] font-semibold">{String.fromCharCode(65 + idx)}</span>}
+                                </button>
+                                <input
+                                  type="text"
+                                  value={opt.optionText}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setEditOptions((prev) =>
+                                      prev.map((o, i) => (i === idx ? { ...o, optionText: val } : o))
+                                    );
+                                  }}
+                                  placeholder={`Lựa chọn ${String.fromCharCode(65 + idx)}`}
+                                  className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 outline-none dark:text-slate-100"
+                                />
+                                {editOptions.length > 2 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditOptions((prev) => prev.filter((_, i) => i !== idx))}
+                                    className="p-1 text-slate-400 hover:text-rose-600"
+                                    title="Xóa lựa chọn"
+                                  >
+                                    <Trash2 className="size-4" />
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="pt-2 text-right">
+                        <Link
+                          to={questionPath(active)}
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                        >
+                          <ExternalLink className="size-3.5" /> Mở trình soạn thảo nâng cao
+                        </Link>
+                      </div>
                     </div>
+                  ) : (
+                    <>
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{t("recruiter.assessments.bank.general.promptLabel")}</p>
+                        <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 text-sm leading-relaxed text-slate-900 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-100">
+                          {active.question.questionText}
+                        </div>
+                      </div>
+                      {active.question.options.length > 0 && (
+                        <div className="space-y-2">
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{t("recruiter.assessments.bank.general.optionsLabel")}</p>
+                          <ul className="space-y-2">
+                            {active.question.options.map((option, idx) => (
+                              <li
+                                key={option.id}
+                                className={cn(
+                                  "flex items-start gap-2.5 rounded-xl border p-3 text-sm transition-all",
+                                  option.correct
+                                    ? "border-emerald-200 bg-emerald-50/80 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200 font-medium"
+                                    : "border-slate-200/80 bg-white text-slate-700 dark:border-slate-800 dark:bg-slate-800/60 dark:text-slate-300"
+                                )}
+                              >
+                                <span
+                                  className={cn(
+                                    "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold",
+                                    option.correct
+                                      ? "bg-emerald-600 text-white"
+                                      : "border border-slate-300 bg-slate-100 text-slate-600"
+                                  )}
+                                >
+                                  {option.correct ? "✓" : String.fromCharCode(65 + idx)}
+                                </span>
+                                <span className="flex-1 leading-relaxed">{option.optionText}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {active.content && active.question.questionType === "ESSAY" && (
+                        <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 text-sm dark:border-slate-800 dark:bg-slate-800/40">
+                          <p>{t("recruiter.assessments.bank.general.kindPrefix")}{typeMeta(active.content.kind, t).label}</p>
+                          <p>{t("recruiter.assessments.bank.general.languagePrefix")}{active.content.language || t("recruiter.assessments.common.dash")}</p>
+                          {active.content.snippet && (
+                            <pre className="overflow-x-auto whitespace-pre-wrap rounded-lg bg-white p-3 dark:bg-slate-900">{active.content.snippet}</pre>
+                          )}
+                          <p className="whitespace-pre-wrap">{t("recruiter.assessments.bank.general.sampleAnswerPrefix")}{active.content.sample || t("recruiter.assessments.bank.general.notAvailable")}</p>
+                          {active.content.rubric.map((item) => (
+                            <p key={item.level} className="whitespace-pre-wrap">{item.text}</p>
+                          ))}
+                        </div>
+                      )}
+                      {active.question.rubricJson && (
+                        <div className="space-y-2 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 text-sm dark:border-slate-800 dark:bg-slate-800/40">
+                          <h3 className="font-semibold">{t("recruiter.assessments.bank.general.rubricHeading")}</h3>
+                          <p className="whitespace-pre-wrap">{active.question.rubricJson.referenceAnswer}</p>
+                          {active.question.rubricJson.criteria.map((criterion, i) => (
+                            <p key={i}>{criterion.weight}% · {criterion.description}</p>
+                          ))}
+                        </div>
+                      )}
+                      {active.question.coding && (
+                        <div className="space-y-2 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 text-sm dark:border-slate-800 dark:bg-slate-800/40">
+                          <h3 className="font-semibold">{t("recruiter.assessments.bank.general.codingHeading")}</h3>
+                          <p>{active.question.coding.category} · {active.question.coding.timeLimitMs} ms · {active.question.coding.memoryMb} MB</p>
+                          <p>{t("recruiter.assessments.bank.general.codingTestsSummary", { sample: active.question.coding.testCases.filter(test => test.sample).length, hidden: active.question.coding.testCases.filter(test => !test.sample).length })}</p>
+                          {Object.entries(active.question.coding.starterCode).map(([language, code]) => (
+                            <pre key={language} className="overflow-auto whitespace-pre-wrap font-mono text-xs">{language}{"\n"}{code}</pre>
+                          ))}
+                        </div>
+                      )}
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/40">
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{t("recruiter.assessments.bank.general.pointsCardLabel")}</p>
+                          <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-100">{active.question.points} {t("recruiter.assessments.common.pointsUnit")}</p>
+                        </div>
+                        <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/40">
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{t("recruiter.assessments.bank.general.pointsDifficultyCardLabel")}</p>
+                          <p className="mt-1 text-base font-bold text-slate-900 dark:text-slate-100">{difficultyLabelText(active.difficulty)}</p>
+                        </div>
+                      </div>
+                      <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 text-sm dark:border-slate-800 dark:bg-slate-800/40">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{t("recruiter.assessments.bank.general.classificationCardTitle")}</p>
+                        <dl className="mt-3 grid grid-cols-2 gap-3">
+                          <div><dt className="text-xs text-slate-500">{t("recruiter.assessments.bank.general.groupFieldLabel")}</dt><dd className="font-semibold text-slate-900 dark:text-slate-100">{active.department}</dd></div>
+                          <div><dt className="text-xs text-slate-500">{t("recruiter.assessments.bank.general.jobFieldLabel")}</dt><dd className="font-semibold text-slate-900 dark:text-slate-100">{active.jobTitle}</dd></div>
+                          <div className="col-span-2">
+                            <dt className="text-xs text-slate-500">{t("recruiter.assessments.bank.general.detectedSkillsLabel")}</dt>
+                            <dd className="mt-1.5 flex flex-wrap gap-1.5">
+                              {(active.skills.length ? active.skills : [t("recruiter.assessments.bank.general.noKeywordMatch")]).map((item) => (
+                                <span key={item} className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-700 border border-slate-200 shadow-2xs dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700">{item}</span>
+                              ))}
+                            </dd>
+                          </div>
+                        </dl>
+                      </div>
+                      {active.testStatus === "PUBLISHED" && (
+                        <div className="flex gap-2 rounded-xl bg-amber-50 p-3.5 text-sm text-amber-950 border border-amber-200/80">
+                          <Shield className="mt-0.5 size-5 shrink-0 text-amber-600" aria-hidden="true" />
+                          <p>{t("recruiter.assessments.bank.general.publishedLockWarning", { title: active.testTitle })}</p>
+                        </div>
+                      )}
+                    </>
                   )}
                 </>
               )}
@@ -2016,37 +2258,72 @@ export function QuestionBankPage() {
                 </div>
               )}
             </div>
-            <div className="border-t border-[var(--color-surface-container)] bg-[var(--color-surface-container-low)] px-5 py-4">
-              <div className="mb-2 flex items-center justify-between">
-                <button type="button" onClick={() => void navigator.clipboard.writeText(active.question.questionText)} className="inline-flex items-center gap-1 rounded-lg px-2 py-2 text-xs text-[var(--color-on-surface-variant)] hover:bg-[var(--color-surface-container)]">
-                  <Copy className="size-4" /> {t("recruiter.assessments.common.actions.copy")}
-                </button>
-                <button type="button" onClick={() => toggleFavorite(active.key)} className="inline-flex items-center gap-1 rounded-lg px-2 py-2 text-xs text-amber-700 hover:bg-amber-50">
-                  <Star className={cn("size-4", favorites.has(active.key) && "fill-amber-500")} />
-                  {favorites.has(active.key) ? t("recruiter.assessments.bank.general.favorited") : t("recruiter.assessments.bank.general.favorite")}
-                </button>
-              </div>
-              <div className="flex flex-col gap-2">
-                {(active.testStatus === "DRAFT" || !active.testStatus) && (
+            <div className="border-t border-slate-200/80 bg-slate-50/70 px-5 py-4 dark:border-slate-800 dark:bg-slate-900/60">
+              {isEditingQuestion ? (
+                <div className="flex items-center gap-2.5">
                   <button
                     type="button"
-                    disabled={approveSingleMutation.isPending}
-                    onClick={() => approveSingleMutation.mutate(active.question.id)}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors cursor-pointer"
+                    disabled={saveQuestionMutation.isPending}
+                    onClick={() => saveQuestionMutation.mutate()}
+                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50 transition-colors cursor-pointer"
                   >
-                    <CheckCircle2 className="size-4" />
-                    {t("recruiter.assessments.bank.general.approveDetailBtn", { defaultValue: "Phê duyệt vào Ngân hàng (Sẵn sàng)" })}
+                    {saveQuestionMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+                    Lưu thay đổi
                   </button>
-                )}
-                <div className="grid grid-cols-2 gap-2">
-                  <Link to={questionPath(active)} className="rounded-lg bg-[var(--color-surface-card)] px-3 py-2.5 text-center text-sm font-semibold shadow-sm">
-                    {t("recruiter.assessments.bank.general.editQuestionBtn")}
-                  </Link>
-                  <Link to={basePath} className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--color-primary)] px-3 py-2.5 text-sm font-semibold text-white">
-                    <ClipboardList className="size-4" /> {t("recruiter.assessments.bank.jobBank.backToAssessmentBtn")}
-                  </Link>
+                  <button
+                    type="button"
+                    disabled={saveQuestionMutation.isPending}
+                    onClick={() => setIsEditingQuestion(false)}
+                    className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 transition-colors cursor-pointer"
+                  >
+                    Hủy
+                  </button>
                 </div>
-              </div>
+              ) : (
+                <>
+                  <div className="mb-3 flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard.writeText(active.question.questionText);
+                        toast.success("Đã sao chép nội dung câu hỏi!");
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-200/60 dark:text-slate-400 dark:hover:bg-slate-800"
+                    >
+                      <Copy className="size-3.5" /> {t("recruiter.assessments.common.actions.copy")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleFavorite(active.key)}
+                      className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/40"
+                    >
+                      <Star className={cn("size-3.5", favorites.has(active.key) && "fill-amber-500")} />
+                      {favorites.has(active.key) ? t("recruiter.assessments.bank.general.favorited") : t("recruiter.assessments.bank.general.favorite")}
+                    </button>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    {(active.testStatus === "DRAFT" || !active.testStatus) && (
+                      <button
+                        type="button"
+                        disabled={approveSingleMutation.isPending}
+                        onClick={() => approveSingleMutation.mutate(active.question.id)}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors cursor-pointer"
+                      >
+                        <CheckCircle2 className="size-4" />
+                        {t("recruiter.assessments.bank.general.approveDetailBtn", { defaultValue: "Phê duyệt vào Ngân hàng (Sẵn sàng)" })}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => startEditQuestion(active)}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--color-primary)] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:opacity-95 transition-opacity cursor-pointer"
+                    >
+                      <Pencil className="size-4" />
+                      {t("recruiter.assessments.bank.general.editQuestionBtn", { defaultValue: "Chỉnh sửa câu hỏi" })}
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           </aside>
         </>

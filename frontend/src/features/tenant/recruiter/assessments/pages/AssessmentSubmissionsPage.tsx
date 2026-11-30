@@ -204,6 +204,27 @@ export function AssessmentSubmissionsPage() {
   });
   const items = submissions.data ?? [];
 
+  const reportQuery = useQuery({
+    queryKey: [...queryKeys.assessments.all(), "job-report", job.id],
+    queryFn: () => assessmentApi.jobReport(job.id),
+    refetchInterval: REFRESH_MS,
+  });
+
+  const proctorMap = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const a of reportQuery.data?.attempts ?? []) {
+      if ((a.proctorEventCount ?? 0) > 0) {
+        map.set(a.submissionId, a.proctorEventCount);
+      }
+    }
+    return map;
+  }, [reportQuery.data?.attempts]);
+
+  const flaggedAttempts = useMemo(
+    () => (reportQuery.data?.attempts ?? []).filter((a) => (a.proctorEventCount ?? 0) > 0),
+    [reportQuery.data?.attempts]
+  );
+
   // Group attempts by candidateId + testId to accurately label "Lần 1", "Lần 2"
   const attemptMap = useMemo(() => {
     const map = new Map<string, number[]>();
@@ -359,6 +380,44 @@ export function AssessmentSubmissionsPage() {
 
       {/* 2. Visual Metric Cards with Enhanced Typography & Progress Trackers */}
       <AssessmentJobReportPanel jobId={job.id} />
+
+      {/* 2.1 Cảnh báo gian lận cụ thể theo ứng viên */}
+      {flaggedAttempts.length > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50/90 p-4 text-xs text-rose-900 shadow-2xs dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-rose-100 text-rose-700 dark:bg-rose-900 dark:text-rose-300">
+              <ShieldAlert className="size-5" />
+            </div>
+            <div>
+              <p className="text-sm font-bold text-rose-900 dark:text-rose-100">
+                Phát hiện {flaggedAttempts.length} ứng viên có cảnh báo vi phạm / gian lận thi cử:
+              </p>
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                {flaggedAttempts.map((a) => (
+                  <button
+                    key={a.submissionId}
+                    type="button"
+                    onClick={() => setQuery(a.candidateName)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-white border border-rose-200 px-2 py-0.5 text-xs font-semibold text-rose-800 hover:bg-rose-100/60 transition-colors cursor-pointer dark:bg-slate-900 dark:border-rose-800 dark:text-rose-200"
+                    title={`Lọc xem bài làm của ${a.candidateName} (${a.proctorEventCount} cảnh báo đổi tab/rời màn hình)`}
+                  >
+                    <span className="size-1.5 rounded-full bg-rose-500" />
+                    <strong>{a.candidateName}</strong>
+                    <span className="text-[11px] font-normal text-rose-600 dark:text-rose-400">({a.proctorEventCount} cảnh báo)</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setQuery(flaggedAttempts[0]?.candidateName ?? "")}
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-rose-700 transition-all cursor-pointer"
+          >
+            Lọc bài thi vi phạm
+          </button>
+        </div>
+      )}
 
       {/* 3. Single-line Responsive Toolbar (Left: Status Tabs, Right: Search & Actions) */}
       <div className="flex flex-col gap-2.5 rounded-2xl border border-slate-200/80 bg-white p-2.5 shadow-2xs dark:border-slate-800 dark:bg-slate-900 md:flex-row md:items-center md:justify-between">
@@ -531,6 +590,7 @@ export function AssessmentSubmissionsPage() {
                       key={row.id}
                       row={row}
                       attemptInfo={attemptMap.get(row.id)}
+                      violationsCount={Math.max(row.proctorViolationsCount ?? 0, proctorMap.get(row.id) ?? 0)}
                       density={density}
                       onPrefetch={() => prefetchSubmission(row.id)}
                       onReview={() => navigate(`/recruiter/jobs/${job.id}/assessments/submissions/${row.id}`)}
@@ -724,6 +784,7 @@ export function AssessmentSubmissionsPage() {
 function SubmissionRow({
   row,
   attemptInfo,
+  violationsCount = 0,
   density,
   onPrefetch,
   onReview,
@@ -732,6 +793,7 @@ function SubmissionRow({
 }: {
   row: SubmissionSummary;
   attemptInfo?: { attempt: number; totalAttempts: number };
+  violationsCount?: number;
   density: "compact" | "normal";
   onPrefetch?: () => void;
   onReview: () => void;
@@ -768,15 +830,26 @@ function SubmissionRow({
             {initials(row.candidateName)}
           </div>
           <div className="min-w-0 flex-1">
-            <span
-              className={cn(
-                "block truncate font-semibold text-slate-900 dark:text-slate-100",
-                density === "compact" ? "text-xs" : "text-[13.5px]",
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span
+                className={cn(
+                  "font-semibold text-slate-900 dark:text-slate-100",
+                  density === "compact" ? "text-xs" : "text-[13.5px]",
+                )}
+                title={row.candidateName}
+              >
+                {row.candidateName}
+              </span>
+              {(violationsCount > 0 || row.proctorTerminatedReason) && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full bg-rose-100 text-rose-800 border border-rose-300 px-1.5 py-0.2 text-[10px] font-bold dark:bg-rose-950 dark:border-rose-900 dark:text-rose-300"
+                  title={row.proctorTerminatedReason || `${violationsCount} cảnh báo gian lận (đổi tab / rời màn hình)`}
+                >
+                  <ShieldAlert className="size-2.5 text-rose-600" />
+                  {row.proctorTerminatedReason ? "Đình chỉ gian lận" : `${violationsCount} cảnh báo gian lận`}
+                </span>
               )}
-              title={row.candidateName}
-            >
-              {row.candidateName}
-            </span>
+            </div>
             <span
               className={cn(
                 "block truncate text-slate-500 dark:text-slate-400",
@@ -848,6 +921,15 @@ function SubmissionRow({
               title={row.proctorTerminatedReason}
             >
               Đình chỉ gian lận
+            </span>
+          )}
+          {violationsCount > 0 && !row.proctorTerminatedReason && (
+            <span
+              className="inline-flex items-center gap-1 rounded-full bg-amber-50 text-amber-800 px-2 py-0.5 text-[10px] font-bold border border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800"
+              title={`${violationsCount} sự kiện vi phạm / đổi tab`}
+            >
+              <ShieldAlert className="size-3 text-amber-600" />
+              {violationsCount} vi phạm đổi tab
             </span>
           )}
         </div>

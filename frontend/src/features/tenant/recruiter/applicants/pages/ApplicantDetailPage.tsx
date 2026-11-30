@@ -32,8 +32,6 @@ import { CvFilePreview } from "@/components/shared/CvFilePreview";
 import { Skeleton, SkeletonCard } from "@/components/ux/Skeleton";
 import { useLocale, useT, type TranslateFn } from "@/i18n";
 import { ApplicantRounds } from "@/features/tenant/recruiter/applicants/components/ApplicantRounds";
-import { SendAssessmentPanel } from "@/features/tenant/recruiter/applicants/components/SendAssessmentPanel";
-import { HiringDecisionPanel } from "@/features/tenant/recruiter/applicants/components/HiringDecisionPanel";
 import {
   ApplicantStatusPill,
   formatApplicantDateTime,
@@ -42,7 +40,6 @@ import {
   sourceLabel,
   splitApplicantTags,
 } from "@/features/tenant/recruiter/applicants/components/applicantUi";
-import { CvScreeningDecision } from "@/features/tenant/recruiter/cv-screening/components/CvScreeningDecision";
 import { GithubEvidencePanel } from "@/features/tenant/recruiter/cv-screening/components/GithubEvidencePanel";
 import {
   formatScreeningScore,
@@ -656,13 +653,9 @@ export function ApplicantDetailPage() {
                         </p>
                         <ApplicationPipeline status={detail.status} />
                       </div>
-                      <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-alt)]/50 p-4">
+                      <div className="pt-2">
                         <ApplicantRounds
-                          rounds={detail.rounds}
-                          gate={detail.gateScore}
-                          applicationId={detail.id}
-                          jobId={detail.jobId}
-                          status={detail.status}
+                          detail={detail}
                           onActionComplete={refreshAll}
                         />
                       </div>
@@ -730,12 +723,6 @@ export function ApplicantDetailPage() {
                   )}
                 </div>
               </div>
-
-              <CvScreeningDecision applicationId={detail.id} onDecided={refreshAll} />
-              {(detail.status === "ASSESSMENT" || detail.rounds?.cv.passed) && (
-                <SendAssessmentPanel detail={detail} onSent={refreshAll} />
-              )}
-              <HiringDecisionPanel detail={detail} onChanged={refreshAll} />
             </div>
           )}
 

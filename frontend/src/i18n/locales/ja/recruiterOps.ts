@@ -373,9 +373,12 @@ export const recruiterOpsJa = {
     rounds: {
       title: "各選考段階の結果",
       subtitle: "CVスクリーニング、AI面接、技術テストの実際のスコアです（サンプルデータではありません）。",
+      rankingLink: "ランキング一覧",
+      viewCvScreeningList: "CVスクリーニング",
       cvScreening: "CVスクリーニング",
       aiInterview: "AI面接",
       assessment: "適性・技術テスト",
+      humanInterview: "対面面接・内定",
       notAnalyzed: "未分析",
       noScore: "未採点",
       thresholdInline: " · 合格基準 {score}",

@@ -320,7 +320,7 @@ export const recruiterScreeningVi = {
     backToList: "Quay lại danh sách CV",
     jobFallback: "Vị trí #{id}",
     breadcrumbPrefix: "Sàng lọc CV: {jobTitle}",
-    cvCode: "(CV #{id})",
+    cvCode: "",
     cvPassed: "Đạt vòng CV",
     cvFailed: "Chưa đạt vòng CV",
     submittedAt: "Nộp {date}",
@@ -357,7 +357,7 @@ export const recruiterScreeningVi = {
       done: "Đã xong",
     },
     overview: {
-      cardTitle: "Kết quả sàng lọc CV · CV #{id}",
+      cardTitle: "Kết quả sàng lọc CV",
       passed: "Đạt yêu cầu",
       failed: "Chưa đạt",
       extractedWith: "{jobTitle} · Cập nhật từ dữ liệu trích xuất {model}",
@@ -568,7 +568,7 @@ export const recruiterScreeningVi = {
     emptyDesc:
       "Ứng viên {name} chưa thực hiện phiên phỏng vấn AI hoặc chưa có phiên nào được kích hoạt cho hồ sơ #{id}.",
     manageLink: "Quản lý AI Interview của Job",
-    headerTitle: "Kết quả phỏng vấn AI · Phiên #{id}",
+    headerTitle: "Kết quả phỏng vấn AI",
     conversationalBadge: "Hội thoại trực tiếp (Voice / Chat)",
     fallbackJobTitle: "Phiên đánh giá năng lực AI",
     startedAt: "Bắt đầu lúc {time}",
