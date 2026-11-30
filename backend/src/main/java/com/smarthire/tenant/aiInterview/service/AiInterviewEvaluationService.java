@@ -359,21 +359,7 @@ public class AiInterviewEvaluationService {
         if (ragService != null) {
             try {
                 var ragSummary = ragService.evaluateAnswers(interview, saved, InterviewRagService.DEFAULT_SIMILARITY_THRESHOLD);
-                if (ragSummary.totalKeyPoints() > 0) {
-                    BigDecimal ragScore = BigDecimal.valueOf(ragSummary.overallSemanticMatchPercentage());
-                    // Hybrid formula: 40% Vector/RAG Semantic Match + 60% LLM Evaluation Score
-                    finalScore = BigDecimal.valueOf(0.40).multiply(ragScore)
-                            .add(BigDecimal.valueOf(0.60).multiply(llmScore))
-                            .setScale(2, RoundingMode.HALF_UP);
-                    report.put("overallScore", finalScore);
-                    report.put("ragScore", ragScore);
-                    var ragNode = report.putObject("ragSemanticEvaluation");
-                    ragNode.put("semanticMatchPercentage", ragSummary.overallSemanticMatchPercentage());
-                    ragNode.put("threshold", ragSummary.thresholdUsed());
-                    ragNode.put("totalKeyPoints", ragSummary.totalKeyPoints());
-                    ragNode.put("matchedKeyPoints", ragSummary.totalMatchedKeyPoints());
-                    ragNode.set("details", mapper.valueToTree(ragSummary.results()));
-                }
+                finalScore = InterviewRagService.applyHybridScoring(interview, ragSummary, llmScore, report, mapper);
             } catch (Exception ex) {
                 log.warn("RAG evaluation in standard interview skipped: {}", ex.getMessage());
             }
@@ -456,21 +442,7 @@ public class AiInterviewEvaluationService {
         if (ragService != null) {
             try {
                 var ragSummary = ragService.evaluateAnswers(interview, saved, InterviewRagService.DEFAULT_SIMILARITY_THRESHOLD);
-                if (ragSummary.totalKeyPoints() > 0) {
-                    BigDecimal ragScore = BigDecimal.valueOf(ragSummary.overallSemanticMatchPercentage());
-                    // Hybrid: 40% Vector/RAG Semantic Match + 60% LLM Evaluation Score
-                    finalScore = BigDecimal.valueOf(0.40).multiply(ragScore)
-                            .add(BigDecimal.valueOf(0.60).multiply(score))
-                            .setScale(2, RoundingMode.HALF_UP);
-                    report.put("overallScore", finalScore);
-                    report.put("ragScore", ragScore);
-                    var ragNode = report.putObject("ragSemanticEvaluation");
-                    ragNode.put("semanticMatchPercentage", ragSummary.overallSemanticMatchPercentage());
-                    ragNode.put("threshold", ragSummary.thresholdUsed());
-                    ragNode.put("totalKeyPoints", ragSummary.totalKeyPoints());
-                    ragNode.put("matchedKeyPoints", ragSummary.totalMatchedKeyPoints());
-                    ragNode.set("details", mapper.valueToTree(ragSummary.results()));
-                }
+                finalScore = InterviewRagService.applyHybridScoring(interview, ragSummary, score, report, mapper);
             } catch (Exception ex) {
                 log.warn("RAG evaluation in V2 interview skipped: {}", ex.getMessage());
             }
@@ -585,21 +557,7 @@ public class AiInterviewEvaluationService {
         if (ragService != null) {
             try {
                 var ragSummary = ragService.evaluateAnswers(interview, open, InterviewRagService.DEFAULT_SIMILARITY_THRESHOLD);
-                if (ragSummary.totalKeyPoints() > 0) {
-                    BigDecimal ragScore = BigDecimal.valueOf(ragSummary.overallSemanticMatchPercentage());
-                    // Hybrid formula: 40% Vector/RAG Semantic Match + 60% LLM Evaluation Score
-                    finalScore = BigDecimal.valueOf(0.40).multiply(ragScore)
-                            .add(BigDecimal.valueOf(0.60).multiply(llmScore))
-                            .setScale(2, RoundingMode.HALF_UP);
-                    ((ObjectNode) report).put("overallScore", finalScore);
-                    ((ObjectNode) report).put("ragScore", ragScore);
-                    var ragNode = ((ObjectNode) report).putObject("ragSemanticEvaluation");
-                    ragNode.put("semanticMatchPercentage", ragSummary.overallSemanticMatchPercentage());
-                    ragNode.put("threshold", ragSummary.thresholdUsed());
-                    ragNode.put("totalKeyPoints", ragSummary.totalKeyPoints());
-                    ragNode.put("matchedKeyPoints", ragSummary.totalMatchedKeyPoints());
-                    ragNode.set("details", mapper.valueToTree(ragSummary.results()));
-                }
+                finalScore = InterviewRagService.applyHybridScoring(interview, ragSummary, llmScore, (ObjectNode) report, mapper);
             } catch (Exception ex) {
                 log.warn("RAG evaluation in planned interview skipped: {}", ex.getMessage());
             }

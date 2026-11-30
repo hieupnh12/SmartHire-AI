@@ -613,7 +613,7 @@ function InvitationCard({ data, busy, onReady }: {
           <span>Đang chờ Nhà tuyển dụng phê duyệt đề thi</span>
         </div>
         <p className="text-xs text-amber-700 dark:text-amber-300 leading-relaxed">
-          Bộ câu hỏi phỏng vấn đã được AI khởi tạo và đang được nhà tuyển dụng kiểm tra, phê duyệt. Bạn sẽ có thể bắt đầu phiên phỏng vấn ngay sau khi nhà tuyển dụng hoàn tất duyệt đề &amp; nạp RAG.
+          Bộ câu hỏi phỏng vấn đã được AI khởi tạo và đang được nhà tuyển dụng kiểm tra, phê duyệt. Bạn sẽ có thể bắt đầu phiên phỏng vấn ngay sau khi nhà tuyển dụng hoàn tất phê duyệt đề thi.
         </p>
       </div>
     )}

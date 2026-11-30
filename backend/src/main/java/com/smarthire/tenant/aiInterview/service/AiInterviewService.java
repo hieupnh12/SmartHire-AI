@@ -624,7 +624,7 @@ public class AiInterviewService {
             throw new BusinessException("Interview content is locked", HttpStatus.CONFLICT, "AI_INTERVIEW_LOCKED");
         }
         if (AiInterviewMapper.isQuestionsApproved(interview)) {
-            throw new BusinessException("Đề phỏng vấn đã được duyệt và nạp RAG. Vui lòng mở khóa sửa đề nếu muốn thay đổi.", HttpStatus.CONFLICT, "AI_QUESTIONS_APPROVED");
+            throw new BusinessException("Đề phỏng vấn đã được phê duyệt. Vui lòng mở khóa sửa đề nếu muốn thay đổi.", HttpStatus.CONFLICT, "AI_QUESTIONS_APPROVED");
         }
     }
 
@@ -708,7 +708,7 @@ public class AiInterviewService {
         interview.setErrorMessage(null);
         setQuestionsApproved(interview, true);
         activity.record(interview, "QUESTIONS_APPROVED",
-                "Đề phỏng vấn đã được Recruiter duyệt (" + draft.size() + " câu hỏi, " + indexedCount + " vector keypoints đã được nạp RAG).");
+                "Đề phỏng vấn đã được Recruiter phê duyệt (" + draft.size() + " câu hỏi). Đề thi đã khóa và sẵn sàng cho ứng viên làm bài.");
         return mapper.toResponse(interviews.save(interview), loadQuestionResponses(interview));
     }
 

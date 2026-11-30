@@ -281,7 +281,7 @@ export function AiInterviewDetailPage() {
     },
     {
       id: "questions",
-      label: interview.conversational ? "Bộ câu hỏi & Nạp RAG" : t("recruiter.interviews.ai.detail.page.navQuestions"),
+      label: interview.conversational ? "Bộ câu hỏi phỏng vấn" : t("recruiter.interviews.ai.detail.page.navQuestions"),
       badge: `${interview.questions.length} câu${isApproved ? " · Đã duyệt" : " · Chờ duyệt"}`,
       icon: ListChecks,
     },
@@ -435,8 +435,8 @@ export function AiInterviewDetailPage() {
                 onClick={() => {
                   askConfirm({
                     title: "Phê duyệt bộ câu hỏi phỏng vấn?",
-                    description: "Hệ thống sẽ khóa đề thi và nạp Vector Embedding của Key Points vào RAG. Ứng viên sẽ có thể bắt đầu làm bài.",
-                    confirmLabel: "Phê duyệt & Nạp RAG",
+                    description: "Hệ thống sẽ khóa đề thi và phê duyệt bộ câu hỏi. Ứng viên sẽ có thể bắt đầu làm bài.",
+                    confirmLabel: "Phê duyệt bộ câu hỏi",
                     onConfirm: async () => { await approve.mutateAsync(); },
                   });
                 }}
@@ -446,7 +446,7 @@ export function AiInterviewDetailPage() {
                 ) : (
                   <ShieldCheck className="size-4" aria-hidden="true" />
                 )}
-                <span>{approve.isPending ? "Đang nạp RAG…" : "Phê duyệt đề & Nạp RAG"}</span>
+                <span>{approve.isPending ? "Đang phê duyệt…" : "Phê duyệt bộ câu hỏi"}</span>
               </button>
             )}
             {canUnapprove && (

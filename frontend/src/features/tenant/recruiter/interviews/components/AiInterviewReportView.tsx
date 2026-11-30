@@ -77,7 +77,7 @@ export function AiInterviewReportView({
           <div className="flex items-center gap-2">
             {report.ragSemanticEvaluation && (
               <span className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
-                RAG Match: <strong className="text-sm font-extrabold">{report.ragSemanticEvaluation.semanticMatchPercentage}%</strong>
+                Khớp Tiêu chí RAG: <strong className="text-sm font-extrabold">{report.ragSemanticEvaluation.semanticMatchPercentage}%</strong>
               </span>
             )}
             <span className="rounded-full border border-[var(--color-primary)]/25 bg-[var(--color-primary-soft)] px-3 py-1 text-xs font-semibold text-[var(--color-primary-hover)]">
@@ -98,17 +98,17 @@ export function AiInterviewReportView({
               </span>
               <div>
                 <h4 className="text-xs font-bold uppercase tracking-wider text-indigo-950 dark:text-indigo-200">
-                  Đối soát Ngữ nghĩa RAG & Vector DB
+                  Đối soát Ngữ nghĩa Tiêu chí &amp; Tri thức nội bộ (RAG)
                 </h4>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  So khớp vector embedding câu trả lời ứng viên với Key Points mẫu (Ngưỡng tương đồng: {report.ragSemanticEvaluation.threshold})
+                  So khớp vector embedding câu trả lời ứng viên với tiêu chuẩn tri thức nội bộ &amp; keypoints (Ngưỡng tương đồng: {report.ragSemanticEvaluation.threshold})
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-2 text-xs">
               <span className="inline-flex items-center gap-1 rounded-md bg-white border border-indigo-200 px-2 py-0.5 font-medium text-indigo-700 dark:bg-slate-800 dark:border-indigo-800 dark:text-indigo-300">
                 <Sparkles className="size-3 text-indigo-500" />
-                Hybrid Score: 40% Vector + 60% LLM
+                Hybrid Score: {report.vectorWeight ?? report.ragSemanticEvaluation.vectorWeight ?? 40}% Vector + {report.llmWeight ?? report.ragSemanticEvaluation.llmWeight ?? 60}% LLM
               </span>
             </div>
           </div>
@@ -133,7 +133,9 @@ export function AiInterviewReportView({
             </div>
 
             <div className="rounded-lg border border-slate-200/70 bg-white p-3 dark:border-slate-800 dark:bg-slate-900 shadow-2xs">
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 block mb-0.5">Điểm Vector / RAG (40%)</span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 block mb-0.5">
+                Điểm Đối soát Ngữ nghĩa ({report.vectorWeight ?? report.ragSemanticEvaluation.vectorWeight ?? 40}%)
+              </span>
               <span className="text-lg font-bold text-slate-800 dark:text-slate-100">
                 {report.ragScore ?? report.ragSemanticEvaluation.semanticMatchPercentage}
                 <span className="text-xs font-normal text-slate-400"> /100</span>
@@ -142,7 +144,9 @@ export function AiInterviewReportView({
             </div>
 
             <div className="rounded-lg border border-slate-200/70 bg-white p-3 dark:border-slate-800 dark:bg-slate-900 shadow-2xs">
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 block mb-0.5">Điểm Đánh giá LLM (60%)</span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 block mb-0.5">
+                Điểm Đánh giá LLM ({report.llmWeight ?? report.ragSemanticEvaluation.llmWeight ?? 60}%)
+              </span>
               <span className="text-lg font-bold text-slate-800 dark:text-slate-100">
                 {report.llmScore ?? report.overallScore}
                 <span className="text-xs font-normal text-slate-400"> /100</span>

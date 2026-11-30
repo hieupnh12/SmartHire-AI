@@ -15,19 +15,24 @@ import com.smarthire.domain.tenant.repository.AiInterviewProcessRunRepository;
 import com.smarthire.domain.tenant.repository.AiQuestionRepository;
 import com.smarthire.tenant.aiInterview.ai.AiInterviewClient;
 import com.smarthire.tenant.aiInterview.dto.request.InterviewPolicy;
+import com.smarthire.tenant.knowledge.service.JobKnowledgeService;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** V2 process state machine. It never exposes future-process questions to the candidate. */
 @Service
+@Slf4j
 public class AiInterviewProcessEngine {
     private final AiInterviewProcessRunRepository runs;
     private final AiQuestionRepository questions;
@@ -35,10 +40,16 @@ public class AiInterviewProcessEngine {
     private final AiInterviewClient ai;
     private final ObjectMapper mapper;
     private final AiInterviewActivityLog activity;
+    private JobKnowledgeService jobKnowledgeService;
 
     public AiInterviewProcessEngine(AiInterviewProcessRunRepository runs, AiQuestionRepository questions,
             AiFeedbackRepository feedbacks, AiInterviewClient ai, ObjectMapper mapper, AiInterviewActivityLog activity) {
         this.runs = runs; this.questions = questions; this.feedbacks = feedbacks; this.ai = ai; this.mapper = mapper; this.activity = activity;
+    }
+
+    @Autowired(required = false)
+    public void setJobKnowledgeService(JobKnowledgeService jobKnowledgeService) {
+        this.jobKnowledgeService = jobKnowledgeService;
     }
 
     @Transactional(noRollbackFor = {IllegalStateException.class, BusinessException.class})
@@ -166,6 +177,31 @@ public class AiInterviewProcessEngine {
         request.put("language", run.getProcessKey().equals("COMMUNICATION") ? config.get("language").toString() : "Vietnamese");
         if (run.getProcessKey().equals("PRACTICAL_EXPERIENCE") && !InterviewProcessSettings.bool(config, "verifyAgainstCV", true))
             request.remove("candidateEvidence");
+
+        // RAG Enhancement: Retrieve relevant company / job knowledge chunks and ground the questions
+        if (jobKnowledgeService != null && interview.getApplication() != null && interview.getApplication().getJob() != null) {
+            try {
+                Long jobId = interview.getApplication().getJob().getId();
+                String queryText = interview.getApplication().getJob().getTitle() + " "
+                        + run.getProcessKey() + " "
+                        + String.join(" ", policy.selectedSkills() != null ? policy.selectedSkills() : List.<String>of());
+                var matchedChunks = jobKnowledgeService.searchRelevantChunks(jobId, queryText, 4, 0.40);
+                if (!matchedChunks.isEmpty()) {
+                    var kbArray = request.putArray("companyKnowledgeContext");
+                    for (var chunk : matchedChunks) {
+                        var node = kbArray.addObject();
+                        node.put("documentTitle", chunk.documentTitle());
+                        node.put("snippet", chunk.snippet());
+                        node.put("similarity", BigDecimal.valueOf(chunk.similarity()).setScale(3, RoundingMode.HALF_UP).doubleValue());
+                    }
+                    log.info("RAG: Injected {} knowledge chunks into question generation for interview #{} (job #{})",
+                            matchedChunks.size(), interview.getId(), jobId);
+                }
+            } catch (Exception ex) {
+                log.warn("Could not retrieve RAG knowledge chunks for interview #{}: {}", interview.getId(), ex.getMessage());
+            }
+        }
+
         return request;
     }
 

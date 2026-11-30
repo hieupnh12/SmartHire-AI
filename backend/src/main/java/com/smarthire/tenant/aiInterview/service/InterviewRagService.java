@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.smarthire.config.ai.AiRateLimiterService;
+import com.smarthire.config.ai.AiUsageMeteringService;
 import com.smarthire.config.ai.DynamicAiConfigProvider;
 import com.smarthire.domain.tenant.entity.AiAnswer;
 import com.smarthire.domain.tenant.entity.AiInterview;
@@ -29,6 +31,7 @@ import org.springframework.web.client.RestClient;
 public class InterviewRagService {
 
     public static final double DEFAULT_SIMILARITY_THRESHOLD = 0.65;
+    private static final String EMBEDDING_MODEL = "gemini-embedding-001";
 
     public record KeyPointMatch(int index, String point, String target, double similarity, boolean matched) {}
 
@@ -59,6 +62,18 @@ public class InterviewRagService {
     private final AiQuestionRepository questionRepository;
     private final AiInterviewRagAuditRepository auditRepository;
     private final String nativeBaseUrl;
+    private AiRateLimiterService rateLimiterService;
+    private AiUsageMeteringService meteringService;
+
+    @Autowired(required = false)
+    public void setRateLimiterService(AiRateLimiterService rateLimiterService) {
+        this.rateLimiterService = rateLimiterService;
+    }
+
+    @Autowired(required = false)
+    public void setMeteringService(AiUsageMeteringService meteringService) {
+        this.meteringService = meteringService;
+    }
 
     @Autowired
     public InterviewRagService(
@@ -110,26 +125,27 @@ public class InterviewRagService {
             clean = clean.substring(0, 2000);
         }
 
-        var speechConfig = configProvider.resolveConfig("INTERVIEW_STT");
-        String apiKey = speechConfig != null ? speechConfig.apiKey() : null;
+        String apiKey = resolveGeminiEmbeddingKey();
         if (apiKey == null || apiKey.isBlank()) {
-            var genConfig = configProvider.resolveConfig("INTERVIEW_GEN");
-            apiKey = genConfig != null ? genConfig.apiKey() : null;
-        }
-
-        if (apiKey == null || apiKey.isBlank()) {
-            log.warn("No active AI API key available for embedding, returning zero vector");
+            log.warn("No active GEMINI API key available for embedding, returning zero vector");
             return new float[0];
         }
 
+        if (rateLimiterService != null) {
+            rateLimiterService.checkAndAcquire("INTERVIEW_EMBEDDING");
+        }
+
+        long startNs = System.nanoTime();
+        boolean success = false;
         try {
-            String url = nativeBaseUrl + "/models/gemini-embedding-001:embedContent?key=" + apiKey;
+            String url = nativeBaseUrl + "/models/" + EMBEDDING_MODEL + ":embedContent";
             ObjectNode body = mapper.createObjectNode();
-            body.put("model", "models/gemini-embedding-001");
+            body.put("model", "models/" + EMBEDDING_MODEL);
             body.putObject("content").putArray("parts").addObject().put("text", clean);
 
             JsonNode response = restClient.post()
                     .uri(url)
+                    .header("x-goog-api-key", apiKey)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(body)
                     .retrieve()
@@ -141,13 +157,38 @@ public class InterviewRagService {
                 for (int i = 0; i < values.size(); i++) {
                     vector[i] = (float) values.get(i).asDouble();
                 }
+                success = true;
                 return vector;
             }
         } catch (Exception ex) {
             log.warn("Gemini embedding call failed: {}", ex.getMessage());
+        } finally {
+            if (meteringService != null) {
+                long latencyMs = (System.nanoTime() - startNs) / 1_000_000L;
+                meteringService.recordUsageAsync(
+                        "INTERVIEW_EMBEDDING",
+                        "GEMINI",
+                        EMBEDDING_MODEL,
+                        Math.max(1L, clean.length() / 4L),
+                        0L,
+                        latencyMs,
+                        success);
+            }
         }
 
         return new float[0];
+    }
+
+    private String resolveGeminiEmbeddingKey() {
+        for (String task : List.of("INTERVIEW_EMBEDDING", "INTERVIEW_STT", "INTERVIEW_GEN")) {
+            var cfg = configProvider.resolveConfig(task);
+            if (cfg != null && "GEMINI".equalsIgnoreCase(cfg.provider())
+                    && cfg.apiKey() != null && !cfg.apiKey().isBlank()) {
+                return cfg.apiKey().trim();
+            }
+        }
+        String providerKey = configProvider.resolveApiKeyForProvider("GEMINI");
+        return (providerKey != null && !providerKey.isBlank()) ? providerKey.trim() : null;
     }
 
     /**
@@ -326,5 +367,42 @@ public class InterviewRagService {
         overallPct = BigDecimal.valueOf(overallPct).setScale(2, RoundingMode.HALF_UP).doubleValue();
 
         return new RagInterviewSummary(overallPct, threshold, totalKeyPoints, totalMatchedKeyPoints, results);
+    }
+
+    /**
+     * Compute final hybrid score combining Vector RAG and LLM using the interview's configured weights.
+     */
+    public static BigDecimal applyHybridScoring(
+            AiInterview interview,
+            RagInterviewSummary ragSummary,
+            BigDecimal llmScore,
+            ObjectNode report,
+            ObjectMapper mapper) {
+        if (ragSummary == null || ragSummary.totalKeyPoints() <= 0) {
+            return llmScore;
+        }
+        var hybrid = InterviewPolicies.config(interview).policy().resolvedHybridScoring();
+        int vectorWeight = hybrid.vectorWeight();
+        int llmWeight = hybrid.llmWeight();
+
+        BigDecimal ragScore = BigDecimal.valueOf(ragSummary.overallSemanticMatchPercentage());
+        BigDecimal finalScore = BigDecimal.valueOf(vectorWeight / 100.0).multiply(ragScore)
+                .add(BigDecimal.valueOf(llmWeight / 100.0).multiply(llmScore))
+                .setScale(2, RoundingMode.HALF_UP);
+
+        report.put("overallScore", finalScore);
+        report.put("ragScore", ragScore);
+        report.put("vectorWeight", vectorWeight);
+        report.put("llmWeight", llmWeight);
+
+        var ragNode = report.putObject("ragSemanticEvaluation");
+        ragNode.put("semanticMatchPercentage", ragSummary.overallSemanticMatchPercentage());
+        ragNode.put("threshold", ragSummary.thresholdUsed());
+        ragNode.put("totalKeyPoints", ragSummary.totalKeyPoints());
+        ragNode.put("matchedKeyPoints", ragSummary.totalMatchedKeyPoints());
+        ragNode.put("vectorWeight", vectorWeight);
+        ragNode.put("llmWeight", llmWeight);
+        ragNode.set("details", mapper.valueToTree(ragSummary.results()));
+        return finalScore;
     }
 }

@@ -29,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class InterviewConversationService {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(InterviewConversationService.class);
     static final List<String> CRITERIA = InterviewProcessSettings.ASSESSMENT_CRITERIA;
     private static final String CRITERION_GUIDANCE = " Criteria definitions: TECHNICAL_KNOWLEDGE = correctness and application of required job skills; "
             + "PROBLEM_SOLVING = identifying a job problem, proposing a workable solution and checking its outcome; "
@@ -184,7 +185,9 @@ public class InterviewConversationService {
                     ans.setAnswerText(user.getContent());
                     ans.setAnsweredAt(Instant.now());
                     answers.save(ans);
-                } catch (Exception ignored) {}
+                } catch (Exception ex) {
+                    log.warn("Could not persist candidate answer for interview {} turn {}: {}", id, currentTurn, ex.getMessage());
+                }
             }
             session.setCandidateTurns(currentTurn + 1);
         }
@@ -192,7 +195,7 @@ public class InterviewConversationService {
         String reply;
         if (!paper.isEmpty()) {
             if (isRepeat) {
-                int qIdx = Math.min(Math.max(0, session.getCandidateTurns() - 1), paper.size() - 1);
+                int qIdx = Math.min(Math.max(0, session.getCandidateTurns()), paper.size() - 1);
                 reply = "Vâng, tôi xin nhắc lại câu hỏi:\n\n" + paper.get(qIdx).getQuestionText();
                 if (onDelta != null) onDelta.accept(reply);
             } else if (session.getCandidateTurns() >= paper.size()) {
@@ -287,23 +290,16 @@ public class InterviewConversationService {
             try {
                 var paper = questions.findByAiInterview_IdOrderByQuestionOrderAscIdAsc(interview.getId());
                 if (!paper.isEmpty()) {
-                    var ragSummary = ragService.evaluateInterviewConversation(interview, history, paper, InterviewRagService.DEFAULT_SIMILARITY_THRESHOLD);
-                    if (ragSummary.totalKeyPoints() > 0) {
-                        BigDecimal ragScore = BigDecimal.valueOf(ragSummary.overallSemanticMatchPercentage());
-                        // Hybrid: 40% Vector/RAG Semantic Match + 60% LLM Evaluation Score
-                        finalScore = BigDecimal.valueOf(0.40).multiply(ragScore)
-                                .add(BigDecimal.valueOf(0.60).multiply(llmScore))
-                                .setScale(2, RoundingMode.HALF_UP);
-                        report.put("ragScore", ragScore);
-                        var ragNode = report.putObject("ragSemanticEvaluation");
-                        ragNode.put("semanticMatchPercentage", ragSummary.overallSemanticMatchPercentage());
-                        ragNode.put("threshold", ragSummary.thresholdUsed());
-                        ragNode.put("totalKeyPoints", ragSummary.totalKeyPoints());
-                        ragNode.put("matchedKeyPoints", ragSummary.totalMatchedKeyPoints());
-                        ragNode.set("details", mapper.valueToTree(ragSummary.results()));
-                    }
+                    var savedAnswers = answers != null
+                            ? answers.findByAiQuestion_IdIn(paper.stream().map(AiQuestion::getId).toList())
+                            : List.<AiAnswer>of();
+                    var ragSummary = !savedAnswers.isEmpty()
+                            ? ragService.evaluateAnswers(interview, savedAnswers, InterviewRagService.DEFAULT_SIMILARITY_THRESHOLD)
+                            : ragService.evaluateInterviewConversation(interview, history, paper, InterviewRagService.DEFAULT_SIMILARITY_THRESHOLD);
+                    finalScore = InterviewRagService.applyHybridScoring(interview, ragSummary, llmScore, report, mapper);
                 }
-            } catch (Exception ignored) {
+            } catch (Exception ex) {
+                log.warn("RAG evaluation in conversation interview {} skipped: {}", interview.getId(), ex.getMessage());
             }
         }
 

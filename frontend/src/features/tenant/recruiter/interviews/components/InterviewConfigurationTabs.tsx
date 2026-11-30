@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ClipboardList, RotateCcw, Save, Settings2 } from "lucide-react";
+import { BrainCircuit, ClipboardList, RotateCcw, Save, Scale, Settings2, ShieldCheck } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { aiInterviewApi } from "@/api/tenant/aiInterviewApi";
 import { type AiInterviewConfig, type InterviewProcessConfig } from "@/api/types/aiInterview";
@@ -101,6 +101,14 @@ export function InterviewConfigurationTabs({
   const availabilityMode = form.watch("policy.availability.mode");
   const startDelayHours = form.watch("policy.availability.startDelayHours");
   const completionWindowHours = form.watch("policy.availability.completionWindowHours");
+  const vectorWeight = form.watch("policy.hybridScoring.vectorWeight") ?? 40;
+  const llmWeight = form.watch("policy.hybridScoring.llmWeight") ?? 60;
+
+  function updateHybridWeights(nextVector: number) {
+    const clamped = Math.max(0, Math.min(100, Math.round(Number.isFinite(nextVector) ? nextVector : 40)));
+    form.setValue("policy.hybridScoring.vectorWeight", clamped, { shouldDirty: true, shouldValidate: true });
+    form.setValue("policy.hybridScoring.llmWeight", 100 - clamped, { shouldDirty: true, shouldValidate: true });
+  }
 
   function updateProcesses(next: InterviewProcessConfig[]) {
     processesRef.current = next; setProcesses(next); setExerciseDirty(true);
@@ -288,6 +296,147 @@ export function InterviewConfigurationTabs({
               />
             </Field>
             <p className={assessmentMuted}>{t("recruiter.interviews.ai.configTabs.assessmentFocusHint")}</p>
+          </fieldset>
+
+          <fieldset className={card}>
+            <legend className="px-1 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+              <Scale className="size-3.5 text-[var(--color-primary)]" />
+              <span>Cơ chế Chấm điểm Hybrid (Vector RAG vs LLM)</span>
+            </legend>
+            <p className={assessmentMuted}>
+              Điều chỉnh tỷ trọng kết hợp giữa điểm đối soát ngữ nghĩa từ tài liệu RAG nội bộ (Vector Cosine Similarity) và điểm đánh giá lập luận chuyên sâu của mô hình LLM.
+            </p>
+            <div className="space-y-4 rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/40">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
+                <span className="inline-flex items-center gap-1.5 text-indigo-700 dark:text-indigo-400">
+                  <BrainCircuit className="size-4" />
+                  Đối soát Vector RAG: {vectorWeight}%
+                </span>
+                <span className="text-slate-400">|</span>
+                <span className="text-emerald-700 dark:text-emerald-400">
+                  Đánh giá Định tính LLM: {llmWeight}%
+                </span>
+              </div>
+
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                disabled={busy}
+                value={vectorWeight}
+                onChange={(e) => updateHybridWeights(e.target.valueAsNumber)}
+                aria-label="Tỷ lệ Vector RAG"
+                className="w-full accent-[var(--color-primary)] cursor-pointer"
+              />
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Tỷ trọng Vector RAG (%)">
+                  <input
+                    className={assessmentInput}
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={1}
+                    disabled={busy}
+                    value={vectorWeight}
+                    onChange={(e) => updateHybridWeights(e.target.valueAsNumber)}
+                  />
+                </Field>
+                <Field label="Tỷ trọng LLM (%)">
+                  <input
+                    className={assessmentInput}
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={1}
+                    disabled={busy}
+                    value={llmWeight}
+                    onChange={(e) => updateHybridWeights(100 - e.target.valueAsNumber)}
+                  />
+                </Field>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <span className="text-[11px] font-medium text-slate-500">Mức gợi ý nhanh:</span>
+                {[
+                  { label: "Chuẩn (40 / 60)", v: 40 },
+                  { label: "Cân bằng (50 / 50)", v: 50 },
+                  { label: "Tư duy mở (20 / 80)", v: 20 },
+                  { label: "Thuần LLM (0 / 100)", v: 0 },
+                ].map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => updateHybridWeights(preset.v)}
+                    className={cn(
+                      "rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer",
+                      vectorWeight === preset.v
+                        ? "border-[var(--color-primary)] bg-[var(--color-primary-soft)] text-[var(--color-primary-hover)]"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                    )}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset className={card}>
+            <legend className="px-1 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+              <ShieldCheck className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>Thước đo Chấm điểm LLM (Score Anchors &amp; Quy tắc đánh giá)</span>
+            </legend>
+            <p className={assessmentMuted}>
+              Hệ thống chấm điểm LLM tuân thủ nghiêm ngặt khung thang điểm chuẩn (0–100) và nguyên tắc kiểm chứng bằng chứng dưới đây:
+            </p>
+            <div className="overflow-hidden rounded-xl border border-slate-200/80 dark:border-slate-800">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 text-[11px] font-semibold uppercase text-slate-500 dark:bg-slate-900 dark:text-slate-400">
+                  <tr>
+                    <th className="px-3.5 py-2.5 w-32">Thang điểm</th>
+                    <th className="px-3.5 py-2.5 w-44">Mức độ đánh giá</th>
+                    <th className="px-3.5 py-2.5">Biểu hiện câu trả lời của ứng viên</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200/80 bg-white dark:divide-slate-800 dark:bg-slate-950/30">
+                  <tr>
+                    <td className="px-3.5 py-2.5 font-bold text-emerald-700 dark:text-emerald-400">80 – 100</td>
+                    <td className="px-3.5 py-2.5 font-semibold text-slate-800 dark:text-slate-200">Xuất sắc / Chuyên sâu</td>
+                    <td className="px-3.5 py-2.5 text-slate-600 dark:text-slate-400">Giải pháp tối ưu, giải thích rõ nguyên lý, phân tích được trade-off &amp; bảo mật, áp dụng sát sườn thực tế.</td>
+                  </tr>
+                  <tr>
+                    <td className="px-3.5 py-2.5 font-bold text-sky-700 dark:text-sky-400">60 – 79</td>
+                    <td className="px-3.5 py-2.5 font-semibold text-slate-800 dark:text-slate-200">Đạt yêu cầu thực tế</td>
+                    <td className="px-3.5 py-2.5 text-slate-600 dark:text-slate-400">Giải thích đúng trọng tâm, có tính ứng dụng thực tiễn nhưng còn một vài thiếu sót nhỏ.</td>
+                  </tr>
+                  <tr>
+                    <td className="px-3.5 py-2.5 font-bold text-amber-700 dark:text-amber-400">40 – 59</td>
+                    <td className="px-3.5 py-2.5 font-semibold text-slate-800 dark:text-slate-200">Hiểu biết một phần</td>
+                    <td className="px-3.5 py-2.5 text-slate-600 dark:text-slate-400">Nắm được định nghĩa lý thuyết cơ bản nhưng chưa biết cách áp dụng vào giải quyết bài toán thực tế.</td>
+                  </tr>
+                  <tr>
+                    <td className="px-3.5 py-2.5 font-bold text-orange-700 dark:text-orange-400">1 – 39</td>
+                    <td className="px-3.5 py-2.5 font-semibold text-slate-800 dark:text-slate-200">Sai lệch nghiêm trọng</td>
+                    <td className="px-3.5 py-2.5 text-slate-600 dark:text-slate-400">Lỗ hổng kiến thức lớn, giải pháp sai bản chất kỹ thuật hoặc hiểu sai nguyên lý.</td>
+                  </tr>
+                  <tr>
+                    <td className="px-3.5 py-2.5 font-bold text-rose-700 dark:text-rose-400">0</td>
+                    <td className="px-3.5 py-2.5 font-semibold text-slate-800 dark:text-slate-200">Không đạt / Lạc đề</td>
+                    <td className="px-3.5 py-2.5 text-slate-600 dark:text-slate-400">Bỏ trống, im lặng hoặc trả lời hoàn toàn không liên quan đến câu hỏi.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-3 text-[11px] text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-950/20 dark:text-emerald-200 space-y-1">
+              <p className="font-semibold">Quy tắc chống chấm bừa của hệ thống:</p>
+              <ul className="list-disc pl-4 space-y-0.5">
+                <li><strong>Bắt buộc trích dẫn bằng chứng nguyên văn (Verbatim Evidence):</strong> Mọi điểm số LLM đưa ra đều phải trích xuất chính xác câu nói từ transcript của ứng viên.</li>
+                <li><strong>Không dùng thông tin CV để bù điểm:</strong> Chỉ chấm điểm dựa trên nội dung thực sự trả lời trong buổi phỏng vấn; không đánh giá giọng vùng miền hay phong thái cá nhân.</li>
+              </ul>
+            </div>
           </fieldset>
 
           <fieldset className={card}>

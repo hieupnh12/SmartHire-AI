@@ -1,4 +1,5 @@
 import { useRecruitmentJob } from "../../jobs/components/JobRecruitmentWorkspace";
+import { JobKnowledgeSection } from "../../jobs/components/JobKnowledgeSection";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -574,6 +575,15 @@ export function AiInterviewsPage() {
         <div key="config" className={subNavDir === "left" ? "animate-nav-panel-left" : "animate-nav-panel-right"}>
           <AiInterviewErrorBoundary fallbackTitle="Không thể hiển thị cấu hình phỏng vấn AI">
             <AiInterviewConfigPanel jobId={job.id} onOpenDetail={openSessionDetail} />
+          </AiInterviewErrorBoundary>
+        </div>
+      )}
+
+      {/* TAB CONTENT: TÀI LIỆU RAG & TRI THỨC NỘI BỘ (KNOWLEDGE) */}
+      {activeSubNavTab === "knowledge" && (
+        <div key="knowledge" className={subNavDir === "left" ? "animate-nav-panel-left" : "animate-nav-panel-right"}>
+          <AiInterviewErrorBoundary fallbackTitle="Không thể hiển thị kho tri thức RAG">
+            <JobKnowledgeSection jobId={job.id} canEdit={true} />
           </AiInterviewErrorBoundary>
         </div>
       )}

@@ -66,7 +66,8 @@ public final class InterviewPolicies {
                 communicationWeights(), source.selectedSkills(), List.of(), 2,
                 "speech".equals(settings.get("responseMode")) ? "VOICE" : "TEXT", source.review(),
                 new InterviewPolicy.Voice("speech".equals(settings.get("responseMode")), settings.get("language").toString(),
-                        InterviewProcessSettings.bool(settings, "recordAudio", true), true, true, false), processes, source.availability());
+                        InterviewProcessSettings.bool(settings, "recordAudio", true), true, true, false), processes, source.availability(),
+                source.resolvedHybridScoring());
     }
     public static Map<String, Integer> communicationWeights() {
         var weights = new LinkedHashMap<String, Integer>();

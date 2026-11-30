@@ -539,7 +539,7 @@ export function StageQuestionsSection({
                 Bộ đề thi đang ở trạng thái Chờ duyệt (Bản nháp)
               </p>
               <p className="mt-0.5 text-xs text-amber-800 dark:text-amber-300">
-                Vui lòng kiểm tra các câu hỏi, đáp án định hướng và ý chính RAG bên dưới. Sau khi hoàn tất kiểm tra, bấm Phê duyệt đề để nạp RAG và cho phép ứng viên làm bài.
+                Vui lòng kiểm tra các câu hỏi, đáp án định hướng và tiêu chí chấm điểm bên dưới. Sau khi hoàn tất kiểm tra, bấm Phê duyệt đề để khóa bộ câu hỏi và cho phép ứng viên làm bài.
               </p>
             </div>
           </div>
@@ -550,15 +550,15 @@ export function StageQuestionsSection({
               onClick={() => {
                 askConfirm({
                   title: "Phê duyệt bộ câu hỏi phỏng vấn?",
-                  description: "Hệ thống sẽ khóa đề thi và nạp Vector Embedding của Key Points vào RAG. Ứng viên sẽ có thể bắt đầu làm bài.",
-                  confirmLabel: "Phê duyệt & Nạp RAG",
+                  description: "Hệ thống sẽ khóa đề thi và phê duyệt bộ câu hỏi. Ứng viên sẽ có thể bắt đầu làm bài.",
+                  confirmLabel: "Phê duyệt bộ câu hỏi",
                   onConfirm: async () => { await onApprove(); },
                 });
               }}
               className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 transition-colors disabled:opacity-50 cursor-pointer"
             >
               <ShieldCheck className="size-4" />
-              <span>{approvePending ? "Đang nạp RAG…" : "Phê duyệt đề & Nạp RAG"}</span>
+              <span>{approvePending ? "Đang phê duyệt…" : "Phê duyệt bộ câu hỏi"}</span>
             </button>
           )}
         </div>

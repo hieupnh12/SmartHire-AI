@@ -1401,4 +1401,49 @@ Entity `JobAlert`. Lưu bộ lọc tiêu chí nhận thông báo web/email khi d
 
 **Ràng buộc / index:** `fk_job_alerts_candidate` (ON DELETE CASCADE), `idx_job_alerts_candidate (candidate_id)`, `idx_job_alerts_active (active)`
 
+---
+
+## N. Job & Company Knowledge Base RAG (V64)
+
+### N.1 `job_knowledge_documents` — Tài liệu tri thức nội bộ định hướng phỏng vấn & bài test (V64)
+
+Entity `JobKnowledgeDocument`. Lưu trữ metadata và toàn văn tài liệu định hướng phỏng vấn (khung năng lực, coding guidelines, quy chuẩn kiến trúc dự án) của Job hoặc dùng chung toàn công ty.
+
+| Cột | Kiểu | Khoá | Null | Mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| `id` | BIGINT | PK | Không | AUTO_INCREMENT | Khoá chính |
+| `job_id` | BIGINT | FK → `jobs.id`, IDX | Có | NULL | Job áp dụng (NULL = áp dụng toàn công ty, ON DELETE CASCADE) |
+| `title` | VARCHAR(255) | | Không | — | Tiêu đề tài liệu |
+| `file_name` | VARCHAR(255) | | Có | NULL | Tên file gốc tải lên |
+| `file_type` | VARCHAR(64) | | Có | NULL | Định dạng MIME file (application/pdf, text/markdown,...) |
+| `file_size_bytes` | BIGINT | | Có | NULL | Dung lượng file (bytes) |
+| `storage_url` | VARCHAR(1024) | | Có | NULL | Đường dẫn lưu trữ Cloudinary / S3 |
+| `raw_text` | MEDIUMTEXT | | Có | NULL | Toàn văn bản trích xuất từ tài liệu |
+| `status` | VARCHAR(32) | IDX | Không | `PROCESSED` | Trạng thái xử lý (`PROCESSING`, `PROCESSED`, `ERROR`) |
+| `error_message` | TEXT | | Có | NULL | Chi tiết lỗi nếu trích xuất/chunking thất bại |
+| `chunk_count` | INT | | Không | `0` | Tổng số đoạn (chunks) đã cắt |
+| `created_by` | BIGINT | FK → `users.id` | Không | — | Recruiter / Admin tải lên (ON DELETE CASCADE) |
+| `created_at` | TIMESTAMP | | Không | `CURRENT_TIMESTAMP` | Thời điểm tạo |
+| `updated_at` | TIMESTAMP | | Không | `CURRENT_TIMESTAMP` | Thời điểm cập nhật cuối |
+
+**Ràng buộc / index:** `fk_knowledge_doc_job` (ON DELETE CASCADE), `fk_knowledge_doc_user` (ON DELETE CASCADE), `idx_knowledge_doc_job (job_id)`, `idx_knowledge_doc_status (status)`
+
+### N.2 `job_knowledge_chunks` — Các đoạn văn bản và Vector Embeddings của tài liệu tri thức (V64)
+
+Entity `JobKnowledgeChunk`. Lưu trữ các đoạn văn bản (~300-500 từ) kèm vector embedding 768 chiều phục vụ Semantic Vector Search (RAG) khi sinh câu hỏi và chấm điểm phỏng vấn.
+
+| Cột | Kiểu | Khoá | Null | Mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| `id` | BIGINT | PK | Không | AUTO_INCREMENT | Khoá chính |
+| `document_id` | BIGINT | FK → `job_knowledge_documents.id`, IDX | Không | — | Thuộc tài liệu nào (ON DELETE CASCADE) |
+| `job_id` | BIGINT | FK → `jobs.id`, IDX | Có | NULL | Job áp dụng (kế thừa từ tài liệu, ON DELETE CASCADE) |
+| `chunk_index` | INT | | Không | — | Thứ tự đoạn trong tài liệu (0, 1, 2...) |
+| `chunk_text` | TEXT | | Không | — | Nội dung đoạn trích dẫn kiến thức |
+| `embedding_json` | JSON | | Có | NULL | Mảng số thực vector embedding 768 chiều từ Gemini |
+| `token_count` | INT | | Có | NULL | Số token ước tính của đoạn |
+| `created_at` | TIMESTAMP | | Không | `CURRENT_TIMESTAMP` | Thời điểm tạo |
+
+**Ràng buộc / index:** `fk_knowledge_chunk_doc` (ON DELETE CASCADE), `fk_knowledge_chunk_job` (ON DELETE CASCADE), `idx_knowledge_chunk_doc (document_id)`, `idx_knowledge_chunk_job (job_id)`
+
+
 
