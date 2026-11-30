@@ -62,7 +62,10 @@ export function AiInterviewDetailPage() {
 
   const interviewId = routeInterviewId && /^\d+$/.test(routeInterviewId) ? Number(routeInterviewId) : null;
   const backSearch = (location.state as { backSearch?: string } | null)?.backSearch ?? "";
-  const listUrl = `/recruiter/jobs/${job.id}/ai-interviews${backSearch}`;
+  const fromTab = searchParams.get("from");
+  const listUrl = fromTab === "tracking"
+    ? `/recruiter/jobs/${job.id}/ai-interviews?tab=tracking`
+    : `/recruiter/jobs/${job.id}/ai-interviews${backSearch}`;
 
   const requestedSection = searchParams.get("section");
   const [overviewSubTab, setOverviewSubTab] = useState<OverviewSubTab>("ai");
@@ -102,8 +105,16 @@ export function AiInterviewDetailPage() {
     if (requestedSection && (SECTION_TABS as readonly string[]).includes(requestedSection)) {
       return requestedSection as SectionTab;
     }
+    if (fromTab === "sessions" && interview) {
+      if (["CREATED", "QUESTIONS_READY", "GENERATING"].includes(interview.status)) {
+        return "questions";
+      }
+      if (interview.status === "IN_PROGRESS") {
+        return "transcript";
+      }
+    }
     return "overview";
-  }, [requestedSection, canFetchTranscript]);
+  }, [requestedSection, canFetchTranscript, fromTab, interview?.status]);
 
   const transcript = useInterviewTranscript(interviewId ?? 0, canFetchTranscript);
 
@@ -306,14 +317,14 @@ export function AiInterviewDetailPage() {
     {
       id: "logs",
       label: t("recruiter.interviews.ai.detail.page.navLogs"),
-      badge: `#AI-${interview.id}`,
+      badge: "Nhật ký",
       icon: ShieldCheck,
     },
   ];
 
   const confirmDelete = () =>
     askConfirm({
-      title: t("recruiter.interviews.ai.detail.page.deleteTitle", { id: interview.id }),
+      title: "Xóa phiên phỏng vấn?",
       description: t("recruiter.interviews.ai.detail.page.deleteDesc", { name: candidateName }),
       confirmLabel: t("recruiter.interviews.ai.detail.page.deleteConfirm"),
       danger: true,
@@ -335,10 +346,7 @@ export function AiInterviewDetailPage() {
         </Link>
         <span className="text-slate-400" aria-hidden="true">/</span>
         <span className="truncate font-semibold text-slate-900">
-          {candidateName}{" "}
-          <span className="font-normal text-slate-500">
-            {t("recruiter.interviews.ai.detail.page.sessionTag", { id: interview.id })}
-          </span>
+          {candidateName}
         </span>
       </nav>
 
@@ -374,7 +382,6 @@ export function AiInterviewDetailPage() {
             </div>
             <p className="truncate text-xs text-slate-500 sm:text-[13px]">
               {candidateEmail ? `${candidateEmail} · ` : ""}
-              {t("recruiter.interviews.ai.detail.page.sessionNumber", { id: interview.id })} ·{" "}
               {interview.conversational
                 ? t("recruiter.interviews.ai.detail.page.conversationalMode")
                 : t("recruiter.interviews.ai.detail.page.roadmapMode")}{" "}
