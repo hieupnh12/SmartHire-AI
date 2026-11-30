@@ -23,9 +23,9 @@ import {
 
 const OPEN_ASSESSMENT = new Set(["ASSESSMENT", "HUMAN_INTERVIEW", "OFFER", "HIRED", "REJECTED", "FAILED"]);
 
-/** Career header is h-[76px]; cancel CareerNavigationLayout padding so this page fills one frame. */
+/** Unified responsive container for assessment invitation. */
 const roomShell =
-  "-mx-4 -my-6 flex h-[calc(100dvh-76px)] flex-col overflow-hidden px-4 py-3 text-[var(--color-on-surface)] sm:-mx-6 sm:-my-8 sm:px-6 sm:py-4 lg:-mx-10 lg:px-8";
+  "mx-auto flex w-full max-w-6xl flex-col gap-4 py-4 px-3 sm:px-6 text-[var(--color-on-surface)] pb-12";
 
 export function AssessmentInvitationPage() {
   const t = useT();
@@ -110,19 +110,19 @@ export function AssessmentInvitationPage() {
 
   return (
     <section className={roomShell}>
-      <div className="flex shrink-0 items-center justify-between gap-3 pb-2">
-        <Link className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--color-primary)] hover:underline" to={back}>
-          <ArrowLeft className="size-4" aria-hidden="true" />
-          {t("candidate.assess.invitation.backToAssessments")}
+      <div className="flex shrink-0 items-center justify-between gap-3 pb-1">
+        <Link className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300" to={back}>
+          <ArrowLeft className="size-3.5" aria-hidden="true" />
+          <span>{t("candidate.assess.invitation.backToAssessments")}</span>
         </Link>
         {(applications.isError || available.isError || start.isError) && (
-          <p role="alert" className="truncate text-sm text-[var(--color-status-danger)]">
+          <p role="alert" className="truncate text-xs font-semibold text-rose-600">
             {getApiErrorMessage(applications.error ?? available.error ?? start.error)}
           </p>
         )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-hidden">
+      <div className="w-full">
         {(applications.isError || available.isError) && (
           <Panel>
             <Button
