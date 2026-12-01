@@ -1363,10 +1363,17 @@ export const candidateAssessJa = {
       "カメラのハードウェアが要求された仕様をサポートしていません。",
     cameraBusyFallback:
       "カメラが他のアプリまたはタブで使用中のため、マイクのみの音声モードで自動接続しました。",
+    micBusyFallback:
+      "マイクが使用中またはブロックされているため、カメラのみ（映像モード）で接続しました。",
     listenOnlyFallback:
       "カメラとマイクが利用できないかブロックされています。リッスン専用モードで参加しました。",
     tryTurnOnCam: "カメラを再試行",
     camOffStatus: "カメラオフ",
+    remoteMicMutedBadge: "ミュート中",
+    enableRemoteAudio: "クリックして音声を有効化",
+    networkIceFailedWarning:
+      "ネットワークまたはファイアウォールによりP2P接続が遮断されました。再試行するか予備のJitsiルームを開いてください。",
+    openJitsiFallbackBtn: "Jitsi (予備) を開く",
     retryConnection: "再試行",
     camEnabledSuccess: "カメラを正常にオンにしました。",
     micEnabledSuccess: "マイクを正常にオンにしました。",
