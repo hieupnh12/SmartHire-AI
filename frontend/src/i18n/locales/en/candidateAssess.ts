@@ -1134,7 +1134,9 @@ All 3/3 public test cases PASSED successfully!`,
     proctor: {
       defaultStartLabel: "Start interview",
       micStoppedError:
-        "Microphone stopped working. Please check your devices again.",
+        "Microphone or screen share stopped working. Please check your devices again.",
+      screenStoppedError:
+        "Entire screen sharing stopped. Please check your devices again.",
       fullscreenUnsupportedError:
         "Your browser does not support fullscreen mode.",
       checkFailedError: "Unable to complete device verification.",
@@ -1142,10 +1144,12 @@ All 3/3 public test cases PASSED successfully!`,
       cameraDesc: "Front-facing view of candidate",
       micTitle: "Microphone",
       micDesc: "Records your voice for interview responses",
+      screenTitle: "Screen Recording",
+      screenDesc: "Share your entire screen to record the interview session",
       fullscreenTitle: "Fullscreen",
       fullscreenDesc: "Automatically enables anti-cheat fullscreen mode",
       consentLabel:
-        "I agree to enable camera, microphone, enter fullscreen mode, and follow the interview rules.",
+        "I agree to enable camera, microphone, entire screen sharing for recording, enter fullscreen mode, and follow the interview rules.",
       enableCameraLabel:
         "Enable camera (recommended). If unavailable, you can still continue with microphone only.",
       grantPermissionHint:
@@ -1160,6 +1164,7 @@ All 3/3 public test cases PASSED successfully!`,
       defaultCandidate: "Candidate",
       cameraLost: "Monitoring camera stopped",
       micLost: "Microphone was turned off",
+      screenLost: "Screen sharing was stopped",
       fullscreenExit: "You exited fullscreen mode",
       pageHidden: "You switched tabs or hid the interview page",
       windowBlur: "The interview window lost focus",

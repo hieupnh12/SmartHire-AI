@@ -849,6 +849,15 @@ function SubmissionRow({
                   {row.proctorTerminatedReason ? "Đình chỉ gian lận" : `${violationsCount} cảnh báo gian lận`}
                 </span>
               )}
+              {row.screenRecordingUrl && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.2 text-[10px] font-semibold dark:bg-blue-950/40 dark:border-blue-800 dark:text-blue-300"
+                  title="Có video quay màn hình bài làm"
+                >
+                  <Video className="size-2.5" />
+                  Video
+                </span>
+              )}
             </div>
             <span
               className={cn(

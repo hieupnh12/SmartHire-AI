@@ -1,6 +1,7 @@
 import { api } from "@/lib/axios";
 import type { ApiResponse } from "@/types/api";
 import type { AiAnswer, AiInterview, SpeechCapture, SpeechMetrics } from "@/api/types/aiInterview";
+import type { SaveScreenRecordingPayload, SignedVideoUpload } from "@/lib/screenRecording";
 
 export type CandidateInterview = AiInterview & { jobTitle: string | null };
 export type ProctorEvent = {
@@ -28,4 +29,8 @@ export const candidateInterviewApi = {
   },
   answer: (id: number, questionId: number, answerText: string, answerDuration: number, speechMetrics?: SpeechMetrics) =>
     api.put<ApiResponse<AiAnswer>>(`/ai-interviews/${id}/questions/${questionId}/answer`, { answerText, answerDuration, speechMetrics }, { timeout: 180000 }).then(r => r.data.data),
+  screenRecordingUploadSignature: (id: number) =>
+    api.post<ApiResponse<SignedVideoUpload>>(`/ai-interviews/${id}/screen-recording/upload-signature`).then(r => r.data.data),
+  saveScreenRecording: (id: number, body: SaveScreenRecordingPayload) =>
+    api.post<ApiResponse<CandidateInterview>>(`/ai-interviews/${id}/screen-recording`, body).then(r => r.data.data),
 };

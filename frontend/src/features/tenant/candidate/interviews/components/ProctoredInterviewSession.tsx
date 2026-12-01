@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Camera, CheckCircle2, Expand, Mic, ShieldAlert, ShieldCheck, TriangleAlert } from "lucide-react";
+import { Camera, CheckCircle2, Expand, Mic, MonitorUp, ShieldAlert, ShieldCheck, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ux/Button";
 import { useAuthStore } from "@/features/tenant/auth/stores/authStore";
 import { useT } from "@/i18n";
@@ -44,7 +44,7 @@ export function ProctoringStart({ busy, label, onReady }: StartProps) {
     let handedOff: ProctorSession | null = null;
     try {
       if (!prepared.current) {
-        const devices = await prepareProctorDevices(enableCamera);
+        const devices = await prepareProctorDevices(enableCamera, "monitor");
         if (!mounted.current) { stopProctorSession(devices); return; }
         prepared.current = devices;
         setReady(true);
@@ -52,6 +52,9 @@ export function ProctoringStart({ busy, label, onReady }: StartProps) {
       }
       if (prepared.current.camera.getAudioTracks().some(track => track.readyState !== "live")) {
         throw new Error(t("candidate.assess.interviews.proctor.micStoppedError"));
+      }
+      if (!prepared.current.screen || prepared.current.screen.getVideoTracks().every(track => track.readyState !== "live")) {
+        throw new Error(t("candidate.assess.interviews.proctor.screenStoppedError"));
       }
       if (!document.documentElement.requestFullscreen) {
         throw new Error(t("candidate.assess.interviews.proctor.fullscreenUnsupportedError"));
@@ -78,9 +81,10 @@ export function ProctoringStart({ busy, label, onReady }: StartProps) {
   }
 
   return <div className="space-y-4 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-container-low)] p-4">
-    <div className="grid gap-3 sm:grid-cols-3">
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <Requirement icon={Camera} title={t("candidate.assess.interviews.proctor.cameraTitle")} text={t("candidate.assess.interviews.proctor.cameraDesc")} />
       <Requirement icon={Mic} title={t("candidate.assess.interviews.proctor.micTitle")} text={t("candidate.assess.interviews.proctor.micDesc")} />
+      <Requirement icon={MonitorUp} title={t("candidate.assess.interviews.proctor.screenTitle")} text={t("candidate.assess.interviews.proctor.screenDesc")} />
       <Requirement icon={Expand} title={t("candidate.assess.interviews.proctor.fullscreenTitle")} text={t("candidate.assess.interviews.proctor.fullscreenDesc")} />
     </div>
     <label className="flex cursor-pointer items-start gap-3 rounded-lg bg-white p-3 text-sm leading-6">
@@ -131,6 +135,7 @@ type GuardProps = {
   children: ReactNode;
   onAutoSubmit: () => void;
   zeroTouchMode?: boolean;
+  isRecordingScreen?: boolean;
 };
 
 export function ProctoredInterviewGuard({
@@ -139,6 +144,7 @@ export function ProctoredInterviewGuard({
   children,
   onAutoSubmit,
   zeroTouchMode = true,
+  isRecordingScreen = false,
 }: GuardProps) {
   const t = useT();
   const user = useAuthStore(state => state.user);
@@ -179,13 +185,17 @@ export function ProctoredInterviewGuard({
     if (videoRef.current) videoRef.current.srcObject = session.camera;
     const microphoneTrack = session.camera.getAudioTracks()[0];
     const cameraTrack = session.camera.getVideoTracks()[0];
+    const screenTrack = session.screen?.getVideoTracks()[0];
     const microphoneLost = () => violate("MICROPHONE_LOST", t("candidate.assess.interviews.proctor.micLost"));
     const cameraLost = () => violate("CAMERA_LOST", t("candidate.assess.interviews.proctor.cameraLost"));
+    const screenLost = () => violate("SCREEN_SHARE_STOPPED", t("candidate.assess.interviews.proctor.screenLost"));
     microphoneTrack?.addEventListener("ended", microphoneLost);
     cameraTrack?.addEventListener("ended", cameraLost);
+    screenTrack?.addEventListener("ended", screenLost);
     return () => {
       microphoneTrack?.removeEventListener("ended", microphoneLost);
       cameraTrack?.removeEventListener("ended", cameraLost);
+      screenTrack?.removeEventListener("ended", screenLost);
     };
   }, [session, violate, t]);
 
@@ -282,7 +292,14 @@ export function ProctoredInterviewGuard({
           </div>}
       <div className="mt-2 flex items-center justify-between text-[11px]">
         <span className="inline-flex items-center gap-1.5 font-medium text-emerald-400">
-          <span className="size-2 animate-pulse rounded-full bg-emerald-400" />{t("candidate.assess.interviews.proctor.monitoringActive")}
+          <span className="size-2 animate-pulse rounded-full bg-emerald-400" />
+          {t("candidate.assess.interviews.proctor.monitoringActive")}
+          {isRecordingScreen && (
+            <span className="ml-1 inline-flex items-center gap-1 rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-300">
+              <span className="size-1.5 animate-pulse rounded-full bg-rose-400" />
+              REC
+            </span>
+          )}
         </span>
         <span className="font-mono text-slate-300">{violations}/{MAX_VIOLATIONS}</span>
       </div>

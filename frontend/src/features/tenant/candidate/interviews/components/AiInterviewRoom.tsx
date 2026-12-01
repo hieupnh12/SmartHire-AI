@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, Bot, CheckCircle2, ClipboardCheck, Info, LogOut, MessageSquareText, RefreshCw, ServerCrash, ShieldCheck, Sparkles, Timer, Wifi, AlertTriangle, AlertCircle, Clock } from "lucide-react";
+import { ArrowLeft, Bot, CheckCircle2, ClipboardCheck, Info, Loader2, LogOut, MessageSquareText, RefreshCw, ServerCrash, ShieldCheck, Sparkles, Timer, Wifi, AlertTriangle, AlertCircle, Clock } from "lucide-react";
 import { Button } from "@/components/ux/Button";
+import { useScreenRecorder, type CapturedScreenVideo } from "@/hooks/useScreenRecorder";
 import { toast } from "@/stores/toastStore";
 import { formatDateTime, useLocale, useT, type TranslateFn } from "@/i18n";
 import { getApiErrorMessage } from "@/lib/axios";
@@ -51,6 +52,8 @@ export function AiInterviewRoom({ id }: { id: number }) {
   const [openedAt, setOpenedAt] = useState(() => Date.now());
   const [dirtyQuestions, setDirtyQuestions] = useState<Record<number, boolean>>({});
   const [proctorSession, setProctorSession] = useState<ProctorSession | null>(null);
+  const screenRecorder = useScreenRecorder();
+  const recordingUploadedRef = useRef(false);
   const autoRecoveryAttempted = useRef(false);
   useEffect(() => () => {
     if (!proctorSession) return;
@@ -78,9 +81,37 @@ export function AiInterviewRoom({ id }: { id: number }) {
     onSuccess: updated,
     onError: err => toast.error(getApiErrorMessage(err)),
   });
+  const uploadCapturedScreen = useCallback(
+    async (capture: CapturedScreenVideo | null) => {
+      if (!capture || recordingUploadedRef.current) return;
+      recordingUploadedRef.current = true;
+      const ok = await screenRecorder.uploadRecording({
+        capture,
+        getSignature: () => candidateInterviewApi.screenRecordingUploadSignature(id),
+        saveRecording: (body) => candidateInterviewApi.saveScreenRecording(id, body),
+        filename: `ai-interview-${id}.webm`,
+      });
+      if (!ok) {
+        recordingUploadedRef.current = false;
+      } else {
+        void client.invalidateQueries({ queryKey: key });
+      }
+    },
+    [client, id, key, screenRecorder],
+  );
+
   const complete = useMutation({
-    mutationFn: () => candidateInterviewApi.complete(id),
-    onSuccess: updated,
+    mutationFn: async () => {
+      const capture = await screenRecorder.stopRecording();
+      const result = await candidateInterviewApi.complete(id);
+      return { result, capture };
+    },
+    onSuccess: ({ result, capture }) => {
+      updated(result);
+      setProctorSession(null);
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+      void uploadCapturedScreen(capture);
+    },
     onError: err => toast.error(getApiErrorMessage(err)),
   });
   const retry = useMutation({
@@ -96,7 +127,21 @@ export function AiInterviewRoom({ id }: { id: number }) {
     },
   });
   const data = session.data;
-  useEffect(() => { if (data?.completedAt) setProctorSession(null); }, [data?.completedAt]);
+  const inProgress = data?.status === "IN_PROGRESS";
+  useEffect(() => {
+    if (!inProgress || !proctorSession?.screen || !data?.startedAt) return;
+    screenRecorder.startRecording(proctorSession.screen, proctorSession.camera.getAudioTracks());
+  }, [inProgress, proctorSession, data?.startedAt, screenRecorder.startRecording]);
+
+  useEffect(() => {
+    if (!data?.completedAt) return;
+    void (async () => {
+      const capture = await screenRecorder.stopRecording();
+      setProctorSession(null);
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+      await uploadCapturedScreen(capture);
+    })();
+  }, [data?.completedAt, screenRecorder.stopRecording, uploadCapturedScreen]);
   useEffect(() => {
     if (!proctorSession || data?.startedAt) return;
     const tracks = proctorSession.camera.getTracks();
@@ -107,7 +152,6 @@ export function AiInterviewRoom({ id }: { id: number }) {
     document.addEventListener("fullscreenchange", fullscreen);
     return () => { tracks.forEach(track => track.removeEventListener("ended", lost)); document.removeEventListener("fullscreenchange", fullscreen); };
   }, [proctorSession, data?.startedAt]);
-  const inProgress = data?.status === "IN_PROGRESS";
   const remaining = useCountdown(inProgress ? data.expiresAt : null);
   const timeUp = remaining === 0;
   // The backend submits saved answers once the deadline passes; reload to show the submitted state.
@@ -344,7 +388,42 @@ export function AiInterviewRoom({ id }: { id: number }) {
         <div className="flex flex-col gap-6 lg:col-span-8">
           {/* RESULT CARD: Rendered FIRST after submission so candidates don't have to scroll past chat (Issue 1) */}
           {data.completedAt && (
-            <ResultCard data={data} />
+            <>
+              {screenRecorder.uploadState !== "idle" && screenRecorder.uploadState !== "recording" && (
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-medium ${
+                    screenRecorder.uploadState === "uploading"
+                      ? "border-blue-200 bg-blue-50 text-blue-900"
+                      : screenRecorder.uploadState === "saved"
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                        : "border-rose-200 bg-rose-50 text-rose-900"
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    {screenRecorder.uploadState === "uploading" && <Loader2 className="size-4 animate-spin text-blue-600" />}
+                    {screenRecorder.uploadState === "saved" && <CheckCircle2 className="size-4 text-emerald-600" />}
+                    {screenRecorder.uploadState === "error" && <AlertTriangle className="size-4 text-rose-600" />}
+                    <span>
+                      {screenRecorder.uploadState === "uploading"
+                        ? "Đang tải lên video quay màn hình phiên phỏng vấn... Vui lòng không đóng trình duyệt."
+                        : screenRecorder.uploadState === "saved"
+                          ? "Đã lưu video quay màn hình phiên phỏng vấn thành công."
+                          : `Tải video quay màn hình thất bại: ${screenRecorder.uploadError ?? "Lỗi kết nối"}`}
+                    </span>
+                  </div>
+                  {screenRecorder.uploadState === "error" && screenRecorder.pendingCapture && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => void uploadCapturedScreen(screenRecorder.pendingCapture)}
+                    >
+                      <RefreshCw className="size-3.5" /> Thử tải lại video
+                    </Button>
+                  )}
+                </div>
+              )}
+              <ResultCard data={data} />
+            </>
           )}
 
           {data.conversational && inProgress && (
@@ -454,7 +533,13 @@ export function AiInterviewRoom({ id }: { id: number }) {
     </>
   </section>;
   return inProgress && proctorSession
-    ? <ProctoredInterviewGuard interviewId={id} session={proctorSession} zeroTouchMode={!!data?.conversational} onAutoSubmit={() => complete.mutate()}>{content}</ProctoredInterviewGuard>
+    ? <ProctoredInterviewGuard
+        interviewId={id}
+        session={proctorSession}
+        zeroTouchMode={!!data?.conversational}
+        isRecordingScreen={screenRecorder.uploadState === "recording"}
+        onAutoSubmit={() => complete.mutate()}
+      >{content}</ProctoredInterviewGuard>
     : content;
 }
 

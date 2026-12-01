@@ -1109,7 +1109,9 @@ export const candidateAssessJa = {
     proctor: {
       defaultStartLabel: "面接を開始する",
       micStoppedError:
-        "マイクが停止しました。デバイスを再度確認してください。",
+        "マイクまたは画面共有が停止しました。デバイスを再度確認してください。",
+      screenStoppedError:
+        "画面全体の共有が停止しました。デバイスを再度確認してください。",
       fullscreenUnsupportedError:
         "お使いのブラウザは全画面表示に対応していません。",
       checkFailedError: "デバイス確認を完了できませんでした。",
@@ -1117,10 +1119,12 @@ export const candidateAssessJa = {
       cameraDesc: "受験者の顔を正面から映します",
       micTitle: "マイク",
       micDesc: "面接の回答用に音声を録音します",
+      screenTitle: "画面録画",
+      screenDesc: "面接録画のため画面全体を共有します",
       fullscreenTitle: "全画面表示",
       fullscreenDesc: "不正防止のため自動的に全画面モードになります",
       consentLabel:
-        "カメラ・マイクの有効化、全画面モードでの受験、および面接規定の遵守に同意します。",
+        "カメラ・マイク・録画用の画面全体共有・全画面モードでの受験、および面接規定の遵守に同意します。",
       enableCameraLabel:
         "カメラを有効にする（推奨）。カメラを開けない場合でもマイクのみで続行できます。",
       grantPermissionHint:
@@ -1135,6 +1139,7 @@ export const candidateAssessJa = {
       defaultCandidate: "受験者",
       cameraLost: "監視カメラが停止されました",
       micLost: "マイクがオフになりました",
+      screenLost: "画面共有が停止されました",
       fullscreenExit: "全画面モードを終了しました",
       pageHidden: "タブを切り替えたか、面接画面を非表示にしました",
       windowBlur: "面接ウィンドウのフォーカスが外れました",

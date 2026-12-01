@@ -117,6 +117,20 @@ public class SubmissionController {
         proctor.record(id, body); return ApiResponse.ok(null);
     }
 
+    @PostMapping("/submissions/{id}/screen-recording/upload-signature")
+    @Operation(summary = "Generate signed Cloudinary upload params for submission screen recording (candidate owner only)")
+    public ApiResponse<com.smarthire.common.storage.SignedVideoUploadResponse> screenRecordingUploadSignature(@PathVariable long id) {
+        return ApiResponse.ok(service.createScreenRecordingUploadSignature(id));
+    }
+
+    @PostMapping("/submissions/{id}/screen-recording")
+    @Operation(summary = "Persist uploaded screen recording URL and metadata for a submission (candidate owner only)")
+    public ApiResponse<SubmissionResponse> saveScreenRecording(
+            @PathVariable long id,
+            @Valid @RequestBody com.smarthire.common.storage.SaveScreenRecordingRequest body) {
+        return ApiResponse.ok(service.saveScreenRecording(id, body));
+    }
+
     @PostMapping("/submissions/{id}/complete_objective")
     @Operation(summary = "Lock saved objective answers and start practical section")
     public ApiResponse<SubmissionResponse> completeObjective(@PathVariable long id) { return ApiResponse.ok(service.completeObjective(id)); }

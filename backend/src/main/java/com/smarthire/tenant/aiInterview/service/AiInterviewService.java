@@ -63,10 +63,16 @@ public class AiInterviewService {
     private final com.smarthire.domain.tenant.repository.AiInterviewProcessRunRepository processRuns;
     private final com.smarthire.domain.tenant.repository.AiInterviewConsentRepository consents;
     private InterviewRagService ragService;
+    private com.smarthire.common.storage.FileStorageService storage;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setRagService(InterviewRagService ragService) {
         this.ragService = ragService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStorage(com.smarthire.common.storage.FileStorageService storage) {
+        this.storage = storage;
     }
 
     public AiInterviewService(
@@ -855,6 +861,43 @@ public class AiInterviewService {
         interview.setContextSnapshotJson(ctx.toString());
         activity.record(interview, "PROCTOR_CANDIDATE_READY", "Ứng viên đã kết nối điện thoại và sẵn sàng để HR kiểm tra góc quay.");
         interviews.save(interview);
+    }
+
+    @Transactional(readOnly = true)
+    public com.smarthire.common.storage.SignedVideoUploadResponse createScreenRecordingUploadSignature(long id) {
+        AiInterview interview = loadAccessible(id);
+        requireCandidateOwns(interview);
+        if (interview.getStatus() != AiInterviewStatus.IN_PROGRESS
+                && interview.getStartedAt() == null
+                && interview.getCompletedAt() == null) {
+            throw new BusinessException("Phiên phỏng vấn chưa bắt đầu", HttpStatus.CONFLICT, "AI_INTERVIEW_NOT_STARTED");
+        }
+        if (storage == null) {
+            throw new BusinessException("Video storage service is unavailable", HttpStatus.SERVICE_UNAVAILABLE, "VIDEO_STORAGE_UNAVAILABLE");
+        }
+        String tenantId = com.smarthire.multitenancy.context.TenantContext.getCurrentTenant();
+        return storage.createSignedVideoUpload(tenantId, "ai-interviews", id);
+    }
+
+    @Transactional
+    public AiInterviewResponse saveScreenRecording(long id, com.smarthire.common.storage.SaveScreenRecordingRequest request) {
+        AiInterview interview = loadAccessibleForUpdate(id);
+        requireCandidateOwns(interview);
+        if (interview.getStatus() != AiInterviewStatus.IN_PROGRESS
+                && interview.getStartedAt() == null
+                && interview.getCompletedAt() == null) {
+            throw new BusinessException("Phiên phỏng vấn chưa bắt đầu", HttpStatus.CONFLICT, "AI_INTERVIEW_NOT_STARTED");
+        }
+        if (storage == null || !storage.isAllowedVideoUrl(request.videoUrl())) {
+            throw new BusinessException("URL video không hợp lệ", HttpStatus.BAD_REQUEST, "INVALID_RECORDING_URL");
+        }
+        interview.setScreenRecordingUrl(request.videoUrl().trim());
+        interview.setScreenRecordingPublicId(request.publicId() != null ? request.publicId().trim() : null);
+        interview.setScreenRecordingDurationSeconds(request.durationSeconds());
+        interview.setScreenRecordingUploadedAt(Instant.now());
+        activity.record(interview, "SCREEN_RECORDING_SAVED",
+                "Video quay màn hình đã lưu (" + (request.durationSeconds() != null ? request.durationSeconds() + "s" : "unknown") + ").");
+        return mapper.toResponse(interviews.save(interview), loadQuestionResponses(interview));
     }
 
     @Transactional

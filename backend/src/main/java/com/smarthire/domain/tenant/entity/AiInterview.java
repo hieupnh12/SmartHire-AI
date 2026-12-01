@@ -80,6 +80,18 @@ public class AiInterview {
     @Column(name = "expires_at")
     Instant expiresAt;
 
+    @Column(name = "screen_recording_url", length = 512)
+    String screenRecordingUrl;
+
+    @Column(name = "screen_recording_public_id", length = 255)
+    String screenRecordingPublicId;
+
+    @Column(name = "screen_recording_duration_seconds")
+    Integer screenRecordingDurationSeconds;
+
+    @Column(name = "screen_recording_uploaded_at")
+    Instant screenRecordingUploadedAt;
+
     @PrePersist
     void onCreate() {
         createdAt = Instant.now();

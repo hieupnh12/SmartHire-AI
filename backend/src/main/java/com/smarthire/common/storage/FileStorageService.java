@@ -124,6 +124,44 @@ public class FileStorageService {
         java.nio.file.Files.write(dir.resolve(filename), content);
         return "/api/v1/interviews/recordings/file/" + filename;
     }
+
+    /**
+     * Generates short-lived signed upload parameters so the browser uploads screen recordings
+     * directly to a tenant-isolated Cloudinary folder without passing large video payloads through the backend.
+     */
+    public SignedVideoUploadResponse createSignedVideoUpload(String tenantId, String category, long entityId) {
+        String safeTenant = safeSegment(tenantId, "tenantId");
+        String safeCategory = safeSegment(category, "category");
+        String cloudName = cloudinary.config.cloudName;
+        String apiKey = cloudinary.config.apiKey;
+        String apiSecret = cloudinary.config.apiSecret;
+        if (cloudName == null || cloudName.isBlank() || apiKey == null || apiKey.isBlank() || apiSecret == null || apiSecret.isBlank()) {
+            throw new IllegalStateException("Cloudinary credentials are not configured for video upload");
+        }
+        long timestamp = java.time.Instant.now().getEpochSecond();
+        String folder = "smarthire/" + safeTenant + "/" + safeCategory;
+        String publicId = safeCategory + "_" + entityId + "_" + timestamp;
+        Map<String, Object> paramsToSign = new java.util.TreeMap<>();
+        paramsToSign.put("folder", folder);
+        paramsToSign.put("public_id", publicId);
+        paramsToSign.put("timestamp", timestamp);
+        String signature = cloudinary.apiSignRequest(paramsToSign, apiSecret);
+        String uploadUrl = "https://api.cloudinary.com/v1_1/" + cloudName + "/video/upload";
+        return new SignedVideoUploadResponse(cloudName, apiKey, timestamp, signature, folder, publicId, uploadUrl);
+    }
+
+    /** Validates that a persisted recording URL belongs to the configured Cloudinary cloud over HTTPS. */
+    public boolean isAllowedVideoUrl(String url) {
+        if (url == null || url.isBlank()) {
+            return false;
+        }
+        String trimmed = url.trim();
+        String cloudName = cloudinary.config.cloudName;
+        if (cloudName == null || cloudName.isBlank()) {
+            return trimmed.startsWith("https://res.cloudinary.com/");
+        }
+        return trimmed.startsWith("https://res.cloudinary.com/" + cloudName + "/video/");
+    }
     @SuppressWarnings("unchecked")
     public byte[] readInterviewAudio(String key) throws IOException {
         if (key == null || !key.matches("interview_[a-z0-9_-]+")) throw new IOException("Invalid audio key");

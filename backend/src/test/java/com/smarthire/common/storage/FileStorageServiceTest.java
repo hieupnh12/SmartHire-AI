@@ -90,4 +90,22 @@ class FileStorageServiceTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("CLOUDINARY_CLOUD_NAME");
     }
+
+    @Test
+    void createsSignedVideoUploadPerTenantFolderAndValidatesUrl() {
+        Cloudinary realCloudinary = new Cloudinary("cloudinary://123456:secretkey@mycloud");
+        FileStorageService storage = new FileStorageService(realCloudinary, null);
+
+        SignedVideoUploadResponse signed = storage.createSignedVideoUpload("Acme", "assessments", 42L);
+        assertThat(signed.cloudName()).isEqualTo("mycloud");
+        assertThat(signed.apiKey()).isEqualTo("123456");
+        assertThat(signed.folder()).isEqualTo("smarthire/acme/assessments");
+        assertThat(signed.publicId()).startsWith("assessments_42_");
+        assertThat(signed.uploadUrl()).isEqualTo("https://api.cloudinary.com/v1_1/mycloud/video/upload");
+        assertThat(signed.signature()).isNotBlank();
+
+        assertThat(storage.isAllowedVideoUrl("https://res.cloudinary.com/mycloud/video/upload/v1/smarthire/acme/assessments/a.webm")).isTrue();
+        assertThat(storage.isAllowedVideoUrl("https://res.cloudinary.com/other/video/upload/v1/a.webm")).isFalse();
+        assertThat(storage.isAllowedVideoUrl("javascript:alert(1)")).isFalse();
+    }
 }

@@ -32,6 +32,7 @@ import type {
 } from "@/api/types/assessment";
 import { Button } from "@/components/ux/Button";
 import { AssessmentError } from "@/components/ux/assessmentUi";
+import { ScreenRecordingPlayer } from "@/components/shared/ScreenRecordingPlayer";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { toast } from "@/stores/toastStore";
@@ -770,16 +771,25 @@ export function SubmissionGradingDetail({
 
           {/* Section 3: Integrity Timeline */}
           {activeTab === "INTEGRITY" && (
-            integrity ? (
-              <IntegrityTimelineSection integrity={integrity} />
-            ) : (
-              <section className="rounded-2xl border border-slate-200/80 bg-white p-8 text-center dark:border-slate-800 dark:bg-slate-900">
-                <ShieldCheck className="mx-auto size-7 text-emerald-500/80 mb-2" />
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {t("recruiter.assessments.grading.noIntegrityData")}
-                </p>
-              </section>
-            )
+            <div className="space-y-5">
+              <ScreenRecordingPlayer
+                url={detail.screenRecordingUrl}
+                durationSeconds={detail.screenRecordingDurationSeconds}
+                uploadedAt={detail.screenRecordingUploadedAt}
+                title="Video quay màn hình làm bài của ứng viên"
+                emptyMessage="Chưa có video quay màn hình cho lượt làm bài này."
+              />
+              {integrity ? (
+                <IntegrityTimelineSection integrity={integrity} />
+              ) : (
+                <section className="rounded-2xl border border-slate-200/80 bg-white p-8 text-center dark:border-slate-800 dark:bg-slate-900">
+                  <ShieldCheck className="mx-auto size-7 text-emerald-500/80 mb-2" />
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {t("recruiter.assessments.grading.noIntegrityData")}
+                  </p>
+                </section>
+              )}
+            </div>
           )}
 
           {/* Section 4: Objective MCQ Summary */}
