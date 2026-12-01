@@ -541,7 +541,7 @@ export function QuestionBankPage() {
       return questionBankApi.update(active.question.id, payload);
     },
     onSuccess: async () => {
-      toast.success("Đã cập nhật câu hỏi thành công!");
+      toast.success(t("recruiter.assessments.bank.general.updateQuestionSuccess"));
       setIsEditingQuestion(false);
       await client.invalidateQueries({ queryKey: queryKeys.assessments.all() });
     },
@@ -564,17 +564,16 @@ export function QuestionBankPage() {
     mutationFn: (id: number) => questionBankApi.approve(id),
     onSuccess: (data) => {
       toast.success(
-        t("recruiter.assessments.bank.general.approveSuccessTitle", { defaultValue: "Phê duyệt thành công" }),
+        t("recruiter.assessments.bank.general.approveSuccessTitle"),
         t("recruiter.assessments.bank.general.approveSuccessDesc", {
           id: data.question.id,
-          defaultValue: `Đã đưa câu hỏi #${data.question.id} vào trạng thái Sẵn sàng`,
         }),
       );
       void client.invalidateQueries({ queryKey: queryKeys.assessments.all() });
     },
     onError: (err: unknown) => {
-      const msg = err instanceof Error ? err.message : "Không thể phê duyệt câu hỏi";
-      toast.error(t("recruiter.assessments.bank.general.approveErrorTitle", { defaultValue: "Lỗi phê duyệt" }), msg);
+      const msg = err instanceof Error ? err.message : t("recruiter.assessments.bank.general.approveErrorFallback");
+      toast.error(t("recruiter.assessments.bank.general.approveErrorTitle"), msg);
     },
   });
 
@@ -582,17 +581,15 @@ export function QuestionBankPage() {
     mutationFn: (ids: number[]) => questionBankApi.approveBatch(ids, job.id),
     onSuccess: () => {
       toast.success(
-        t("recruiter.assessments.bank.general.approveBatchSuccessTitle", { defaultValue: "Phê duyệt hàng loạt thành công" }),
-        t("recruiter.assessments.bank.general.approveBatchSuccessDesc", {
-          defaultValue: "Các câu hỏi đã được chuyển sang trạng thái Sẵn sàng",
-        }),
+        t("recruiter.assessments.bank.general.approveBatchSuccessTitle"),
+        t("recruiter.assessments.bank.general.approveBatchSuccessDesc"),
       );
       setSelected([]);
       void client.invalidateQueries({ queryKey: queryKeys.assessments.all() });
     },
     onError: (err: unknown) => {
-      const msg = err instanceof Error ? err.message : "Không thể phê duyệt câu hỏi";
-      toast.error(t("recruiter.assessments.bank.general.approveErrorTitle", { defaultValue: "Lỗi phê duyệt" }), msg);
+      const msg = err instanceof Error ? err.message : t("recruiter.assessments.bank.general.approveErrorFallback");
+      toast.error(t("recruiter.assessments.bank.general.approveErrorTitle"), msg);
     },
   });
 
@@ -1102,10 +1099,10 @@ export function QuestionBankPage() {
                   type="button"
                   onClick={() => setAiOpen(true)}
                   className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--color-primary)]/30 bg-[var(--color-primary-soft)] px-3 text-xs font-semibold text-[var(--color-primary-hover)] hover:bg-[var(--color-primary)]/15 transition-all cursor-pointer whitespace-nowrap"
-                  title="Mở popup sinh nhanh bằng AI"
+                  title={t("recruiter.assessments.bank.jobBank.quickCreateTooltip")}
                 >
                   <Sparkles className="size-3.5" aria-hidden="true" />
-                  <span className="hidden sm:inline">Tạo nhanh</span>
+                  <span className="hidden sm:inline">{t("recruiter.assessments.bank.jobBank.quickCreateBtn")}</span>
                 </button>
 
                 {/* Dropdown Nhập/Xuất */}
@@ -1322,7 +1319,7 @@ export function QuestionBankPage() {
                   className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors cursor-pointer"
                 >
                   <CheckCircle2 className="size-3.5" />
-                  {t("recruiter.assessments.bank.general.approveSelectedAction", { defaultValue: "Duyệt đã chọn" })}
+                  {t("recruiter.assessments.bank.general.approveSelectedAction")}
                 </button>
                 <button
                   type="button"
@@ -1358,7 +1355,7 @@ export function QuestionBankPage() {
               <div className="flex items-center gap-2">
                 <Clock className="size-4 text-amber-600 dark:text-amber-400" />
                 <span className="text-xs font-medium text-amber-800 dark:text-amber-300">
-                  {t("recruiter.assessments.bank.general.pendingNotice", { count: counts.pending, defaultValue: `Có ${counts.pending} câu hỏi đang chờ phê duyệt trước khi có thể sử dụng vào đề thi.` })}
+                  {t("recruiter.assessments.bank.general.pendingNotice", { count: counts.pending })}
                 </span>
               </div>
               <button
@@ -1373,7 +1370,7 @@ export function QuestionBankPage() {
                 className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-colors cursor-pointer"
               >
                 <CheckCheck className="size-3.5" />
-                {t("recruiter.assessments.bank.general.approveAllPendingAction", { defaultValue: "Duyệt tất cả vào Ngân hàng" })} ({counts.pending})
+                {t("recruiter.assessments.bank.general.approveAllPendingAction")} ({counts.pending})
               </button>
             </div>
           )}
@@ -1556,10 +1553,10 @@ export function QuestionBankPage() {
                                 menuKey === row.key ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
                               )}>
                                 {(row.testStatus === "DRAFT" || !row.testStatus) && (
-                                  <Tooltip content={t("recruiter.assessments.bank.general.approveQuickTooltip", { defaultValue: "Phê duyệt vào ngân hàng" })} side="top">
+                                  <Tooltip content={t("recruiter.assessments.bank.general.approveQuickTooltip")} side="top">
                                     <button
                                       type="button"
-                                      aria-label="Phê duyệt"
+                                      aria-label={t("recruiter.assessments.bank.general.approveAction")}
                                       disabled={approveSingleMutation.isPending}
                                       onClick={(e) => {
                                         e.stopPropagation();
@@ -1618,7 +1615,7 @@ export function QuestionBankPage() {
                                             setMenuKey(null);
                                           }}
                                         >
-                                          <CheckCircle2 className="size-3.5" /> {t("recruiter.assessments.bank.general.approveAction", { defaultValue: "Phê duyệt" })}
+                                          <CheckCircle2 className="size-3.5" /> {t("recruiter.assessments.bank.general.approveAction")}
                                         </button>
                                       )}
                                       <button
@@ -2288,7 +2285,7 @@ export function QuestionBankPage() {
                       type="button"
                       onClick={() => {
                         void navigator.clipboard.writeText(active.question.questionText);
-                        toast.success("Đã sao chép nội dung câu hỏi!");
+                        toast.success(t("recruiter.assessments.bank.general.copiedContentSuccess"));
                       }}
                       className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-200/60 dark:text-slate-400 dark:hover:bg-slate-800"
                     >
@@ -2312,7 +2309,7 @@ export function QuestionBankPage() {
                         className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors cursor-pointer"
                       >
                         <CheckCircle2 className="size-4" />
-                        {t("recruiter.assessments.bank.general.approveDetailBtn", { defaultValue: "Phê duyệt vào Ngân hàng (Sẵn sàng)" })}
+                        {t("recruiter.assessments.bank.general.approveDetailBtn")}
                       </button>
                     )}
                     <button
@@ -2321,7 +2318,7 @@ export function QuestionBankPage() {
                       className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--color-primary)] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:opacity-95 transition-opacity cursor-pointer"
                     >
                       <Pencil className="size-4" />
-                      {t("recruiter.assessments.bank.general.editQuestionBtn", { defaultValue: "Chỉnh sửa câu hỏi" })}
+                      {t("recruiter.assessments.bank.general.editQuestionBtn")}
                     </button>
                   </div>
                 </>
