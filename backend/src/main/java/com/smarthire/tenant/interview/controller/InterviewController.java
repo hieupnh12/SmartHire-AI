@@ -53,6 +53,15 @@ public class InterviewController {
     public ApiResponse<BulkResult> bulk(@Valid @RequestBody BulkRequest body) { return ApiResponse.ok(service.bulk(body)); }
     @GetMapping("/{id}/email-preview") @Operation(summary="Preview the persisted invitation")
     public ApiResponse<EmailPreview> preview(@PathVariable long id) { return ApiResponse.ok(service.emailPreview(id)); }
+    @PostMapping("/{id}/room-peers") @Operation(summary="Register/heartbeat an active SmartHire Meeting WebRTC peer and return active room participants")
+    public ApiResponse<List<RoomPeerView>> registerRoomPeer(@PathVariable long id, @Valid @RequestBody RoomPeerRequest body) {
+        return ApiResponse.ok(service.registerRoomPeer(id, body));
+    }
+    @DeleteMapping("/{id}/room-peers/{peerId}") @Operation(summary="Remove a leaving SmartHire Meeting WebRTC peer from room presence")
+    public ApiResponse<Void> removeRoomPeer(@PathVariable long id, @PathVariable String peerId) {
+        service.removeRoomPeer(id, peerId);
+        return ApiResponse.ok(null);
+    }
     @PostMapping(value = "/{id}/recording", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Upload a video recording for an interview")
     public ApiResponse<InterviewView> uploadRecording(

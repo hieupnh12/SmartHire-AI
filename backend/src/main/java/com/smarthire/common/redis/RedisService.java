@@ -76,5 +76,24 @@ public class RedisService {
             redis.delete(keysToDelete);
         }
     }
+
+    /** Scans keys matching pattern and returns all non-null values. */
+    public List<String> listValuesByPattern(String keyPattern) {
+        List<String> values = new ArrayList<>();
+        ScanOptions options = ScanOptions.scanOptions().match(keyPattern).count(200).build();
+        redis.execute((RedisCallback<Void>) connection -> {
+            try (Cursor<byte[]> cursor = connection.keyCommands().scan(options)) {
+                while (cursor.hasNext()) {
+                    String key = new String(cursor.next(), StandardCharsets.UTF_8);
+                    String val = redis.opsForValue().get(key);
+                    if (val != null) {
+                        values.add(val);
+                    }
+                }
+            }
+            return null;
+        });
+        return values;
+    }
 }
 
