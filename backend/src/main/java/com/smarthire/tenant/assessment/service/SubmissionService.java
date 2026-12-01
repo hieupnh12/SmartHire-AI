@@ -149,8 +149,7 @@ public class SubmissionService {
         try {
             requireVisible(application);
         } catch (BusinessException ex) {
-            if ("APPLICATION_NOT_ELIGIBLE".equals(ex.getCode())
-                    || "AI_INTERVIEW_NOT_PASSED".equals(ex.getCode())) {
+            if ("APPLICATION_NOT_ELIGIBLE".equals(ex.getCode())) {
                 return java.util.List.of();
             }
             throw ex;
@@ -386,9 +385,6 @@ public class SubmissionService {
     }
 
     private void requireEligible(Application application) {
-        if (!aiInterviews.existsByApplication_IdAndStatus(application.getId(), AiInterviewStatus.PASSED)) {
-            throw conflict("AI interview must be passed before accessing assessment", "AI_INTERVIEW_NOT_PASSED");
-        }
         if (application.getArchivedAt() != null || application.getWithdrawnAt() != null
                 || application.getJob().getDeletedAt() != null
                 || application.getStatus() != ApplicationStatus.ASSESSMENT) {
@@ -411,14 +407,12 @@ public class SubmissionService {
                 || status == TestSubmissionStatus.EXPIRED;
     }
 
-    /** Finished papers stay readable after the round moves on from ASSESSMENT, but only after AI Interview passed. */
+    /** Finished papers stay readable after the round moves on from ASSESSMENT (e.g. INTERVIEW, HUMAN_INTERVIEW, OFFER, HIRED). */
     private void requireVisible(Application application) {
-        if (!aiInterviews.existsByApplication_IdAndStatus(application.getId(), AiInterviewStatus.PASSED)) {
-            throw conflict("AI interview must be passed before accessing assessment", "AI_INTERVIEW_NOT_PASSED");
-        }
         if (application.getArchivedAt() != null || application.getWithdrawnAt() != null
                 || application.getJob().getDeletedAt() != null
                 || (application.getStatus() != ApplicationStatus.ASSESSMENT
+                && application.getStatus() != ApplicationStatus.INTERVIEW
                 && application.getStatus() != ApplicationStatus.HUMAN_INTERVIEW
                 && application.getStatus() != ApplicationStatus.OFFER
                 && application.getStatus() != ApplicationStatus.HIRED

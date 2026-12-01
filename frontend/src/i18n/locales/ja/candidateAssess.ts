@@ -905,8 +905,8 @@ export const candidateAssessJa = {
       pointsDenominator: "/ 100点",
       passingThresholdLabel: "合格基準スコア",
       passedCongrats:
-        "AI面接の合格おめでとうございます！技術アセスメントへ進めます。",
-      goToAssessments: "アセスメントへ進む",
+        "AI面接の合格おめでとうございます！対面・オンライン面接ステップが開放されました。",
+      goToAssessments: "面接スケジュールへ",
       failedCanRetry:
         "このポジションの合格基準にはまだ達していませんが、期限内に残りの受験回数で再挑戦できます。",
       creatingRetry: "新しいセッションを作成中…",

@@ -925,8 +925,8 @@ Tất cả 3/3 test cases công khai đã VƯỢT QUA thành công!`,
       pointsDenominator: "/ 100 điểm",
       passingThresholdLabel: "Ngưỡng điểm đạt",
       passedCongrats:
-        "Chúc mừng bạn đã vượt qua vòng AI Interview! Bạn có thể tiếp tục làm bài kiểm tra Assessment.",
-      goToAssessments: "Đến vòng Assessment",
+        "Chúc mừng bạn đã vượt qua vòng AI Interview! Vòng phỏng vấn trực tiếp đã được mở.",
+      goToAssessments: "Xem lịch phỏng vấn",
       failedCanRetry:
         "Bạn chưa đạt ngưỡng điểm yêu cầu cho vị trí này, tuy nhiên bạn vẫn còn lượt làm bài trước thời hạn.",
       creatingRetry: "Đang tạo lượt mới…",

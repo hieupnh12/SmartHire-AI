@@ -136,10 +136,7 @@ public class AssessmentGenerationService {
         if (application.getCvScreeningStatus() != CvScreeningStatus.PASSED) {
             throw new BusinessException("Ứng viên phải vượt qua vòng lọc CV trước khi giao bài Assessment", HttpStatus.CONFLICT, "CV_SCREENING_NOT_PASSED");
         }
-        if (!aiInterviews.existsByApplication_IdAndStatus(applicationId, AiInterviewStatus.PASSED)) {
-            throw new BusinessException("Ứng viên phải vượt qua vòng Phỏng vấn AI trước khi giao bài Assessment", HttpStatus.CONFLICT, "AI_INTERVIEW_NOT_PASSED");
-        }
-        if (application.getStatus() != ApplicationStatus.ASSESSMENT && application.getStatus() != ApplicationStatus.INTERVIEW) {
+        if (application.getStatus() != ApplicationStatus.ASSESSMENT) {
             throw new BusinessException("Hồ sơ chưa ở vòng Assessment", HttpStatus.CONFLICT, "APPLICATION_NOT_ELIGIBLE");
         }
         if (tests.existsByAssignedApplication_Id(applicationId)) {
@@ -212,9 +209,10 @@ public class AssessmentGenerationService {
     @Transactional(readOnly = true)
     public List<Long> eligibleApplications(long jobId) {
         return applications.findByJob_IdOrderByIdDesc(jobId).stream()
-                .filter(a -> a.getStatus() == ApplicationStatus.ASSESSMENT && a.getArchivedAt() == null && a.getWithdrawnAt() == null)
+                .filter(a -> a.getStatus() == ApplicationStatus.ASSESSMENT
+                        && a.getCvScreeningStatus() == CvScreeningStatus.PASSED
+                        && a.getArchivedAt() == null && a.getWithdrawnAt() == null)
                 .map(Application::getId)
-                .filter(id -> aiInterviews.existsByApplication_IdAndStatus(id, AiInterviewStatus.PASSED))
                 .toList();
     }
 
@@ -236,15 +234,15 @@ public class AssessmentGenerationService {
     public boolean generateForApplication(long id) {
         var application = applications.findByIdForUpdate(id).orElse(null);
         if (application == null || application.getStatus() != ApplicationStatus.ASSESSMENT
+                || application.getCvScreeningStatus() != CvScreeningStatus.PASSED
                 || application.getArchivedAt() != null || application.getWithdrawnAt() != null
                 || application.getJob().getDeletedAt() != null || tests.existsByAssignedApplication_Id(id)) return false;
         var config = readConfig(application.getJob());
-        if (config == null || !config.autoAssign()
-                || !aiInterviews.existsByApplication_IdAndStatus(id, AiInterviewStatus.PASSED)) return false;
+        if (config == null || !config.autoAssign()) return false;
         JobTest test = create(application.getJob(), config, application, application.getJob().getCreatedBy());
         String path = "/assessments?applicationId=" + id;
         String title = "Bài Assessment đã sẵn sàng";
-        String body = "Bạn đã vượt qua AI Interview cho vị trí " + test.getJob().getTitle()
+        String body = "Bạn đã vượt qua vòng Lọc CV cho vị trí " + test.getJob().getTitle()
                 + ". Bài \"" + test.getTitle() + "\" đã được tạo riêng cho bạn. Thời gian làm bài "
                 + test.getDurationMinutes() + " phút, tính từ lúc bắt đầu.";
         if (!preferences.webOff(application.getCandidate(), NotificationCategory.ASSESSMENT)) {

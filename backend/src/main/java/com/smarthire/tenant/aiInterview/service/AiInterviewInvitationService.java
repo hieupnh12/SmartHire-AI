@@ -31,6 +31,11 @@ public class AiInterviewInvitationService {
     private final AiInterviewInviteService emailInvites;
     private final NotificationPreferenceService preferences;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.smarthire.domain.tenant.repository.JobTestRepository jobTests;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.smarthire.domain.tenant.repository.SubmissionRepository assessmentSubmissions;
+
     public AiInterviewInvitationService(ApplicationRepository applications, AiInterviewRepository interviews,
                                         NotificationRepository notifications, AiInterviewActivityLog activity,
                                         AiInterviewInviteService emailInvites, NotificationPreferenceService preferences) {
@@ -57,6 +62,12 @@ public class AiInterviewInvitationService {
         }
         var existing = interviews.findByApplication_IdOrderByIdDesc(applicationId);
         AiInterviewEligibility.require(application);
+        if (jobTests != null && assessmentSubmissions != null
+                && !com.smarthire.tenant.interview.service.HumanInterviewGate.officialAssessmentPassed(
+                        jobTests, assessmentSubmissions, applicationId)) {
+            throw new BusinessException("Ứng viên phải vượt qua bài kiểm tra kỹ thuật trước khi phỏng vấn AI",
+                    HttpStatus.CONFLICT, "ASSESSMENT_NOT_PASSED");
+        }
         if (!existing.isEmpty()) {
             var latest = existing.get(0);
             if (latest.getCompletedAt() != null || latest.getConfigSnapshotJson() != null && InterviewPolicies.communicationOnly(InterviewPolicies.config(latest).policy())) return latest;
@@ -149,7 +160,7 @@ public class AiInterviewInvitationService {
 
     private static String invitationBody(String jobTitle, Instant availableFrom, Instant availableUntil,
             int durationMinutes, int maxAttempts) {
-        return "Chúc mừng, bạn đã vượt qua vòng CV Screening cho vị trí " + jobTitle + ".\n"
+        return "Chúc mừng, bạn đã vượt qua vòng Bài kiểm tra kỹ thuật cho vị trí " + jobTitle + ".\n"
                 + "Vòng tiếp theo là AI Interview.\n"
                 + "Thời gian có thể bắt đầu: " + formatTime(availableFrom, "Ngay khi câu hỏi sẵn sàng") + "\n"
                 + "Hạn hoàn thành: " + formatTime(availableUntil, "Không giới hạn") + "\n"

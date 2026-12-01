@@ -854,7 +854,7 @@ function ResultCard({ data }: { data: CandidateInterview }) {
           </p>
           <Link
             className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md hover:bg-emerald-700 transition-colors"
-            to="/assessments"
+            to="/interview-schedules"
           >
             <span>{t("candidate.assess.interviews.room.goToAssessments")}</span>
             <ArrowLeft className="size-4 rotate-180" aria-hidden="true" />

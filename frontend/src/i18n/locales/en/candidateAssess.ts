@@ -924,8 +924,8 @@ All 3/3 public test cases PASSED successfully!`,
       pointsDenominator: "/ 100 pts",
       passingThresholdLabel: "Passing score",
       passedCongrats:
-        "Congratulations on passing the AI Interview! You can now continue to the Technical Assessment.",
-      goToAssessments: "Go to Assessment",
+        "Congratulations on passing the AI Interview! The live interview stage is now unlocked.",
+      goToAssessments: "View Interview Schedules",
       failedCanRetry:
         "Your score did not meet the role threshold yet, but you still have attempts remaining before the deadline.",
       creatingRetry: "Creating new attempt…",

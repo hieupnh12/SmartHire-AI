@@ -21,7 +21,7 @@ import {
   handoffAssessmentProctor,
 } from "../utils/assessmentProctorHandoff";
 
-const OPEN_ASSESSMENT = new Set(["ASSESSMENT", "HUMAN_INTERVIEW", "OFFER", "HIRED", "REJECTED", "FAILED"]);
+const OPEN_ASSESSMENT = new Set(["ASSESSMENT", "INTERVIEW", "HUMAN_INTERVIEW", "OFFER", "HIRED", "REJECTED", "FAILED"]);
 
 /** Unified responsive container for assessment invitation. */
 const roomShell =

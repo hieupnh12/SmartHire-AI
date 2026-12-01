@@ -89,7 +89,7 @@ export function ApplicationDetailPage() {
       <div className="space-y-2">
         <p className="text-sm text-[var(--color-on-surface-variant)]">{t("candidate.core.applications.detail.roundsHint")}</p>
         <div className="grid gap-4 md:grid-cols-3">
-          {(["cv", "aiInterview", "assessment"] as const).map((key) => <RoundCard key={key} icon={key === "aiInterview" ? Bot : ClipboardList} title={t(`candidate.core.applications.evaluation.rounds.${key}`)} round={rounds?.[key]}
+          {(["cv", "assessment", "aiInterview"] as const).map((key) => <RoundCard key={key} icon={key === "aiInterview" ? Bot : ClipboardList} title={t(`candidate.core.applications.evaluation.rounds.${key}`)} round={rounds?.[key]}
             open={openRound === key} onToggle={() => setOpenRound((value) => value === key ? null : key)} />)}
         </div>
       </div>

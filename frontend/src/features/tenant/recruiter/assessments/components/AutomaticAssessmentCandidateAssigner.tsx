@@ -130,7 +130,7 @@ export function AutomaticAssessmentCandidateAssigner() {
 
   const canReceiveTemplate = (status: string) => ELIGIBLE_ASSESSMENT_STATUSES.has(status);
 
-  // Các ứng viên đã vượt qua Phỏng vấn AI (đang ở vòng Assessment) và chưa có bài thi
+  // Các ứng viên đã vượt qua Lọc CV (đang ở vòng Bài kiểm tra) và chưa có bài thi
   const selectableApplications = useMemo(() => {
     return filteredApplications.filter((app) => !assignedAppIds.has(app.id) && canReceiveTemplate(app.status));
   }, [filteredApplications, assignedAppIds]);

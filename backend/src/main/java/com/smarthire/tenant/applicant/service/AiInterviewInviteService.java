@@ -74,12 +74,12 @@ public class AiInterviewInviteService {
 
     @Transactional
     public void sendForInterview(Application application) {
-        send(application, "đã vượt qua vòng sàng lọc CV");
+        send(application, "đã vượt qua vòng sàng lọc CV & bài kiểm tra kỹ thuật");
     }
 
     @Transactional
     public void sendForInterview(Application application, com.smarthire.tenant.aiInterview.dto.request.AiInterviewConfigRequest config) {
-        send(application, "đã vượt qua vòng sàng lọc CV", config);
+        send(application, "đã vượt qua vòng sàng lọc CV & bài kiểm tra kỹ thuật", config);
     }
 
     private void send(Application application, String reason) {
@@ -109,7 +109,7 @@ public class AiInterviewInviteService {
         String body = """
                 Xin chào %s,
 
-                Chúc mừng, CV của bạn cho vị trí %s %s.
+                Chúc mừng, hồ sơ của bạn cho vị trí %s %s.
                 Vòng tiếp theo là AI Interview.
 
                 Thời gian có thể bắt đầu: %s

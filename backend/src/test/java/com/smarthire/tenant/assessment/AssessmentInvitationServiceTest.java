@@ -67,7 +67,7 @@ class AssessmentInvitationServiceTest {
         application.setId(7L);
         application.setJob(job);
         application.setCandidate(candidate);
-        application.setStatus(ApplicationStatus.INTERVIEW);
+        application.setStatus(ApplicationStatus.ASSESSMENT);
         test.setAssignedApplication(application);
         var recruiter = new User();
         recruiter.setId(2L);
@@ -76,11 +76,8 @@ class AssessmentInvitationServiceTest {
         lenient().when(tests.findById(5L)).thenReturn(Optional.of(test));
     }
 
-    @Test void movesToAssessmentAndNotifiesCandidate() {
+    @Test void sendsAssessmentAndNotifiesCandidate() {
         eligible();
-        var stage = new RecruitmentStage();
-        stage.setName("Assessment");
-        when(stages.findByJob_IdOrderBySortOrderAsc(13L)).thenReturn(List.of(stage));
         when(publicUrls.path(anyString())).thenAnswer(call -> "https://acme.example" + call.getArgument(0));
         when(mail.send(eq("candidate@example.test"), anyString(), anyString())).thenReturn(true);
 
@@ -88,12 +85,7 @@ class AssessmentInvitationServiceTest {
 
         assertThat(result.applicationStatus()).isEqualTo(ApplicationStatus.ASSESSMENT);
         assertThat(result.emailSent()).isTrue();
-        assertThat(application.getStage()).isSameAs(stage);
-        var row = ArgumentCaptor.forClass(ApplicationStatusHistory.class);
-        verify(history).save(row.capture());
-        assertThat(row.getValue().getFromStatus()).isEqualTo("INTERVIEW");
-        assertThat(row.getValue().getToStatus()).isEqualTo("ASSESSMENT");
-        assertThat(row.getValue().getChangedBy()).isEqualTo(2L);
+        verifyNoInteractions(history);
         var notification = ArgumentCaptor.forClass(Notification.class);
         verify(notifications).save(notification.capture());
         assertThat(notification.getValue().getType()).isEqualTo("ASSESSMENT_INVITATION");
@@ -106,7 +98,6 @@ class AssessmentInvitationServiceTest {
 
     @Test void inviteFixedDemoAfterCvPassSeedsAndNotifies() {
         application.setStatus(ApplicationStatus.ASSESSMENT);
-        when(aiInterviews.existsByApplication_IdAndStatus(7L, AiInterviewStatus.PASSED)).thenReturn(true);
         when(demoSeed.ensurePublishedDemo(application.getJob())).thenReturn(test);
         when(publicUrls.path(anyString())).thenAnswer(call -> "https://acme.example" + call.getArgument(0));
         when(mail.send(eq("candidate@example.test"), anyString(), anyString())).thenReturn(true);
@@ -151,20 +142,15 @@ class AssessmentInvitationServiceTest {
         assertThat(savedPaper.getValue().getTitle()).isEqualTo("Java Backend Developer");
     }
 
-    @Test void rejectsWhenAiInterviewNotPassed() {
+    @Test void sendsAssessmentEvenWithoutAiInterview() {
         application.setStatus(ApplicationStatus.ASSESSMENT);
         when(applications.findByIdForUpdate(7L)).thenReturn(Optional.of(application));
-        when(aiInterviews.existsByApplication_IdAndStatus(7L, AiInterviewStatus.PASSED)).thenReturn(false);
+        when(publicUrls.path(anyString())).thenReturn("https://acme.example/assessments");
 
-        assertThatThrownBy(() -> service.send(5L, new SendAssessmentRequest(7L)))
-                .isInstanceOf(BusinessException.class)
-                .extracting(ex -> ((BusinessException) ex).getCode())
-                .isEqualTo("AI_INTERVIEW_NOT_PASSED");
-        assertThatThrownBy(() -> service.assignToApplication(5L, 7L))
-                .isInstanceOf(BusinessException.class)
-                .extracting(ex -> ((BusinessException) ex).getCode())
-                .isEqualTo("AI_INTERVIEW_NOT_PASSED");
-        verifyNoInteractions(notifications, outbox, history, mail);
+        var result = service.send(5L, new SendAssessmentRequest(7L));
+
+        assertThat(result.applicationStatus()).isEqualTo(ApplicationStatus.ASSESSMENT);
+        verify(notifications).save(any());
     }
 
     @Test void resendInAssessmentKeepsStatusWithoutHistory() {
@@ -208,6 +194,5 @@ class AssessmentInvitationServiceTest {
 
     private void eligible() {
         when(applications.findByIdForUpdate(7L)).thenReturn(Optional.of(application));
-        when(aiInterviews.existsByApplication_IdAndStatus(7L, AiInterviewStatus.PASSED)).thenReturn(true);
     }
 }

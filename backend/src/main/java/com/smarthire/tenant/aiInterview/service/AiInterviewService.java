@@ -64,6 +64,9 @@ public class AiInterviewService {
     private final com.smarthire.domain.tenant.repository.AiInterviewConsentRepository consents;
     private InterviewRagService ragService;
     private com.smarthire.common.storage.FileStorageService storage;
+    private com.smarthire.domain.tenant.repository.JobTestRepository jobTests;
+    private com.smarthire.domain.tenant.repository.SubmissionRepository assessmentSubmissions;
+    private com.smarthire.domain.tenant.repository.ApplicationStatusHistoryRepository statusHistory;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setRagService(InterviewRagService ragService) {
@@ -73,6 +76,29 @@ public class AiInterviewService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setStorage(com.smarthire.common.storage.FileStorageService storage) {
         this.storage = storage;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAssessmentGates(
+            com.smarthire.domain.tenant.repository.JobTestRepository jobTests,
+            com.smarthire.domain.tenant.repository.SubmissionRepository assessmentSubmissions,
+            com.smarthire.domain.tenant.repository.ApplicationStatusHistoryRepository statusHistory) {
+        this.jobTests = jobTests;
+        this.assessmentSubmissions = assessmentSubmissions;
+        this.statusHistory = statusHistory;
+    }
+
+    private void requireAssessmentPassedIfConfigured(Application application) {
+        if (application.getCvScreeningStatus() != com.smarthire.domain.enums.CvScreeningStatus.PASSED) {
+            throw new BusinessException("Ứng viên phải vượt qua vòng lọc CV trước khi phỏng vấn AI",
+                    HttpStatus.CONFLICT, "CV_SCREENING_NOT_PASSED");
+        }
+        if (jobTests != null && assessmentSubmissions != null
+                && !com.smarthire.tenant.interview.service.HumanInterviewGate.officialAssessmentPassed(
+                        jobTests, assessmentSubmissions, application.getId())) {
+            throw new BusinessException("Ứng viên phải vượt qua bài kiểm tra kỹ thuật trước khi phỏng vấn AI",
+                    HttpStatus.CONFLICT, "ASSESSMENT_NOT_PASSED");
+        }
     }
 
     public AiInterviewService(
@@ -122,6 +148,7 @@ public class AiInterviewService {
             throw new BusinessException("AI interview attempt already completed", HttpStatus.CONFLICT, "AI_INTERVIEW_ALREADY_COMPLETED");
         }
         if (existing.isEmpty()) {
+            requireAssessmentPassedIfConfigured(application);
             AiInterviewEligibility.require(application);
             return generateForStart(invitations.invite(applicationId, null));
         }
@@ -173,10 +200,28 @@ public class AiInterviewService {
         requireStaff();
         Application application = applications.findById(request.applicationId())
                 .orElseThrow(() -> new BusinessException("Application not found", HttpStatus.NOT_FOUND, "APPLICATION_NOT_FOUND"));
+        requireAssessmentPassedIfConfigured(application);
         RecruitmentStage stage = resolveStage(request.workflowStageId(), application);
 
-        if (application.getStatus() == com.smarthire.domain.enums.ApplicationStatus.HUMAN_INTERVIEW) {
+        if (application.getStatus() == com.smarthire.domain.enums.ApplicationStatus.ASSESSMENT
+                || application.getStatus() == com.smarthire.domain.enums.ApplicationStatus.HUMAN_INTERVIEW) {
+            if (statusHistory != null) {
+                var row = new com.smarthire.domain.tenant.entity.ApplicationStatusHistory();
+                row.setApplication(application);
+                row.setFromStatus(application.getStatus().name());
+                row.setToStatus(com.smarthire.domain.enums.ApplicationStatus.INTERVIEW.name());
+                row.setNote("Mời phỏng vấn AI sau vòng Technical Assessment");
+                statusHistory.save(row);
+            }
             application.setStatus(com.smarthire.domain.enums.ApplicationStatus.INTERVIEW);
+            if (stages != null) {
+                stages.findByJob_IdOrderBySortOrderAsc(application.getJob().getId()).stream()
+                        .filter(s -> "INTERVIEW".equalsIgnoreCase(s.getStageCode())
+                                || "AI Interview".equalsIgnoreCase(s.getName())
+                                || "Interview".equalsIgnoreCase(s.getName()))
+                        .findFirst()
+                        .ifPresent(application::setStage);
+            }
             applications.save(application);
         }
         var existing = interviews.findByApplication_IdOrderByIdDesc(application.getId());
