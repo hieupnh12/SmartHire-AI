@@ -75,7 +75,7 @@ public class AssessmentJobReportService {
         }
         List<QuestionStat> questionStats = byQuestion.values().stream().map(agg -> {
             double passRate = agg.graded == 0 ? 0 : agg.fullCredit * 100.0 / agg.graded;
-            Double avg = agg.graded == 0 ? null : agg.scoreSum.multiply(BigDecimal.valueOf(100))
+            Double avg = (agg.graded == 0 || agg.points <= 0) ? null : agg.scoreSum.multiply(BigDecimal.valueOf(100))
                     .divide(BigDecimal.valueOf(agg.points * (double) agg.graded), 2, RoundingMode.HALF_UP).doubleValue();
             return new QuestionStat(agg.questionId, agg.type, agg.points, agg.graded, agg.fullCredit,
                     Math.round(passRate * 10) / 10.0, avg);

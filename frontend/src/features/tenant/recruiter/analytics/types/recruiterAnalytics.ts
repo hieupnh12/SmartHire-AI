@@ -69,6 +69,31 @@ export type PipelineData = {
   dropOffs: StageDropOff[];
 };
 
+export type PipelineCandidateItem = {
+  applicationId: number;
+  jobId: number;
+  jobTitle: string;
+  candidateName: string;
+  candidateEmail: string;
+  currentStatus: string;
+  inCurrentStage: boolean;
+  waitingMinutes: number;
+  thresholdMinutes: number | null;
+  slaOverdue: boolean;
+  overallScore: number | null;
+  appliedAt: string | null;
+  stageUpdatedAt: string | null;
+};
+
+export type PipelineCandidatesData = {
+  stageCode: string;
+  stageLabel: string;
+  mode: "STAGE" | "SLA";
+  totalCount: number;
+  currentStageCount: number;
+  candidates: PipelineCandidateItem[];
+};
+
 export type ScoreDistributionType = "OVERALL" | "CV_MATCH" | "ASSESSMENT" | "AI_INTERVIEW";
 
 export type ScoreBucket = {

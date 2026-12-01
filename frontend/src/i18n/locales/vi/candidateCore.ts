@@ -1200,7 +1200,7 @@ export const candidateCoreVi = {
       AI_INTERVIEW_PASSED: {
         title: "Kết quả AI Interview",
         bodyUnlockHuman: "Kết quả AI Interview cho vị trí {jobTitle}: {score}/100. Bạn đã vượt qua các vòng đánh giá. Vòng phỏng vấn trực tiếp đã được mở.",
-        bodyPassed: "Kết quả AI Interview cho vị trí {jobTitle}: {score}/100. Bạn đã vượt qua AI Interview. Hoàn thành Assessment đạt yêu cầu để mở phỏng vấn trực tiếp.",
+        bodyPassed: "Kết quả AI Interview cho vị trí {jobTitle}: {score}/100. Bạn đã vượt qua các vòng đánh giá. Vòng phỏng vấn trực tiếp đã được mở.",
       },
       AI_INTERVIEW_FAILED: {
         title: "Kết quả AI Interview",

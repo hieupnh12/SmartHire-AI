@@ -48,6 +48,7 @@ import org.springframework.data.domain.Pageable;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
@@ -158,11 +159,10 @@ class ApplicantServiceTest {
         score.setScore(new java.math.BigDecimal("85"));
         score.setBreakdownJson("{\"passed\":true}");
         job.setAiInterviewEnabled(true);
-        when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
+        lenient().when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
         service.advanceFromCvScreening(cv, score);
-        assertThat(application.getStatus()).isEqualTo(ApplicationStatus.INTERVIEW);
-        verify(invitations).invite(4L, null);
-        org.mockito.Mockito.verifyNoInteractions(access);
+        assertThat(application.getStatus()).isEqualTo(ApplicationStatus.ASSESSMENT);
+        org.mockito.Mockito.verifyNoInteractions(invitations, access);
     }
 
     @Test
@@ -174,7 +174,7 @@ class ApplicantServiceTest {
         var score = new com.smarthire.domain.tenant.entity.MatchScore();
         score.setScore(new java.math.BigDecimal("20"));
         score.setBreakdownJson("{\"passed\":false}");
-        when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
+        lenient().when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
         service.advanceFromCvScreening(cv, score);
         assertThat(application.getStatus()).isEqualTo(ApplicationStatus.REJECTED);
         verify(closures).onClosed(eq(application), any());
@@ -253,7 +253,7 @@ class ApplicantServiceTest {
     @Test
     void candidateCanWithdrawBeforeCvScreening() {
         when(applications.findById(4L)).thenReturn(Optional.of(application));
-        when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
+        lenient().when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
         when(access.candidateActor()).thenReturn(candidate);
         when(access.candidate()).thenReturn(true);
         when(cvs.findByCandidate_IdAndJob_IdOrderByIdDesc(9L, 1L)).thenReturn(List.of());
@@ -273,7 +273,7 @@ class ApplicantServiceTest {
         application.setStatus(ApplicationStatus.INTERVIEW);
         application.setCvScreeningStatus(CvScreeningStatus.PASSED);
         when(applications.findById(4L)).thenReturn(Optional.of(application));
-        when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
+        lenient().when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
         when(access.candidateActor()).thenReturn(candidate);
         when(access.candidate()).thenReturn(true);
         when(cvs.findByCandidate_IdAndJob_IdOrderByIdDesc(9L, 1L)).thenReturn(List.of());
@@ -289,7 +289,7 @@ class ApplicantServiceTest {
     void withdrawLockedForClosedApplications(ApplicationStatus status) {
         application.setStatus(status);
         when(applications.findById(4L)).thenReturn(Optional.of(application));
-        when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
+        lenient().when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
         when(access.candidateActor()).thenReturn(candidate);
         when(access.candidate()).thenReturn(true);
 
@@ -304,7 +304,7 @@ class ApplicantServiceTest {
     void candidateAcceptingOfferIsHired() {
         application.setStatus(ApplicationStatus.OFFER);
         when(applications.findById(4L)).thenReturn(Optional.of(application));
-        when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
+        lenient().when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
         when(access.candidateActor()).thenReturn(candidate);
         when(access.candidate()).thenReturn(true);
 
@@ -317,7 +317,7 @@ class ApplicantServiceTest {
     void candidateDecliningOfferClosesAsWithdrawn() {
         application.setStatus(ApplicationStatus.OFFER);
         when(applications.findById(4L)).thenReturn(Optional.of(application));
-        when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
+        lenient().when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
         when(access.candidateActor()).thenReturn(candidate);
         when(access.candidate()).thenReturn(true);
 
@@ -331,7 +331,7 @@ class ApplicantServiceTest {
     void offerResponseRequiresOpenOffer() {
         application.setStatus(ApplicationStatus.HUMAN_INTERVIEW);
         when(applications.findById(4L)).thenReturn(Optional.of(application));
-        when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
+        lenient().when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
         when(access.candidateActor()).thenReturn(candidate);
         when(access.candidate()).thenReturn(true);
 
@@ -346,7 +346,7 @@ class ApplicantServiceTest {
     void withdrawLockedWhenArchived() {
         application.setArchivedAt(java.time.Instant.now());
         when(applications.findById(4L)).thenReturn(Optional.of(application));
-        when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
+        lenient().when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
         when(access.candidateActor()).thenReturn(candidate);
         when(access.candidate()).thenReturn(true);
 
@@ -452,12 +452,12 @@ class ApplicantServiceTest {
         MatchScore score = new MatchScore();
         score.setScore(new java.math.BigDecimal("80.00"));
         score.setBreakdownJson("{\"passed\":true}");
-        when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
+        lenient().when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
 
         service.advanceFromCvScreening(cv, score);
 
-        assertThat(application.getStatus()).isEqualTo(ApplicationStatus.INTERVIEW);
-        verify(invitations).invite(4L, null);
+        assertThat(application.getStatus()).isEqualTo(ApplicationStatus.ASSESSMENT);
+        org.mockito.Mockito.verifyNoInteractions(invitations);
         verify(gateScreening).recalculate(application);
     }
 
@@ -470,7 +470,7 @@ class ApplicantServiceTest {
         MatchScore score = new MatchScore();
         score.setScore(new java.math.BigDecimal("40.00"));
         score.setBreakdownJson("{\"passed\":false}");
-        when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
+        lenient().when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
 
         service.advanceFromCvScreening(cv, score);
 
@@ -490,7 +490,7 @@ class ApplicantServiceTest {
         score.setScore(new java.math.BigDecimal("80.00"));
         score.setBreakdownJson("{\"passed\":true}");
         job.setAiInterviewEnabled(true);
-        when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
+        lenient().when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
 
         service.advanceFromCvScreening(cv, score);
 
@@ -509,7 +509,7 @@ class ApplicantServiceTest {
         MatchScore score = new MatchScore();
         score.setScore(new java.math.BigDecimal("90.00"));
         score.setBreakdownJson("{\"passed\":true}");
-        when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
+        lenient().when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
 
         service.advanceFromCvScreening(cv, score);
 
@@ -520,7 +520,7 @@ class ApplicantServiceTest {
     }
 
     @Test
-    void recruiterPassMovesToInterviewAndInvitesAiInterview() {
+    void recruiterPassMovesToAssessmentWithoutInvitingAiInterview() {
         job.setScreeningMode(ScreeningMode.MANUAL);
         job.setAiInterviewEnabled(true);
         application.setStatus(ApplicationStatus.IN_REVIEW);
@@ -528,9 +528,9 @@ class ApplicantServiceTest {
 
         var detail = service.decideCvScreening(4L, true, null);
 
-        assertThat(detail.status()).isEqualTo("INTERVIEW");
+        assertThat(detail.status()).isEqualTo("ASSESSMENT");
         assertThat(detail.cvScreeningStatus()).isEqualTo("PASSED");
-        verify(invitations).invite(4L, null);
+        org.mockito.Mockito.verifyNoInteractions(invitations);
     }
 
     @Test
@@ -547,17 +547,58 @@ class ApplicantServiceTest {
     }
 
     @Test
-    void changeStatusToAssessmentRequiresAiInterviewPassed() {
-        application.setStatus(ApplicationStatus.INTERVIEW);
+    void changeStatusToInterviewRequiresAssessmentPassed() {
+        application.setStatus(ApplicationStatus.ASSESSMENT);
         application.setCvScreeningStatus(CvScreeningStatus.PASSED);
         when(applications.findById(4L)).thenReturn(Optional.of(application));
-        when(aiInterviews.existsByApplication_IdAndStatus(4L, AiInterviewStatus.PASSED)).thenReturn(false);
+        when(jobTests.findByAssignedApplication_Id(4L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.changeStatus(4L, "ASSESSMENT", null))
+        assertThatThrownBy(() -> service.changeStatus(4L, "INTERVIEW", null))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getCode())
-                .isEqualTo("AI_INTERVIEW_NOT_PASSED");
-        org.mockito.Mockito.verifyNoInteractions(history);
+                .isEqualTo("ASSESSMENT_NOT_PASSED");
+        org.mockito.Mockito.verifyNoInteractions(history, invitations);
+    }
+
+    @Test
+    void changeStatusToAssessmentDoesNotRequireAiInterview() {
+        application.setStatus(ApplicationStatus.IN_REVIEW);
+        application.setCvScreeningStatus(CvScreeningStatus.PASSED);
+        stubStaffDetail();
+
+        var detail = service.changeStatus(4L, "ASSESSMENT", null);
+
+        assertThat(detail.status()).isEqualTo("ASSESSMENT");
+        org.mockito.Mockito.verifyNoInteractions(invitations);
+    }
+
+    @Test
+    void inviteAiInterviewRequiresAssessmentPassed() {
+        application.setStatus(ApplicationStatus.ASSESSMENT);
+        application.setCvScreeningStatus(CvScreeningStatus.PASSED);
+        when(applications.findById(4L)).thenReturn(Optional.of(application));
+        lenient().when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
+        when(jobTests.findByAssignedApplication_Id(4L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.inviteAiInterview(4L))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getCode())
+                .isEqualTo("ASSESSMENT_NOT_PASSED");
+        org.mockito.Mockito.verifyNoInteractions(invitations);
+    }
+
+    @Test
+    void inviteAiInterviewMovesAssessmentToInterviewWhenPassed() {
+        application.setStatus(ApplicationStatus.ASSESSMENT);
+        application.setCvScreeningStatus(CvScreeningStatus.PASSED);
+        scoredPaper(new BigDecimal("5.00"), new BigDecimal("7.00"), TestSubmissionStatus.GRADED);
+        stubStaffDetail();
+        lenient().when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
+
+        var detail = service.inviteAiInterview(4L);
+
+        assertThat(detail.status()).isEqualTo("INTERVIEW");
+        verify(invitations).invite(4L, null);
     }
 
     @Test
@@ -580,7 +621,7 @@ class ApplicantServiceTest {
         application.setStatus(ApplicationStatus.OFFER);
         when(applications.findById(4L)).thenReturn(Optional.of(application));
         when(access.candidate()).thenReturn(false);
-        when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
+        lenient().when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
 
         assertThatThrownBy(() -> service.decideCvScreening(4L, true, null))
                 .isInstanceOf(BusinessException.class)
@@ -593,7 +634,7 @@ class ApplicantServiceTest {
         application.setStatus(ApplicationStatus.ASSESSMENT);
         application.setCvScreeningStatus(CvScreeningStatus.PASSED);
         scoredPaper(new BigDecimal("5.00"), new BigDecimal("7.00"), TestSubmissionStatus.GRADED);
-        when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
+        lenient().when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
         when(aiInterviews.existsByApplication_IdAndStatus(4L, AiInterviewStatus.PASSED)).thenReturn(true);
 
         service.settleAfterAssessment(4L);
@@ -608,7 +649,7 @@ class ApplicantServiceTest {
         application.setStatus(ApplicationStatus.ASSESSMENT);
         application.setCvScreeningStatus(CvScreeningStatus.PASSED);
         scoredPaper(new BigDecimal("5.00"), new BigDecimal("7.00"), TestSubmissionStatus.GRADED);
-        when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
+        lenient().when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
         when(aiInterviews.existsByApplication_IdAndStatus(4L, AiInterviewStatus.PASSED)).thenReturn(false);
 
         service.settleAfterAssessment(4L);
@@ -621,7 +662,7 @@ class ApplicantServiceTest {
     void officialAssessmentMissClosesApplication() {
         application.setStatus(ApplicationStatus.ASSESSMENT);
         scoredPaper(new BigDecimal("5.00"), new BigDecimal("2.00"), TestSubmissionStatus.EXPIRED);
-        when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
+        lenient().when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
 
         service.settleAfterAssessment(4L);
 
@@ -633,7 +674,7 @@ class ApplicantServiceTest {
     void assessmentWithoutThresholdStaysForRecruiter() {
         application.setStatus(ApplicationStatus.ASSESSMENT);
         scoredPaper(null, new BigDecimal("9.00"), TestSubmissionStatus.GRADED);
-        when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
+        lenient().when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
 
         service.settleAfterAssessment(4L);
 
@@ -661,7 +702,7 @@ class ApplicantServiceTest {
         when(applications.findById(4L)).thenReturn(Optional.of(application));
         when(access.candidate()).thenReturn(false);
         when(access.actor()).thenReturn(recruiter);
-        when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
+        lenient().when(applications.findByIdForUpdate(4L)).thenReturn(Optional.of(application));
         when(cvs.findByCandidate_IdAndJob_IdOrderByIdDesc(9L, 1L)).thenReturn(List.of());
         when(history.findByApplication_IdOrderByIdDesc(4L)).thenReturn(List.of());
         when(applications.countByCandidate_Id(9L)).thenReturn(1L);

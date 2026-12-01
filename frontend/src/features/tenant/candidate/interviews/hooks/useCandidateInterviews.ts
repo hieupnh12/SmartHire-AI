@@ -10,5 +10,5 @@ export function useCandidateInterviewScope() {
 
 export function useCandidateInterviews() {
   const scope = useCandidateInterviewScope();
-  return useQuery({ queryKey: scope, queryFn: candidateInterviewApi.mine, enabled: !!scope[2], refetchInterval: 15000 });
+  return useQuery({ queryKey: scope, queryFn: candidateInterviewApi.mine, enabled: !!scope[2], refetchInterval: 5_000 });
 }

@@ -1,0 +1,87 @@
+@startuml
+skinparam dpi 300
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam roundcorner 6
+skinparam linetype ortho
+skinparam defaultFontName "Arial"
+skinparam defaultFontSize 11
+skinparam classFontSize 11
+skinparam classAttributeFontSize 10
+
+skinparam class {
+    BackgroundColor #FFFFFF
+    BorderColor #2D3748
+    ArrowColor #2D3748
+}
+
+package "Mobile UI & Navigation" {
+    class TenantSelectScreen <<Screen>> {
+        - workspaceInput: String
+        + onSelectTenant(tenantCode: String): void
+        + onVerifyWorkspace(): void
+    }
+
+    class MobileLoginScreen <<Screen>> {
+        - email: String
+        - password: String
+        + onSubmitLogin(): void
+        + onGoogleSignIn(): void
+    }
+}
+
+package "Mobile State & Storage" {
+    class AuthStore <<Store>> {
+        - accessToken: String
+        - tenantCode: String
+        - isAuthenticated: boolean
+        + setSession(tokens: AuthTokens, tenantCode: String): void
+        + clearSession(): void
+        + restoreSession(): Promise<boolean>
+    }
+
+    class SecureStorageService <<Storage>> {
+        + saveTokens(access: String, refresh: String): Promise<void>
+        + getRefreshToken(): Promise<String>
+        + saveTenantCode(code: String): Promise<void>
+        + clearAll(): Promise<void>
+    }
+}
+
+package "Mobile Network Layer" {
+    class MobileApiClient <<HttpClient>> {
+        - baseUrl: String
+        + request(config: RequestConfig): Promise<ApiResponse>
+        + attachAuthAndTenantInterceptor(): void
+        + refreshOnUnauthorizedInterceptor(): void
+    }
+
+    class MobileAuthService <<Service>> {
+        + checkActiveTenant(code: String): Promise<TenantPublicInfo>
+        + login(req: LoginRequest): Promise<AuthTokens>
+        + refreshToken(refreshToken: String): Promise<AuthTokens>
+    }
+}
+
+package "Backend REST API" {
+    class TenantAuthController <<Controller>> {
+        + login(req: LoginRequest): ApiResponse<AuthTokens>
+        + refresh(req: RefreshRequest): ApiResponse<AuthTokens>
+    }
+
+    class PublicTenantController <<Controller>> {
+        + checkActiveTenant(code: String): ApiResponse<TenantPublicInfo>
+    }
+}
+
+TenantSelectScreen --> MobileAuthService : verifies workspace
+MobileLoginScreen --> MobileAuthService : authenticates
+MobileLoginScreen --> AuthStore : updates state
+TenantSelectScreen --> AuthStore : sets tenantCode
+AuthStore --> SecureStorageService : persists tokens & tenant
+MobileAuthService --> MobileApiClient : sends HTTP requests
+MobileApiClient --> AuthStore : reads token & tenantCode
+MobileApiClient ..> TenantAuthController : POST /api/v1/tenant/auth/*
+MobileApiClient ..> PublicTenantController : GET /api/v1/public/tenants/*
+@enduml
+

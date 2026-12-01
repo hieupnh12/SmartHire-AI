@@ -80,7 +80,8 @@ public class SubmissionGradingDetailService {
                 submission.getStatus(), submission.getScore(), paper.stream().mapToInt(question -> question.getPoints()).sum(), submission.getTest().getPassingScore(), canEmail,
                 new SubmissionGradingDetailResponse.ObjectiveSummary((int) objectiveAnswers.stream().filter(answer -> Boolean.TRUE.equals(answer.getCorrect())).count(), objective.size(),
                     objectiveAnswers.stream().map(answer -> answer.getScore() == null ? BigDecimal.ZERO : answer.getScore()).reduce(BigDecimal.ZERO, BigDecimal::add),
-                    objective.stream().mapToInt(question -> question.getPoints()).sum()), grading.reviews(submission.getId()), integrity);
+                    objective.stream().mapToInt(question -> question.getPoints()).sum()), grading.reviews(submission.getId()), integrity,
+                submission.getScreenRecordingUrl(), submission.getScreenRecordingDurationSeconds(), submission.getScreenRecordingUploadedAt());
     }
 
     @Transactional

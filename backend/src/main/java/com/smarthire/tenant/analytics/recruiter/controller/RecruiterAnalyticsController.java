@@ -49,6 +49,16 @@ public class RecruiterAnalyticsController {
         return ApiResponse.ok(analytics.pipeline(filter(from, to, jobId)));
     }
 
+    @GetMapping("/pipeline/candidates")
+    @Operation(summary = "Get candidates for a pipeline stage or SLA alert drilldown")
+    public ApiResponse<PipelineCandidatesResponse> pipelineCandidates(@RequestParam String stageCode,
+                                                                      @RequestParam(defaultValue = "STAGE") String mode,
+                                                                      @RequestParam(required = false) Instant from,
+                                                                      @RequestParam(required = false) Instant to,
+                                                                      @RequestParam(required = false) Long jobId) {
+        return ApiResponse.ok(analytics.pipelineCandidates(filter(from, to, jobId), stageCode, mode));
+    }
+
     @GetMapping("/quality")
     @Operation(summary = "Get candidate quality by source, quality trend, and multi-round score distributions")
     public ApiResponse<QualityResponse> quality(@RequestParam(required = false) Instant from,

@@ -220,6 +220,20 @@ public class AiInterviewController {
         return ApiResponse.ok(null);
     }
 
+    @PostMapping("/{id}/screen-recording/upload-signature")
+    @Operation(summary = "Generate signed Cloudinary upload params for AI interview screen recording (candidate)")
+    public ApiResponse<com.smarthire.common.storage.SignedVideoUploadResponse> screenRecordingUploadSignature(@PathVariable long id) {
+        return ApiResponse.ok(aiInterviewService.createScreenRecordingUploadSignature(id));
+    }
+
+    @PostMapping("/{id}/screen-recording")
+    @Operation(summary = "Persist uploaded screen recording URL and metadata for an AI interview (candidate)")
+    public ApiResponse<AiInterviewResponse> saveScreenRecording(
+            @PathVariable long id,
+            @Valid @RequestBody com.smarthire.common.storage.SaveScreenRecordingRequest body) {
+        return ApiResponse.ok(aiInterviewService.saveScreenRecording(id, body));
+    }
+
     @PutMapping("/{id}")
     @Operation(summary = "Update AI interview session (staff)")
     public ApiResponse<AiInterviewResponse> update(

@@ -25,12 +25,14 @@ export function ApplicationDetailPage() {
     queryKey: queryKeys.applicants.detail(applicationId ?? 0),
     queryFn: () => applicantApi.get(applicationId!),
     enabled: Boolean(applicationId),
+    refetchInterval: 5_000,
   });
   const application = detail.data?.data;
   const evaluation = useQuery({
     queryKey: ["applications", "evaluation", applicationId],
     queryFn: () => applicantApi.evaluation(applicationId!).then((r) => r.data),
     enabled: Boolean(applicationId),
+    refetchInterval: 5_000,
   });
   const [openRound, setOpenRound] = useState<RoundKey | null>(null);
   const [showWithdraw, setShowWithdraw] = useState(false);
@@ -89,7 +91,7 @@ export function ApplicationDetailPage() {
       <div className="space-y-2">
         <p className="text-sm text-[var(--color-on-surface-variant)]">{t("candidate.core.applications.detail.roundsHint")}</p>
         <div className="grid gap-4 md:grid-cols-3">
-          {(["cv", "aiInterview", "assessment"] as const).map((key) => <RoundCard key={key} icon={key === "aiInterview" ? Bot : ClipboardList} title={t(`candidate.core.applications.evaluation.rounds.${key}`)} round={rounds?.[key]}
+          {(["cv", "assessment", "aiInterview"] as const).map((key) => <RoundCard key={key} icon={key === "aiInterview" ? Bot : ClipboardList} title={t(`candidate.core.applications.evaluation.rounds.${key}`)} round={rounds?.[key]}
             open={openRound === key} onToggle={() => setOpenRound((value) => value === key ? null : key)} />)}
         </div>
       </div>

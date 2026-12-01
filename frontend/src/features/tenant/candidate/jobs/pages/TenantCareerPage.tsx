@@ -509,28 +509,33 @@ export function TenantCareerPage() {
     queryKey: ["public-jobs", isJobsPage ? submittedSearch : ""],
     queryFn: () => jobApi.publicList(isJobsPage ? submittedSearch || undefined : undefined),
     placeholderData: keepPreviousData,
+    refetchInterval: 5_000,
   });
   const isJobsRefreshing = publicJobs.isFetching && publicJobs.isPlaceholderData;
   const publicJobDetail = useQuery({
     queryKey: ["public-job", jobId],
     queryFn: () => jobApi.publicGet(jobId!),
     enabled: isJobDetailPage && Boolean(jobId),
+    refetchInterval: 5_000,
   });
   const publicLanding = useQuery({
     queryKey: ["public-landing", rawTenantCode],
     queryFn: () => landingApi.getPublicLanding(),
     staleTime: 0,
     refetchOnMount: "always",
+    refetchInterval: 5_000,
   });
   const candidateCvs = useQuery({
     queryKey: ["career-candidate-cvs"],
     queryFn: cvApi.mine,
     enabled: isCandidate,
+    refetchInterval: 5_000,
   });
   const myApplications = useQuery({
     queryKey: ["career-my-applications"],
     queryFn: applicantApi.mine,
     enabled: isCandidate,
+    refetchInterval: 5_000,
   });
   const appliedJobIds = useMemo(
     () => new Set((myApplications.data?.data ?? []).filter((app) => app.status !== "WITHDRAWN").map((app) => app.jobId)),
@@ -550,6 +555,7 @@ export function TenantCareerPage() {
     queryKey: SAVED_JOB_IDS_QUERY_KEY,
     queryFn: savedJobApi.ids,
     enabled: isCandidate,
+    refetchInterval: 5_000,
   });
   const savedJobIds = useMemo(() => new Set(savedJobIdsQuery.data ?? []), [savedJobIdsQuery.data]);
   const toggleSaveMutation = useMutation({

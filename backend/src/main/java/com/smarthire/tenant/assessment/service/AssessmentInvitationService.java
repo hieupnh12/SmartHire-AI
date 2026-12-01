@@ -34,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AssessmentInvitationService {
     private static final Logger log = LoggerFactory.getLogger(AssessmentInvitationService.class);
-    private static final Set<ApplicationStatus> SENDABLE = Set.of(ApplicationStatus.INTERVIEW, ApplicationStatus.ASSESSMENT);
+    private static final Set<ApplicationStatus> SENDABLE = Set.of(ApplicationStatus.ASSESSMENT);
     private static final Set<TestSubmissionStatus> COMPLETED =
             Set.of(TestSubmissionStatus.SUBMITTED, TestSubmissionStatus.PENDING, TestSubmissionStatus.GRADING,
                     TestSubmissionStatus.COMPLETED, TestSubmissionStatus.GRADED, TestSubmissionStatus.FAILED, TestSubmissionStatus.EXPIRED);
@@ -85,19 +85,16 @@ public class AssessmentInvitationService {
         this.demoSeed = demoSeed;
     }
 
-    /** System invite after AI Interview pass: ensure fixed demo paper exists and notify the candidate. */
+    /** System invite after CV Screening pass: ensure fixed demo paper exists and notify the candidate. */
     @Transactional
     public SendAssessmentResponse inviteFixedDemoAfterCvPass(Application application) {
         if (application.getArchivedAt() != null || application.getWithdrawnAt() != null
                 || !SENDABLE.contains(application.getStatus())) {
             throw conflict("Application is not eligible for assessment", "APPLICATION_NOT_ELIGIBLE");
         }
-        if (!aiInterviews.existsByApplication_IdAndStatus(application.getId(), AiInterviewStatus.PASSED)) {
-            throw conflict("AI interview must be passed before sending assessment", "AI_INTERVIEW_NOT_PASSED");
-        }
         JobTest test = demoSeed.ensurePublishedDemo(application.getJob());
         return notifyCandidate(application, test, application.getJob().getCreatedBy(),
-                "Bạn đã vượt qua AI Interview cho vị trí " + application.getJob().getTitle()
+                "Bạn đã vượt qua vòng Sàng lọc CV cho vị trí " + application.getJob().getTitle()
                         + ". Bài \"" + test.getTitle() + "\" đã sẵn sàng. Thời gian làm bài "
                         + test.getDurationMinutes() + " phút, bắt đầu tính khi bạn bấm bắt đầu.");
     }
@@ -124,9 +121,6 @@ public class AssessmentInvitationService {
         if (application.getArchivedAt() != null || application.getWithdrawnAt() != null
                 || !SENDABLE.contains(application.getStatus())) {
             throw conflict("Application is not eligible for assessment", "APPLICATION_NOT_ELIGIBLE");
-        }
-        if (!aiInterviews.existsByApplication_IdAndStatus(application.getId(), AiInterviewStatus.PASSED)) {
-            throw conflict("AI interview must be passed before sending assessment", "AI_INTERVIEW_NOT_PASSED");
         }
         var latest = submissions.findLatestIds(testId, application.getId(), PageRequest.of(0, 1));
         boolean isDemo = AssessmentDemoSeedService.isDemoPaper(test);
@@ -177,9 +171,6 @@ public class AssessmentInvitationService {
         if (application.getArchivedAt() != null || application.getWithdrawnAt() != null
                 || !SENDABLE.contains(application.getStatus())) {
             throw conflict("Application is not eligible for assessment", "APPLICATION_NOT_ELIGIBLE");
-        }
-        if (!aiInterviews.existsByApplication_IdAndStatus(application.getId(), AiInterviewStatus.PASSED)) {
-            throw conflict("AI interview must be passed before sending assessment", "AI_INTERVIEW_NOT_PASSED");
         }
 
         // If this test is already assigned to this application, simply send/resend:

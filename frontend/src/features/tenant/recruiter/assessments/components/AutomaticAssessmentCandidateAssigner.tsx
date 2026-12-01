@@ -44,6 +44,34 @@ function isHandout(test: JobTest) {
   return test.status === "PUBLISHED" && !test.assignedApplicationId && test.origin !== "GENERATED";
 }
 
+const BANK_INSUFFICIENT_RE = /^Not enough questions:\s*(.+?)\s*\/\s*([A-Z_]+)\s*\/\s*([A-Za-z]+)\s*\((\d+)\/(\d+)\)$/;
+
+function formatBankError(rawError: string, t: ReturnType<typeof useT>): string {
+  const match = rawError.trim().match(BANK_INSUFFICIENT_RE);
+  if (!match) {
+    return t("recruiter.assessments.assigner.bankNotReadyWarning", { error: rawError });
+  }
+  const [, skill, rawType, rawDifficulty, available, required] = match;
+  const typeMap: Record<string, string> = {
+    MCQ: t("recruiter.assessments.common.questionTypes.singleChoice"),
+    MULTIPLE_CHOICE: t("recruiter.assessments.common.questionTypes.multipleChoice"),
+    ESSAY: t("recruiter.assessments.common.questionTypes.essay"),
+    CODING: t("recruiter.assessments.common.questionTypes.coding"),
+  };
+  const diffMap: Record<string, string> = {
+    easy: t("recruiter.assessments.common.difficulty.easyLabel"),
+    medium: t("recruiter.assessments.common.difficulty.mediumLabel"),
+    hard: t("recruiter.assessments.common.difficulty.hardLabel"),
+  };
+  return t("recruiter.assessments.assigner.bankInsufficientDetail", {
+    skill,
+    type: typeMap[rawType] ?? rawType,
+    difficulty: diffMap[rawDifficulty.toLowerCase()] ?? rawDifficulty,
+    available,
+    required,
+  });
+}
+
 export function AutomaticAssessmentCandidateAssigner() {
   const t = useT();
   const job = useRecruitmentJob();
@@ -64,7 +92,7 @@ export function AutomaticAssessmentCandidateAssigner() {
   const statusQuery = useQuery({
     queryKey: [...queryKeys.assessments.all(), "automation-status", job.id],
     queryFn: () => assessmentGenerationApi.status(job.id),
-    refetchInterval: 15000,
+    refetchInterval: 5_000,
   });
 
   // Lấy danh sách hồ sơ ứng viên của job
@@ -130,7 +158,7 @@ export function AutomaticAssessmentCandidateAssigner() {
 
   const canReceiveTemplate = (status: string) => ELIGIBLE_ASSESSMENT_STATUSES.has(status);
 
-  // Các ứng viên đã vượt qua Phỏng vấn AI (đang ở vòng Assessment) và chưa có bài thi
+  // Các ứng viên đã vượt qua Lọc CV (đang ở vòng Bài kiểm tra) và chưa có bài thi
   const selectableApplications = useMemo(() => {
     return filteredApplications.filter((app) => !assignedAppIds.has(app.id) && canReceiveTemplate(app.status));
   }, [filteredApplications, assignedAppIds]);
@@ -236,9 +264,9 @@ export function AutomaticAssessmentCandidateAssigner() {
   const totalPoints = config?.sections?.reduce((sum, s) => sum + (Number(s.count) || 0) * (Number(s.points) || 0), 0) ?? 0;
 
   return (
-    <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+    <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
       {/* Header & Thanh công cụ */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200/80 pb-4 dark:border-slate-800">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200/80 pb-3 dark:border-slate-800">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-1.5">
             <h2 className="text-[16px] font-bold tracking-tight text-[#101828] dark:text-white">
@@ -299,7 +327,7 @@ export function AutomaticAssessmentCandidateAssigner() {
       {status?.bankError && (
         <div className="mt-3 flex items-center gap-2 rounded-xl bg-rose-50 p-3 text-xs text-rose-700" role="alert">
           <AlertCircle className="size-4 shrink-0 text-rose-600" />
-          <span>{t("recruiter.assessments.assigner.bankNotReadyWarning", { error: status.bankError })}</span>
+          <span>{formatBankError(status.bankError, t)}</span>
         </div>
       )}
       {!configQuery.isPending && !config && (
@@ -363,17 +391,17 @@ export function AutomaticAssessmentCandidateAssigner() {
       </div>
 
       {/* Bảng ứng viên */}
-        <div className="mt-4 overflow-hidden rounded-xl border border-slate-200/80 dark:border-slate-800">
+        <div className="mt-3 overflow-hidden rounded-xl border border-slate-200/80 dark:border-slate-800">
           {applicantsQuery.isPending ? (
-            <div className="flex min-h-[200px] flex-col items-center justify-center gap-2 p-8 text-center">
-              <RefreshCw className="size-6 animate-spin text-[var(--color-primary)]" />
+            <div className="flex min-h-[140px] flex-col items-center justify-center gap-2 p-5 text-center">
+              <RefreshCw className="size-5 animate-spin text-[var(--color-primary)]" />
               <p className="text-[12px] text-[#667085]">{t("recruiter.assessments.assigner.loadingApplicants")}</p>
             </div>
           ) : filteredApplications.length === 0 ? (
-            <div className="flex min-h-[200px] flex-col items-center justify-center p-8 text-center">
-              <Users className="size-10 text-[#667085]/60" />
-              <p className="mt-2 text-[14px] font-semibold text-[#101828] dark:text-white">{t("recruiter.assessments.assigner.noApplicantsTitle")}</p>
-              <p className="mt-1 text-[12px] text-[#667085] dark:text-slate-400">
+            <div className="flex min-h-[140px] flex-col items-center justify-center p-5 text-center">
+              <Users className="size-8 text-[#667085]/60" />
+              <p className="mt-1.5 text-[13px] font-semibold text-[#101828] dark:text-white">{t("recruiter.assessments.assigner.noApplicantsTitle")}</p>
+              <p className="mt-0.5 text-[12px] text-[#667085] dark:text-slate-400">
                 {applications.length === 0
                   ? t("recruiter.assessments.assigner.noApplicantsEmpty")
                   : t("recruiter.assessments.assigner.noApplicantsSearch")}
@@ -384,7 +412,7 @@ export function AutomaticAssessmentCandidateAssigner() {
               <table className="w-full text-left text-[13px] leading-relaxed">
                 <thead className="border-b border-slate-200/80 bg-slate-50/70 text-[12px] font-semibold text-[#475467] dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-400">
                   <tr>
-                    <th className="w-10 px-4 py-3 text-center">
+                    <th className="w-10 px-3 py-2.5 text-center">
                       <input
                         type="checkbox"
                         checked={allSelectableSelected}
@@ -394,10 +422,10 @@ export function AutomaticAssessmentCandidateAssigner() {
                         aria-label={t("recruiter.assessments.assigner.selectAllAria")}
                       />
                     </th>
-                    <th className="px-4 py-3 font-semibold">{t("recruiter.assessments.assigner.colCandidate")}</th>
-                    <th className="px-4 py-3 font-semibold">{t("recruiter.assessments.assigner.colStage")}</th>
-                    <th className="px-4 py-3 font-semibold">{t("recruiter.assessments.assigner.colTestStatus")}</th>
-                    <th className="px-4 py-3 text-right font-semibold">{t("recruiter.assessments.assigner.colActions")}</th>
+                    <th className="px-3.5 py-2.5 font-semibold">{t("recruiter.assessments.assigner.colCandidate")}</th>
+                    <th className="px-3.5 py-2.5 font-semibold">{t("recruiter.assessments.assigner.colStage")}</th>
+                    <th className="px-3.5 py-2.5 font-semibold">{t("recruiter.assessments.assigner.colTestStatus")}</th>
+                    <th className="px-3.5 py-2.5 text-right font-semibold">{t("recruiter.assessments.assigner.colActions")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200/70 bg-white dark:divide-slate-800 dark:bg-slate-900">
@@ -413,7 +441,7 @@ export function AutomaticAssessmentCandidateAssigner() {
                           isSelected && "bg-[var(--color-primary-subtle)]",
                         )}
                       >
-                        <td className="px-4 py-3 text-center">
+                        <td className="px-3 py-2.5 text-center">
                           <input
                             type="checkbox"
                             checked={isSelected}
@@ -530,7 +558,7 @@ export function AutomaticAssessmentCandidateAssigner() {
         </div>
 
         {/* Thanh hành động chính dưới cùng */}
-        <div className="mt-5 flex flex-col gap-3 border-t border-[var(--color-border-default)] pt-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-3.5 flex flex-col gap-2.5 border-t border-[var(--color-border-default)] pt-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="text-xs text-[var(--color-on-surface-variant)]">
             {t("recruiter.assessments.assigner.footerSummary", {
               selected: selectedIds.length,

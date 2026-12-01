@@ -85,6 +85,18 @@ public class Submission {
     @Column(name = "proctor_terminated_reason")
     String proctorTerminatedReason;
 
+    @Column(name = "screen_recording_url", length = 512)
+    String screenRecordingUrl;
+
+    @Column(name = "screen_recording_public_id", length = 255)
+    String screenRecordingPublicId;
+
+    @Column(name = "screen_recording_duration_seconds")
+    Integer screenRecordingDurationSeconds;
+
+    @Column(name = "screen_recording_uploaded_at")
+    Instant screenRecordingUploadedAt;
+
     @Builder.Default
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)

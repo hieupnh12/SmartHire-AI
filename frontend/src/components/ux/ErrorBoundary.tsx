@@ -54,10 +54,8 @@ export class ErrorBoundary extends Component<Props, State> {
         return this.props.fallback;
       }
 
-      const isDev = import.meta.env.DEV;
-
       return (
-        <div className="min-h-[360px] flex items-center justify-center p-6 bg-slate-50/50">
+        <div className="min-h-screen w-full flex items-center justify-center p-6 bg-slate-50/50">
           <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 text-center">
             <div className="mx-auto size-12 rounded-full bg-rose-50 flex items-center justify-center text-rose-500 mb-4">
               <AlertTriangle className="size-6" />
@@ -90,18 +88,6 @@ export class ErrorBoundary extends Component<Props, State> {
                 Về trang chủ
               </button>
             </div>
-
-            {isDev && this.state.error && (
-              <details className="mt-6 text-left border-t border-slate-100 pt-3">
-                <summary className="text-[11px] text-slate-400 cursor-pointer font-mono hover:text-slate-600">
-                  Chi tiết lỗi dành cho Developer (Dev only)
-                </summary>
-                <div className="mt-2 p-3 bg-slate-900 text-rose-300 rounded-lg text-[10px] font-mono overflow-x-auto max-h-48 whitespace-pre-wrap">
-                  {this.state.error.toString()}
-                  {this.state.errorInfo?.componentStack}
-                </div>
-              </details>
-            )}
           </div>
         </div>
       );

@@ -691,7 +691,13 @@ public class AiInterviewEvaluationService {
         var application = interview.getApplication();
         ApplicationStatus previous = application.getStatus();
         boolean retry = !passed && InterviewPolicies.canRetry(interview, java.time.Instant.now());
-        ApplicationStatus next = passed ? ApplicationStatus.ASSESSMENT
+        boolean prerequisiteRoundsPassed = passed
+                && com.smarthire.tenant.interview.service.HumanInterviewGate.cvPassed(application)
+                && (rankingData == null
+                        || com.smarthire.tenant.interview.service.HumanInterviewGate.assessmentPassed(
+                                rankingData.submissions(application.getId())));
+        ApplicationStatus next = passed
+                ? (prerequisiteRoundsPassed ? ApplicationStatus.HUMAN_INTERVIEW : ApplicationStatus.INTERVIEW)
                 : retry ? ApplicationStatus.INTERVIEW
                 : ApplicationStatus.FAILED;
         var row = new ApplicationStatusHistory();
@@ -700,19 +706,24 @@ public class AiInterviewEvaluationService {
         history.save(row);
         application.setStatus(next);
         if (next == ApplicationStatus.FAILED) closures.onClosed(application, null);
-        if (passed) stages.findByJob_IdOrderBySortOrderAsc(application.getJob().getId()).stream()
-                .filter(stage -> "ASSESSMENT".equalsIgnoreCase(stage.getStageCode())
-                        || "Assessment".equalsIgnoreCase(stage.getName()))
-                .findFirst()
-                .ifPresent(application::setStage);
+        if (next == ApplicationStatus.HUMAN_INTERVIEW) {
+            stages.findByJob_IdOrderBySortOrderAsc(application.getJob().getId()).stream()
+                    .filter(stage -> "HUMAN_INTERVIEW".equalsIgnoreCase(stage.getStageCode())
+                            || "Human Interview".equalsIgnoreCase(stage.getName()))
+                    .findFirst()
+                    .ifPresent(application::setStage);
+        }
         activity.record(interview, "APPLICATION_STATUS_CHANGED", previous + " -> " + next + "; stage history saved");
-        if (passed) {
-            activity.record(interview, "ASSESSMENT_UNLOCKED", "AI Interview passed; assessment round opened");
+        if (next == ApplicationStatus.HUMAN_INTERVIEW) {
+            activity.record(interview, "HUMAN_INTERVIEW_UNLOCKED", "AI Interview passed; human interview round opened");
         }
         String body = "Kết quả AI Interview cho vị trí " + application.getJob().getTitle() + ": " + score + "/100. "
-                + (passed ? "Bạn đã vượt qua AI Interview. Vòng Assessment đã được mở."
-                        : retry ? "Bạn chưa đạt ngưỡng " + interview.getPassingScoreSnapshot() + "/100. Bạn còn lượt làm lại trước hạn."
-                        : "Bạn chưa đạt ngưỡng " + interview.getPassingScoreSnapshot() + "/100. Hồ sơ kết thúc ở vòng AI Interview.");
+                + (next == ApplicationStatus.HUMAN_INTERVIEW
+                        ? "Bạn đã vượt qua AI Interview. Vòng Phỏng vấn trực tiếp đã được mở."
+                        : passed
+                                ? "Bạn đã vượt qua AI Interview. Vui lòng hoàn thành các vòng còn lại để mở Phỏng vấn trực tiếp."
+                                : retry ? "Bạn chưa đạt ngưỡng " + interview.getPassingScoreSnapshot() + "/100. Bạn còn lượt làm lại trước hạn."
+                                : "Bạn chưa đạt ngưỡng " + interview.getPassingScoreSnapshot() + "/100. Hồ sơ kết thúc ở vòng AI Interview.");
         notify(interview, passed ? "AI_INTERVIEW_PASSED" : "AI_INTERVIEW_FAILED", "Kết quả AI Interview", body, true);
         if (staffNotifications != null) {
             staffNotifications.notifyJobStaff(application.getJob(), application, NotificationCategory.AI_INTERVIEW,
@@ -760,7 +771,7 @@ public class AiInterviewEvaluationService {
 
     private void notify(AiInterview interview, String type, String title, String body, boolean email) {
         var app = interview.getApplication();
-        String path = type.equals("AI_INTERVIEW_PASSED") ? "/assessments?applicationId=" + app.getId() : "/interviews/" + interview.getId();
+        String path = type.equals("AI_INTERVIEW_PASSED") ? "/interview-schedules" : "/interviews/" + interview.getId();
         if (!preferences.webOff(app.getCandidate(), NotificationCategory.AI_INTERVIEW)) {
             notifications.save(Notification.builder().candidate(app.getCandidate()).type(type).title(title).body(body)
                     .payloadJson("{\"path\":\"" + path + "\",\"applicationId\":" + app.getId() + "}").build());

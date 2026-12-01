@@ -34,7 +34,7 @@ import { toast } from "@/stores/toastStore";
 import { isDemoAssessmentTitle } from "@/lib/assessmentTitle";
 import { useRecruitmentJob } from "../../jobs/components/JobRecruitmentWorkspace";
 
-type StatusTab = "ALL" | "IN_PROGRESS" | "DONE" | "EXPIRED";
+type StatusTab = "ALL" | "IN_PROGRESS" | "DONE" | "EXPIRED" | "VIOLATED";
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const;
 const REFRESH_MS = 15_000;
@@ -58,11 +58,12 @@ function getPaginationItems(current: number, total: number): (number | "ellipsis
   return [1, "ellipsis-start", current - 1, current, current + 1, "ellipsis-end", total];
 }
 
-const tabs: { id: StatusTab; labelKey: string; match: (status: SubmissionStatus) => boolean }[] = [
+const tabs: { id: StatusTab; labelKey: string; match: (status: SubmissionStatus, violated: boolean) => boolean }[] = [
   { id: "ALL", labelKey: "recruiter.assessments.submissions.tabs.all", match: () => true },
   { id: "IN_PROGRESS", labelKey: "recruiter.assessments.submissions.tabs.inProgress", match: (status) => status === "IN_PROGRESS" || status === "NOT_STARTED" },
   { id: "DONE", labelKey: "recruiter.assessments.submissions.tabs.done", match: (status) => status === "SUBMITTED" || status === "GRADED" },
   { id: "EXPIRED", labelKey: "recruiter.assessments.submissions.tabs.expired", match: (status) => status === "EXPIRED" },
+  { id: "VIOLATED", labelKey: "recruiter.assessments.submissions.tabs.violated", match: (_status, violated) => violated },
 ];
 
 function formatTime(iso: string | null, locale: Locale, t: TranslateFn) {
@@ -173,7 +174,7 @@ export function AssessmentSubmissionsPage() {
   const requestedSize = (PAGE_SIZE_OPTIONS as readonly number[]).includes(rawSize) ? rawSize : 10;
   const requestedQ = params.get("q") ?? "";
   const requestedTab = (params.get("tab") as StatusTab) ?? "ALL";
-  const initialTab: StatusTab = ["ALL", "IN_PROGRESS", "DONE", "EXPIRED"].includes(requestedTab) ? requestedTab : "ALL";
+  const initialTab: StatusTab = ["ALL", "IN_PROGRESS", "DONE", "EXPIRED", "VIOLATED"].includes(requestedTab) ? requestedTab : "ALL";
 
   const [tab, setTab] = useState<StatusTab>(initialTab);
   const [query, setQuery] = useState(requestedQ);
@@ -189,7 +190,7 @@ export function AssessmentSubmissionsPage() {
     const s = (PAGE_SIZE_OPTIONS as readonly number[]).includes(rs) ? rs : 10;
     const q = params.get("q") ?? "";
     const t = (params.get("tab") as StatusTab) ?? "ALL";
-    const validTab: StatusTab = ["ALL", "IN_PROGRESS", "DONE", "EXPIRED"].includes(t) ? t : "ALL";
+    const validTab: StatusTab = ["ALL", "IN_PROGRESS", "DONE", "EXPIRED", "VIOLATED"].includes(t) ? t : "ALL";
 
     if (p !== page) setPage(p);
     if (s !== pageSize) setPageSize(s);
@@ -220,11 +221,6 @@ export function AssessmentSubmissionsPage() {
     return map;
   }, [reportQuery.data?.attempts]);
 
-  const flaggedAttempts = useMemo(
-    () => (reportQuery.data?.attempts ?? []).filter((a) => (a.proctorEventCount ?? 0) > 0),
-    [reportQuery.data?.attempts]
-  );
-
   // Group attempts by candidateId + testId to accurately label "Lần 1", "Lần 2"
   const attemptMap = useMemo(() => {
     const map = new Map<string, number[]>();
@@ -251,23 +247,35 @@ export function AssessmentSubmissionsPage() {
   const counts = useMemo(
     () =>
       Object.fromEntries(
-        tabs.map((item) => [item.id, items.filter((row) => item.match(row.status)).length]),
+        tabs.map((item) => [
+          item.id,
+          items.filter((row) => {
+            const violated =
+              Math.max(row.proctorViolationsCount ?? 0, proctorMap.get(row.id) ?? 0) > 0 ||
+              Boolean(row.proctorTerminatedReason);
+            return item.match(row.status, violated);
+          }).length,
+        ]),
       ) as Record<StatusTab, number>,
-    [items],
+    [items, proctorMap],
   );
 
   const filtered = useMemo(() => {
     const matcher = tabs.find((item) => item.id === tab)!.match;
     const q = query.trim().toLowerCase();
-    return items.filter(
-      (item) =>
-        matcher(item.status) &&
+    return items.filter((item) => {
+      const violated =
+        Math.max(item.proctorViolationsCount ?? 0, proctorMap.get(item.id) ?? 0) > 0 ||
+        Boolean(item.proctorTerminatedReason);
+      return (
+        matcher(item.status, violated) &&
         (!q ||
           item.candidateName.toLowerCase().includes(q) ||
           item.candidateEmail.toLowerCase().includes(q) ||
-          item.testTitle.toLowerCase().includes(q)),
-    );
-  }, [items, tab, query]);
+          item.testTitle.toLowerCase().includes(q))
+      );
+    });
+  }, [items, proctorMap, tab, query]);
 
   const totalItems = filtered.length;
   const pageCount = Math.max(1, Math.ceil(totalItems / pageSize));
@@ -380,44 +388,6 @@ export function AssessmentSubmissionsPage() {
 
       {/* 2. Visual Metric Cards with Enhanced Typography & Progress Trackers */}
       <AssessmentJobReportPanel jobId={job.id} />
-
-      {/* 2.1 Cảnh báo gian lận cụ thể theo ứng viên */}
-      {flaggedAttempts.length > 0 && (
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50/90 p-4 text-xs text-rose-900 shadow-2xs dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
-          <div className="flex items-start sm:items-center gap-3">
-            <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-rose-100 text-rose-700 dark:bg-rose-900 dark:text-rose-300">
-              <ShieldAlert className="size-5" />
-            </div>
-            <div>
-              <p className="text-sm font-bold text-rose-900 dark:text-rose-100">
-                Phát hiện {flaggedAttempts.length} ứng viên có cảnh báo vi phạm / gian lận thi cử:
-              </p>
-              <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                {flaggedAttempts.map((a) => (
-                  <button
-                    key={a.submissionId}
-                    type="button"
-                    onClick={() => setQuery(a.candidateName)}
-                    className="inline-flex items-center gap-1 rounded-lg bg-white border border-rose-200 px-2 py-0.5 text-xs font-semibold text-rose-800 hover:bg-rose-100/60 transition-colors cursor-pointer dark:bg-slate-900 dark:border-rose-800 dark:text-rose-200"
-                    title={`Lọc xem bài làm của ${a.candidateName} (${a.proctorEventCount} cảnh báo đổi tab/rời màn hình)`}
-                  >
-                    <span className="size-1.5 rounded-full bg-rose-500" />
-                    <strong>{a.candidateName}</strong>
-                    <span className="text-[11px] font-normal text-rose-600 dark:text-rose-400">({a.proctorEventCount} cảnh báo)</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setQuery(flaggedAttempts[0]?.candidateName ?? "")}
-            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-rose-700 transition-all cursor-pointer"
-          >
-            Lọc bài thi vi phạm
-          </button>
-        </div>
-      )}
 
       {/* 3. Single-line Responsive Toolbar (Left: Status Tabs, Right: Search & Actions) */}
       <div className="flex flex-col gap-2.5 rounded-2xl border border-slate-200/80 bg-white p-2.5 shadow-2xs dark:border-slate-800 dark:bg-slate-900 md:flex-row md:items-center md:justify-between">
@@ -842,11 +812,20 @@ function SubmissionRow({
               </span>
               {(violationsCount > 0 || row.proctorTerminatedReason) && (
                 <span
-                  className="inline-flex items-center gap-1 rounded-full bg-rose-100 text-rose-800 border border-rose-300 px-1.5 py-0.2 text-[10px] font-bold dark:bg-rose-950 dark:border-rose-900 dark:text-rose-300"
+                  className="inline-flex shrink-0 items-center justify-center size-5 rounded-full bg-rose-100 text-rose-600 border border-rose-300 dark:bg-rose-950 dark:border-rose-900 dark:text-rose-400"
                   title={row.proctorTerminatedReason || `${violationsCount} cảnh báo gian lận (đổi tab / rời màn hình)`}
+                  aria-label={row.proctorTerminatedReason ? "Đình chỉ gian lận" : `${violationsCount} cảnh báo gian lận`}
                 >
-                  <ShieldAlert className="size-2.5 text-rose-600" />
-                  {row.proctorTerminatedReason ? "Đình chỉ gian lận" : `${violationsCount} cảnh báo gian lận`}
+                  <ShieldAlert className="size-3" />
+                </span>
+              )}
+              {row.screenRecordingUrl && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.2 text-[10px] font-semibold dark:bg-blue-950/40 dark:border-blue-800 dark:text-blue-300"
+                  title="Có video quay màn hình bài làm"
+                >
+                  <Video className="size-2.5" />
+                  Video
                 </span>
               )}
             </div>
@@ -921,15 +900,6 @@ function SubmissionRow({
               title={row.proctorTerminatedReason}
             >
               Đình chỉ gian lận
-            </span>
-          )}
-          {violationsCount > 0 && !row.proctorTerminatedReason && (
-            <span
-              className="inline-flex items-center gap-1 rounded-full bg-amber-50 text-amber-800 px-2 py-0.5 text-[10px] font-bold border border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800"
-              title={`${violationsCount} sự kiện vi phạm / đổi tab`}
-            >
-              <ShieldAlert className="size-3 text-amber-600" />
-              {violationsCount} vi phạm đổi tab
             </span>
           )}
         </div>

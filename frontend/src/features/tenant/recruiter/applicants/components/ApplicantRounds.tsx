@@ -76,14 +76,25 @@ export function ApplicantRounds({ detail, onActionComplete }: ApplicantRoundsPro
     return label === key ? (roundStatus ?? code) : label;
   };
 
-  const canInviteAi =
+  const assessmentPassed =
+    rounds?.assessment.passed === true ||
+    (rounds?.assessment.status === "GRADED" && rounds?.assessment.passed !== false);
+
+  const showInviteAiBtn =
     Boolean(applicationId) &&
-    (status === "ASSESSMENT" ||
-      rounds?.assessment.status === "PASSED" ||
-      rounds?.assessment.status === "GRADED" ||
-      rounds?.assessment.passed) &&
+    !detail.archived &&
+    !detail.withdrawnAt &&
+    (status === "ASSESSMENT" || assessmentPassed) &&
+    status !== "INTERVIEW" &&
+    status !== "HUMAN_INTERVIEW" &&
+    status !== "OFFER" &&
+    status !== "HIRED" &&
+    status !== "REJECTED" &&
+    status !== "FAILED" &&
     rounds?.aiInterview.status !== "PASSED" &&
     rounds?.aiInterview.status !== "SCORED";
+
+  const canInviteAi = showInviteAiBtn && assessmentPassed;
 
   const inCvRound = (status === "NEW" || status === "IN_REVIEW") && !detail.archived && !detail.withdrawnAt;
   const showAssessmentPanel = (status === "ASSESSMENT" || rounds?.cv.passed) && !detail.archived;
@@ -228,11 +239,12 @@ export function ApplicantRounds({ detail, onActionComplete }: ApplicantRoundsPro
             </div>
 
             <div className="flex items-center gap-2">
-              {canInviteAi && (
+              {showInviteAiBtn && (
                 <button
                   type="button"
                   className={cn(primary, "text-xs")}
-                  disabled={inviteAi.isPending}
+                  disabled={inviteAi.isPending || !canInviteAi}
+                  title={!canInviteAi ? "Ứng viên phải hoàn thành đạt Bài kiểm tra trước khi mời Phỏng vấn AI" : undefined}
                   onClick={() => inviteAi.mutate()}
                 >
                   {inviteAi.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <Bot className="size-3.5" />}
