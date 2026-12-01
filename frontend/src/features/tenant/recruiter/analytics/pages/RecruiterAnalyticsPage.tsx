@@ -152,7 +152,11 @@ export function RecruiterAnalyticsPage() {
     activeTab === "pipeline" ? (
       pipelineQuery.data && (
         <div className="space-y-4">
-          <PipelinePanel data={pipelineQuery.data as PipelineData} />
+          <PipelinePanel
+            data={pipelineQuery.data as PipelineData}
+            jobId={jobId}
+            range={range}
+          />
           {performanceQuery.data && (
             <PerformancePanel data={performanceQuery.data as PerformanceData} />
           )}

@@ -218,6 +218,57 @@ public class RecruiterAnalyticsService {
                 List.copyOf(dropMap.values()));
     }
 
+    public PipelineCandidatesResponse pipelineCandidates(Filter filter, String stageCode, String mode) {
+        resolveJobScope(filter.jobId());
+        String normalizedStage = stageCode == null ? "" : stageCode.trim().toUpperCase(Locale.ROOT);
+        if (!PIPELINE_ORDER.contains(normalizedStage)) {
+            throw new BusinessException("Unsupported pipeline stage: " + stageCode, HttpStatus.BAD_REQUEST, "INVALID_PIPELINE_STAGE");
+        }
+        String normalizedMode = "SLA".equalsIgnoreCase(mode) ? "SLA" : "STAGE";
+        long userId = access.actor().getId();
+        Long jobId = filter.jobId();
+
+        List<Object[]> rawRows = "SLA".equals(normalizedMode)
+                ? repository.findSlaAlertCandidates(userId, jobId, filter.from(), filter.to(), normalizedStage)
+                : repository.findPipelineStageCandidates(userId, jobId, filter.from(), filter.to(), normalizedStage);
+
+        List<PipelineCandidateItem> candidates = new ArrayList<>(rawRows.size());
+        long currentStageCount = 0;
+        for (Object[] row : rawRows) {
+            boolean inCurrentStage = mapper.number(row[6]) > 0;
+            if (inCurrentStage) {
+                currentStageCount++;
+            }
+            String currentStatus = mapper.text(row[5]);
+            long waitingMinutes = Math.max(0L, mapper.number(row[7]));
+            Long thresholdMinutes = row[8] == null ? null : mapper.number(row[8]);
+            boolean overdue = thresholdMinutes != null
+                    && NON_TERMINAL_STAGES.contains(currentStatus)
+                    && waitingMinutes > thresholdMinutes;
+            candidates.add(new PipelineCandidateItem(
+                    mapper.number(row[0]),
+                    mapper.number(row[1]),
+                    mapper.text(row[2]),
+                    mapper.text(row[3]),
+                    mapper.text(row[4]),
+                    currentStatus,
+                    inCurrentStage,
+                    waitingMinutes,
+                    thresholdMinutes,
+                    overdue,
+                    mapper.decimal(row[9]),
+                    mapper.instant(row[10]),
+                    mapper.instant(row[11])));
+        }
+        return new PipelineCandidatesResponse(
+                normalizedStage,
+                STAGE_LABELS.getOrDefault(normalizedStage, normalizedStage),
+                normalizedMode,
+                candidates.size(),
+                currentStageCount,
+                candidates);
+    }
+
     public QualityResponse quality(Filter filter) {
         resolveJobScope(filter.jobId());
         long userId = access.actor().getId();
