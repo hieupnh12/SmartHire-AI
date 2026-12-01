@@ -569,6 +569,7 @@ export const recruiterScreeningVi = {
       "Ứng viên {name} chưa thực hiện phiên phỏng vấn AI hoặc chưa có phiên nào được kích hoạt cho hồ sơ #{id}.",
     manageLink: "Quản lý AI Interview của Job",
     headerTitle: "Kết quả phỏng vấn AI",
+    candidateMeta: "Ứng viên: {name}",
     conversationalBadge: "Hội thoại trực tiếp (Voice / Chat)",
     fallbackJobTitle: "Phiên đánh giá năng lực AI",
     startedAt: "Bắt đầu lúc {time}",
@@ -635,7 +636,7 @@ export const recruiterScreeningVi = {
       GRADED: "Đã chốt điểm",
       SUBMITTED: "Đã nộp bài",
     },
-    submissionMeta: "Bài làm ID #{id} · Ứng viên: {name}",
+    submissionMeta: "Ứng viên: {name}",
     scoreBoxLabel: "ĐIỂM BÀI LÀM",
     passingScoreLabel: "Điểm đạt yêu cầu",
     totalQuestionsLabel: "Tổng số câu hỏi",
@@ -801,7 +802,7 @@ export const recruiterScreeningVi = {
   },
   scheduling: {
     headerTitle: "Lịch phỏng vấn trực tiếp với hội đồng",
-    candidateMeta: "Ứng viên: {name} · Hồ sơ #{id}",
+    candidateMeta: "Ứng viên: {name}",
     updateScheduleBtn: "Cập nhật / Đổi lịch phỏng vấn",
     scheduleNowBtn: "Đặt lịch phỏng vấn ngay",
     ineligibleTitle:

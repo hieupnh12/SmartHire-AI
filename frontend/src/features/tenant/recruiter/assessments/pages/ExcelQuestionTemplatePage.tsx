@@ -819,10 +819,10 @@ export function ExcelQuestionTemplatePage() {
       } catch {}
       await client.invalidateQueries({ queryKey: queryKeys.assessments.all() });
       toast.success(
-        t("recruiter.assessments.bank.general.importSuccessTitle", { defaultValue: "Lưu vào ngân hàng thành công" }),
+        t("recruiter.assessments.bank.general.importSuccessTitle"),
         t("recruiter.assessments.bank.general.importSuccessDesc", {
           count: questions.length,
-          defaultValue: `Đã lưu ${questions.length} câu hỏi vào ngân hàng của ${job.title}`,
+          jobTitle: job.title,
         }),
       );
       navigate(`/recruiter/jobs/${job.id}/assessments/question-bank`, { state: { savedQuestions: questions.length } });

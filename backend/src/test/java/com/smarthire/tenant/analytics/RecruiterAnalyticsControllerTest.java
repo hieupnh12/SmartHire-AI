@@ -31,6 +31,8 @@ class RecruiterAnalyticsControllerTest {
                         new BigDecimal("81.0"), 2L, 3L, 1L, 2L, null, null));
         when(service.pipeline(argThat(f -> Long.valueOf(30L).equals(f.jobId()))))
                 .thenReturn(new PipelineResponse(12L, 1L, List.of(), List.of(), List.of()));
+        when(service.pipelineCandidates(argThat(f -> Long.valueOf(30L).equals(f.jobId())), org.mockito.ArgumentMatchers.eq("ASSESSMENT"), org.mockito.ArgumentMatchers.eq("SLA")))
+                .thenReturn(new PipelineCandidatesResponse("ASSESSMENT", "Assessment", "SLA", 1L, 1L, List.of()));
         when(service.quality(argThat(f -> f.jobId() == null)))
                 .thenReturn(new QualityResponse(new BigDecimal("78.0"), List.of(), List.of(), null, List.of()));
         when(service.jobInsights(argThat(f -> Long.valueOf(30L).equals(f.jobId()))))
@@ -53,6 +55,14 @@ class RecruiterAnalyticsControllerTest {
         mvc.perform(get("/api/v1/analytics/recruiter/pipeline").param("jobId", "30"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalCandidates").value(12));
+
+        mvc.perform(get("/api/v1/analytics/recruiter/pipeline/candidates")
+                        .param("jobId", "30")
+                        .param("stageCode", "ASSESSMENT")
+                        .param("mode", "SLA"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.stageCode").value("ASSESSMENT"))
+                .andExpect(jsonPath("$.data.totalCount").value(1));
 
         mvc.perform(get("/api/v1/analytics/recruiter/quality"))
                 .andExpect(status().isOk())

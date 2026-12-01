@@ -156,15 +156,28 @@ export function InterviewEvaluationPage() {
     enabled: Boolean(interview?.applicationId),
   });
 
-  // Check if current user is participant
+  // Check if current user is participant or host/recruiter
   const myParticipant = useMemo(
     () => interview?.participants.find((p) => p.userId === user?.id || p.email === user?.email),
     [interview, user],
   );
-  const isLead = myParticipant?.role === "LEAD";
-  const canEvaluate = Boolean(myParticipant && myParticipant.role !== "NOTE_TAKER");
+  // Người nào mời / Recruiter quản lý / Lead interviewer làm chủ và có quyền quyết định
+  const isLead = Boolean(
+    myParticipant?.role === "LEAD" ||
+    user?.role === "RECRUITER" ||
+    user?.role === "ADMIN" ||
+    user?.role === "WORKSPACE_ADMIN" ||
+    !interview?.participants?.length
+  );
+  const canEvaluate = Boolean(!myParticipant || myParticipant.role !== "NOTE_TAKER");
   const myExistingEval = useMemo(
-    () => interview?.evaluations.find((e) => e.evaluatorId === user?.id || (myParticipant && e.evaluatorName === myParticipant.name)),
+    () =>
+      interview?.evaluations.find(
+        (e) =>
+          e.evaluatorId === user?.id ||
+          (myParticipant && e.evaluatorName === myParticipant.name) ||
+          e.evaluatorName === user?.fullName,
+      ),
     [interview, user, myParticipant],
   );
 

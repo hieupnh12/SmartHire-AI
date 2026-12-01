@@ -207,6 +207,61 @@ public class RecruiterAnalyticsRepository {
                 """.replace("{SCOPE}", scope(jobId)).replace("{SLA}", SLA), userId, jobId, from, to);
     }
 
+    public List<Object[]> findPipelineStageCandidates(long userId, Long jobId, Instant from, Instant to, String stageCode) {
+        String sql = """
+                SELECT a.id, j.id, j.title, c.full_name, c.email, a.status,
+                       CASE WHEN a.status = :stageCode THEN 1 ELSE 0 END AS in_current_stage,
+                       TIMESTAMPDIFF(MINUTE, a.updated_at, CURRENT_TIMESTAMP) AS waiting_minutes,
+                       {SLA} AS threshold_minutes,
+                       os.overall, a.created_at, a.updated_at
+                FROM applications a
+                JOIN jobs j ON j.id = a.job_id
+                JOIN candidates c ON c.id = a.candidate_id
+                LEFT JOIN overall_scores os ON os.application_id = a.id
+                WHERE {SCOPE}
+                  AND a.created_at BETWEEN :fromDate AND :toDate
+                  AND (
+                    :stageCode = 'NEW'
+                    OR a.status = :stageCode
+                    OR EXISTS (
+                      SELECT 1 FROM application_status_history h
+                      WHERE h.application_id = a.id
+                        AND (h.to_status = :stageCode OR h.from_status = :stageCode)
+                    )
+                  )
+                ORDER BY in_current_stage DESC, a.updated_at DESC, a.id DESC
+                """.replace("{SCOPE}", scope(jobId)).replace("{SLA}", SLA);
+        Query query = query(sql, userId, jobId, from, to);
+        query.setParameter("stageCode", stageCode);
+        @SuppressWarnings("unchecked")
+        List<Object[]> result = query.getResultList();
+        return result;
+    }
+
+    public List<Object[]> findSlaAlertCandidates(long userId, Long jobId, Instant from, Instant to, String stageCode) {
+        String sql = """
+                SELECT a.id, j.id, j.title, c.full_name, c.email, a.status,
+                       1 AS in_current_stage,
+                       TIMESTAMPDIFF(MINUTE, a.updated_at, CURRENT_TIMESTAMP) AS waiting_minutes,
+                       {SLA} AS threshold_minutes,
+                       os.overall, a.created_at, a.updated_at
+                FROM applications a
+                JOIN jobs j ON j.id = a.job_id
+                JOIN candidates c ON c.id = a.candidate_id
+                LEFT JOIN overall_scores os ON os.application_id = a.id
+                WHERE {SCOPE}
+                  AND a.status = :stageCode
+                  AND a.status NOT IN ('HIRED', 'REJECTED', 'FAILED', 'WITHDRAWN')
+                  AND TIMESTAMPDIFF(MINUTE, a.updated_at, CURRENT_TIMESTAMP) > {SLA}
+                ORDER BY waiting_minutes DESC, a.id DESC
+                """.replace("{SCOPE}", scope(jobId)).replace("{SLA}", SLA);
+        Query query = query(sql, userId, jobId, from, to);
+        query.setParameter("stageCode", stageCode);
+        @SuppressWarnings("unchecked")
+        List<Object[]> result = query.getResultList();
+        return result;
+    }
+
     public List<Object[]> findSourceQuality(long userId, Long jobId, Instant from, Instant to) {
         return rows("""
                 SELECT COALESCE(NULLIF(UPPER(TRIM(a.source)), ''), 'OTHER'),
