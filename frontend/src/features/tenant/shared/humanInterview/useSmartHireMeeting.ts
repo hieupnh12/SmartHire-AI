@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Peer, { type DataConnection, type MediaConnection } from "peerjs";
+import { humanInterviewApi, type RoomPeer } from "@/api/tenant/humanInterviewApi";
 import { t as globalT, useT } from "@/i18n";
-import { getTenantIdFromWindow } from "@/lib/tenant";
 import { toast } from "@/stores/toastStore";
 
 export type MeetingRemote = {
@@ -18,10 +18,13 @@ type Options = {
   enabled: boolean;
 };
 
-type Signal =
-  | { type: "join"; from: string; name: string; micOn: boolean; camOn: boolean }
-  | { type: "roster"; peers: { id: string; name: string; micOn?: boolean; camOn?: boolean }[] }
-  | { type: "media-state"; from: string; name: string; micOn: boolean; camOn: boolean };
+type Signal = {
+  type: "media-state";
+  from: string;
+  name: string;
+  micOn: boolean;
+  camOn: boolean;
+};
 
 type MeetingStatusKey =
   | "preparing"
@@ -31,15 +34,9 @@ type MeetingStatusKey =
   | "connectedGuest"
   | "deviceError";
 
-function hostPeerId(interviewId: number) {
-  const tenant = (getTenantIdFromWindow() ?? "t").replace(/[^a-zA-Z0-9]/g, "").slice(0, 12);
-  return `shi${tenant}i${interviewId}`.slice(0, 60);
-}
-
 /**
- * Creates a live placeholder video track so the initial WebRTC SDP offer/answer
- * negotiates an active video transceiver even if the physical camera is busy or failed.
- * Keeping enabled=true ensures sender.replaceTrack(realTrack) upgrades without SDP renegotiation.
+ * Creates a live placeholder video track so initial WebRTC SDP negotiates a video transceiver
+ * even if the physical camera is busy or failed.
  */
 function createPlaceholderVideoTrack(width = 320, height = 240): MediaStreamTrack | null {
   try {
@@ -51,9 +48,11 @@ function createPlaceholderVideoTrack(width = 320, height = 240): MediaStreamTrac
       ctx.fillStyle = "#0f172a";
       ctx.fillRect(0, 0, width, height);
     }
-    const stream = typeof (canvas as HTMLCanvasElement & { captureStream?: (fps?: number) => MediaStream }).captureStream === "function"
-      ? (canvas as HTMLCanvasElement & { captureStream: (fps?: number) => MediaStream }).captureStream(1)
-      : null;
+    const stream =
+      typeof (canvas as HTMLCanvasElement & { captureStream?: (fps?: number) => MediaStream }).captureStream ===
+      "function"
+        ? (canvas as HTMLCanvasElement & { captureStream: (fps?: number) => MediaStream }).captureStream(1)
+        : null;
     const track = stream?.getVideoTracks()[0] ?? null;
     if (track) {
       track.enabled = true;
@@ -65,7 +64,7 @@ function createPlaceholderVideoTrack(width = 320, height = 240): MediaStreamTrac
 }
 
 /**
- * Creates a live silent audio track (gain 0) so the WebRTC SDP negotiates an audio transceiver
+ * Creates a live silent audio track (gain 0) so initial WebRTC SDP negotiates an audio transceiver
  * even if the user has no microphone or microphone access is denied.
  */
 function createSilentAudioTrack(): { track: MediaStreamTrack | null; ctx: AudioContext | null } {
@@ -162,9 +161,10 @@ export function formatDeviceErrorMessage(err: unknown): string {
 }
 
 /**
- * WebRTC room via PeerJS (no Jitsi moderator gate).
- * First successful claimant of the host peer id opens the room; others join as guests.
- * Uses deterministic caller ownership (guest -> host, or higher peerId) to prevent call glare.
+ * WebRTC room via PeerJS backed by backend Redis room presence.
+ * Every browser session registers an ephemeral PeerJS ID so page reloads or simultaneous rejoins
+ * never collide on a stale Host ID. Peers discover one another via heartbeat every 4s and connect
+ * deterministically (higher peerId initiates the WebRTC call).
  */
 export function useSmartHireMeeting({ interviewId, displayName, enabled }: Options) {
   const t = useT();
@@ -188,8 +188,8 @@ export function useSmartHireMeeting({ interviewId, displayName, enabled }: Optio
   const dataRef = useRef<Map<string, DataConnection>>(new Map());
   const namesRef = useRef<Map<string, string>>(new Map());
   const mediaStateRef = useRef<Map<string, { micOn: boolean; camOn: boolean }>>(new Map());
-  const rosterRef = useRef<Map<string, string>>(new Map());
   const timersRef = useRef<Set<number>>(new Set());
+  const syncInFlightRef = useRef(false);
 
   const displayNameRef = useRef(displayName);
   displayNameRef.current = displayName;
@@ -217,6 +217,14 @@ export function useSmartHireMeeting({ interviewId, displayName, enabled }: Optio
         }
       }
     }
+    void humanInterviewApi
+      .registerRoomPeer(interviewId, {
+        peerId,
+        name: nextName,
+        micOn: nextMicOn,
+        camOn: nextCamOn,
+      })
+      .catch(() => undefined);
   };
 
   useEffect(() => {
@@ -226,6 +234,8 @@ export function useSmartHireMeeting({ interviewId, displayName, enabled }: Optio
   useEffect(() => {
     if (!enabled || !Number.isFinite(interviewId)) return;
     let cancelled = false;
+    let heartbeatInterval: number | null = null;
+    let currentPeerId: string | null = null;
 
     const scheduleTimer = (fn: () => void, ms: number) => {
       const id = window.setTimeout(() => {
@@ -267,34 +277,67 @@ export function useSmartHireMeeting({ interviewId, displayName, enabled }: Optio
       callsRef.current.delete(peerId);
       dataRef.current.get(peerId)?.close();
       dataRef.current.delete(peerId);
-      rosterRef.current.delete(peerId);
       mediaStateRef.current.delete(peerId);
       setRemotes((prev) => prev.filter((r) => r.peerId !== peerId));
     };
 
-    const monitorCallIce = (call: MediaConnection) => {
+    const monitorCallIce = (peerId: string, call: MediaConnection) => {
       const pc = (call as MediaConnection & { peerConnection?: RTCPeerConnection }).peerConnection;
       if (!pc) return;
+      let disconnectTimer: number | null = null;
+
+      const clearDisconnectTimer = () => {
+        if (disconnectTimer !== null) {
+          window.clearTimeout(disconnectTimer);
+          timersRef.current.delete(disconnectTimer);
+          disconnectTimer = null;
+        }
+      };
+
       const syncIceState = () => {
-        if (cancelled) return;
+        if (cancelled || callsRef.current.get(peerId) !== call) {
+          clearDisconnectTimer();
+          return;
+        }
         const state = pc.iceConnectionState;
         if (state === "connected" || state === "completed") {
+          clearDisconnectTimer();
           setNetworkWarning(null);
+        } else if (state === "disconnected") {
+          // If ICE stays disconnected > 6s (e.g. network hiccup / freeze), clear dead call so sync loop re-dials
+          if (disconnectTimer === null) {
+            disconnectTimer = scheduleTimer(() => {
+              disconnectTimer = null;
+              if (!cancelled && callsRef.current.get(peerId) === call && pc.iceConnectionState === "disconnected") {
+                try {
+                  if (typeof pc.restartIce === "function") pc.restartIce();
+                } catch {
+                  // Ignore restart failures
+                }
+                call.close();
+                callsRef.current.delete(peerId);
+              }
+            }, 6000);
+          }
         } else if (state === "failed") {
+          clearDisconnectTimer();
           setNetworkWarning(globalT("candidate.assess.humanMeeting.networkIceFailedWarning"));
           try {
             if (typeof pc.restartIce === "function") pc.restartIce();
           } catch {
-            // Ignore restart errors
+            // Ignore restart failures
           }
+          call.close();
+          callsRef.current.delete(peerId);
         }
       };
+
       pc.addEventListener("iceconnectionstatechange", syncIceState);
     };
 
     const bindCallEvents = (peerId: string, call: MediaConnection) => {
       callsRef.current.set(peerId, call);
-      monitorCallIce(call);
+      monitorCallIce(peerId, call);
       call.on("stream", (remote) => {
         if (callsRef.current.get(peerId) !== call) return;
         upsertRemote(peerId, remote);
@@ -312,7 +355,7 @@ export function useSmartHireMeeting({ interviewId, displayName, enabled }: Optio
     };
 
     const mediaCall = (peer: Peer, targetId: string, stream: MediaStream, replaceExisting = false) => {
-      if (!targetId || targetId === peer.id) return;
+      if (!targetId || targetId === peer.id || peer.destroyed) return;
       const existing = callsRef.current.get(targetId);
       if (existing) {
         if (!replaceExisting) return;
@@ -329,84 +372,94 @@ export function useSmartHireMeeting({ interviewId, displayName, enabled }: Optio
       bindCallEvents(targetId, call);
     };
 
-    const broadcastRoster = (peer: Peer) => {
-      const peers = [...rosterRef.current.entries()].map(([id, name]) => ({
-        id,
-        name,
-        micOn: mediaStateRef.current.get(id)?.micOn ?? true,
-        camOn: mediaStateRef.current.get(id)?.camOn ?? true,
-      }));
-      if (peer.id) {
-        peers.push({
-          id: peer.id,
-          name: displayNameRef.current,
-          micOn: micOnRef.current,
-          camOn: camOnRef.current,
-        });
-      }
-      const payload: Signal = { type: "roster", peers };
-      for (const conn of dataRef.current.values()) {
-        if (conn.open) {
-          try {
-            conn.send(payload);
-          } catch {
-            // Ignore transient send error
-          }
-        }
-      }
-    };
-
-    const acceptData = (peer: Peer, stream: MediaStream, conn: DataConnection) => {
+    const acceptData = (conn: DataConnection) => {
       dataRef.current.set(conn.peer, conn);
       conn.on("data", (raw) => {
         const msg = raw as Signal;
-        const currentStream = localRef.current ?? stream;
-        if (msg?.type === "join") {
-          namesRef.current.set(msg.from, msg.name);
-          rosterRef.current.set(msg.from, msg.name);
-          mediaStateRef.current.set(msg.from, { micOn: msg.micOn, camOn: msg.camOn });
-          updateRemoteMetadata(msg.from);
-          // Guest initiates mediaCall to Host cleanly on conn.open to avoid bidirectional call glare.
-          broadcastRoster(peer);
-        }
-        if (msg?.type === "roster") {
-          for (const item of msg.peers) {
-            if (item.id === peer.id) continue;
-            namesRef.current.set(item.id, item.name);
-            rosterRef.current.set(item.id, item.name);
-            if (item.micOn !== undefined && item.camOn !== undefined) {
-              mediaStateRef.current.set(item.id, { micOn: item.micOn, camOn: item.camOn });
-            }
-            updateRemoteMetadata(item.id);
-            // Deterministic tie-breaker for guest-to-guest calls (host call is already initiated by guest)
-            if (item.id !== hostPeerId(interviewId) && (peer.id ?? "") > item.id) {
-              mediaCall(peer, item.id, currentStream);
-            }
-          }
-        }
         if (msg?.type === "media-state") {
-          if (msg.name) {
-            namesRef.current.set(msg.from, msg.name);
-            rosterRef.current.set(msg.from, msg.name);
-          }
+          if (msg.name) namesRef.current.set(msg.from, msg.name);
           mediaStateRef.current.set(msg.from, { micOn: msg.micOn, camOn: msg.camOn });
           updateRemoteMetadata(msg.from);
         }
       });
       conn.on("close", () => {
         if (dataRef.current.get(conn.peer) !== conn) return;
-        dropRemote(conn.peer);
+        dataRef.current.delete(conn.peer);
       });
+    };
+
+    const ensureDataConnection = (peer: Peer, targetId: string) => {
+      if (!targetId || targetId === peer.id || peer.destroyed) return;
+      const existing = dataRef.current.get(targetId);
+      if (existing && existing.open) return;
+      const conn = peer.connect(targetId, { reliable: true });
+      acceptData(conn);
+      conn.on("open", () => {
+        conn.send({
+          type: "media-state",
+          from: peer.id!,
+          name: displayNameRef.current,
+          micOn: micOnRef.current,
+          camOn: camOnRef.current,
+        } satisfies Signal);
+      });
+    };
+
+    const reconcilePeers = (peer: Peer, stream: MediaStream, activePeers: RoomPeer[]) => {
+      if (cancelled || peer.destroyed || !peer.id) return;
+      const myId = peer.id;
+      const remotePeers = activePeers.filter((p) => p.peerId !== myId);
+      const activeIds = new Set(remotePeers.map((p) => p.peerId));
+
+      setIsHost(activePeers.length > 0 && activePeers[0].peerId === myId);
+      setStatusKey(remotePeers.length > 0 ? "connectedGuest" : "openedHost");
+
+      // Remove dead peers that left or refreshed with a new peerId
+      for (const existingId of [...callsRef.current.keys()]) {
+        if (!activeIds.has(existingId)) {
+          dropRemote(existingId);
+        }
+      }
+
+      const currentStream = localRef.current ?? stream;
+      for (const item of remotePeers) {
+        namesRef.current.set(item.peerId, item.name);
+        mediaStateRef.current.set(item.peerId, { micOn: item.micOn, camOn: item.camOn });
+        updateRemoteMetadata(item.peerId);
+
+        // Deterministic caller ownership: higher peerId initiates call + data channel
+        if (myId > item.peerId) {
+          ensureDataConnection(peer, item.peerId);
+          mediaCall(peer, item.peerId, currentStream, false);
+        }
+      }
+    };
+
+    const syncWithRoom = async (peer: Peer, stream: MediaStream) => {
+      if (cancelled || peer.destroyed || !peer.id || syncInFlightRef.current) return;
+      syncInFlightRef.current = true;
+      try {
+        const activePeers = await humanInterviewApi.registerRoomPeer(interviewId, {
+          peerId: peer.id,
+          name: displayNameRef.current,
+          micOn: micOnRef.current,
+          camOn: camOnRef.current,
+        });
+        if (!cancelled) {
+          reconcilePeers(peer, stream, activePeers);
+        }
+      } catch {
+        // Keep existing WebRTC sessions alive if a single heartbeat poll fails transiently
+      } finally {
+        syncInFlightRef.current = false;
+      }
     };
 
     const attachPeerHandlers = (peer: Peer, stream: MediaStream) => {
       peer.on("call", (call) => {
         const from = call.peer;
         const meta = call.metadata as { name?: string; micOn?: boolean; camOn?: boolean } | undefined;
-        if (meta?.name) {
-          namesRef.current.set(from, meta.name);
-          rosterRef.current.set(from, meta.name);
-        }
+        if (meta?.name) namesRef.current.set(from, meta.name);
         if (meta?.micOn !== undefined && meta?.camOn !== undefined) {
           mediaStateRef.current.set(from, { micOn: meta.micOn, camOn: meta.camOn });
         }
@@ -419,7 +472,9 @@ export function useSmartHireMeeting({ interviewId, displayName, enabled }: Optio
         call.answer(currentStream);
         bindCallEvents(from, call);
       });
-      peer.on("connection", (conn) => acceptData(peer, stream, conn));
+
+      peer.on("connection", (conn) => acceptData(conn));
+
       peer.on("disconnected", () => {
         if (cancelled || peer.destroyed) return;
         scheduleTimer(() => {
@@ -427,81 +482,31 @@ export function useSmartHireMeeting({ interviewId, displayName, enabled }: Optio
             try {
               peer.reconnect();
             } catch {
-              // Ignore reconnect failures
+              // Ignore transient reconnect error
             }
           }
         }, 1000);
       });
     };
 
-    const startAsHost = () =>
+    const openPeer = () =>
       new Promise<Peer>((resolve, reject) => {
-        const hostId = hostPeerId(interviewId);
-        const host = new Peer(hostId, buildPeerConfig());
+        const peer = new Peer(buildPeerConfig());
         const onOpen = () => {
           cleanup();
-          resolve(host);
+          resolve(peer);
         };
         const onError = (err: Error) => {
           cleanup();
-          host.destroy();
+          peer.destroy();
           reject(err);
         };
         const cleanup = () => {
-          host.off("open", onOpen);
-          host.off("error", onError);
+          peer.off("open", onOpen);
+          peer.off("error", onError);
         };
-        host.on("open", onOpen);
-        host.on("error", onError);
-      });
-
-    const startAsGuest = (stream: MediaStream) =>
-      new Promise<Peer>((resolve, reject) => {
-        const guest = new Peer(buildPeerConfig());
-        const onOpen = () => {
-          cleanup();
-          resolve(guest);
-        };
-        const onError = (err: Error) => {
-          cleanup();
-          guest.destroy();
-          reject(err);
-        };
-        const cleanup = () => {
-          guest.off("open", onOpen);
-          guest.off("error", onError);
-        };
-        guest.on("open", onOpen);
-        guest.on("error", onError);
-      }).then((guest) => {
-        const hostId = hostPeerId(interviewId);
-        attachPeerHandlers(guest, stream);
-
-        const connectToHost = () => {
-          if (cancelled || guest.destroyed) return;
-          const conn = guest.connect(hostId, { reliable: true });
-          acceptData(guest, stream, conn);
-          conn.on("open", () => {
-            const join: Signal = {
-              type: "join",
-              from: guest.id!,
-              name: displayNameRef.current,
-              micOn: micOnRef.current,
-              camOn: camOnRef.current,
-            };
-            conn.send(join);
-            mediaCall(guest, hostId, localRef.current ?? stream, true);
-          });
-          conn.on("close", () => {
-            if (cancelled || guest.destroyed) return;
-            scheduleTimer(() => {
-              connectToHost();
-            }, 3000);
-          });
-        };
-
-        connectToHost();
-        return guest;
+        peer.on("open", onOpen);
+        peer.on("error", onError);
       });
 
     (async () => {
@@ -574,32 +579,24 @@ export function useSmartHireMeeting({ interviewId, displayName, enabled }: Optio
         setLocalStream(stream);
 
         setStatusKey("joining");
-        let peer: Peer;
-        try {
-          peer = await startAsHost();
-          if (cancelled) {
-            peer.destroy();
-            return;
-          }
-          peerRef.current = peer;
-          setIsHost(true);
-          setStatusKey("openedHost");
-          attachPeerHandlers(peer, stream);
-        } catch {
-          if (cancelled) return;
-          peer = await startAsGuest(stream);
-          if (cancelled) {
-            peer.destroy();
-            return;
-          }
-          peerRef.current = peer;
-          setIsHost(false);
-          setStatusKey("connectedGuest");
+        const peer = await openPeer();
+        if (cancelled) {
+          peer.destroy();
+          return;
         }
+        peerRef.current = peer;
+        currentPeerId = peer.id;
+        attachPeerHandlers(peer, stream);
+
+        await syncWithRoom(peer, stream);
+        if (cancelled) return;
+
+        heartbeatInterval = window.setInterval(() => {
+          void syncWithRoom(peer, stream);
+        }, 4000);
       } catch (e) {
         if (!cancelled) {
-          const errorMsg = formatDeviceErrorMessage(e);
-          setError(errorMsg);
+          setError(formatDeviceErrorMessage(e));
           setStatusKey("deviceError");
         }
       }
@@ -607,8 +604,12 @@ export function useSmartHireMeeting({ interviewId, displayName, enabled }: Optio
 
     return () => {
       cancelled = true;
+      if (heartbeatInterval !== null) window.clearInterval(heartbeatInterval);
       for (const timerId of timersRef.current) window.clearTimeout(timerId);
       timersRef.current.clear();
+      if (currentPeerId) {
+        void humanInterviewApi.leaveRoomPeer(interviewId, currentPeerId).catch(() => undefined);
+      }
       for (const call of callsRef.current.values()) call.close();
       for (const conn of dataRef.current.values()) conn.close();
       callsRef.current.clear();
@@ -635,7 +636,6 @@ export function useSmartHireMeeting({ interviewId, displayName, enabled }: Optio
       if (sender) {
         await sender.replaceTrack(newTrack);
       } else {
-        // No transceiver for this media kind existed; re-call peer so SDP negotiates the new track
         call.close();
         callsRef.current.delete(remoteId);
         const recalled = peer.call(remoteId, stream, {
