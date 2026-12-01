@@ -405,19 +405,19 @@ public class ApplicantService {
             throw new BusinessException("Application is in a terminal state", HttpStatus.CONFLICT,
                     "APPLICATION_BAD_STATUS");
         }
-        if (next == ApplicationStatus.INTERVIEW && application.getCvScreeningStatus() != CvScreeningStatus.PASSED) {
-            throw new BusinessException("Ứng viên phải vượt qua vòng lọc CV trước khi chuyển sang Phỏng vấn AI",
-                    HttpStatus.CONFLICT, "CV_SCREENING_NOT_PASSED");
-        }
-        if (next == ApplicationStatus.ASSESSMENT) {
+        if (next == ApplicationStatus.INTERVIEW) {
             if (application.getCvScreeningStatus() != CvScreeningStatus.PASSED) {
-                throw new BusinessException("Ứng viên phải vượt qua vòng lọc CV trước khi chuyển sang Assessment",
+                throw new BusinessException("Ứng viên phải vượt qua vòng lọc CV trước khi chuyển sang Phỏng vấn AI",
                         HttpStatus.CONFLICT, "CV_SCREENING_NOT_PASSED");
             }
-            if (aiInterviews != null && !HumanInterviewGate.aiInterviewPassed(aiInterviews, application.getId())) {
-                throw new BusinessException("Ứng viên phải vượt qua vòng Phỏng vấn AI trước khi chuyển sang Assessment",
-                        HttpStatus.CONFLICT, "AI_INTERVIEW_NOT_PASSED");
+            if (!HumanInterviewGate.officialAssessmentPassed(jobTests, assessmentSubmissions, application.getId())) {
+                throw new BusinessException("Ứng viên phải vượt qua bài kiểm tra kỹ thuật trước khi chuyển sang Phỏng vấn AI",
+                        HttpStatus.CONFLICT, "ASSESSMENT_NOT_PASSED");
             }
+        }
+        if (next == ApplicationStatus.ASSESSMENT && application.getCvScreeningStatus() != CvScreeningStatus.PASSED) {
+            throw new BusinessException("Ứng viên phải vượt qua vòng lọc CV trước khi chuyển sang Assessment",
+                    HttpStatus.CONFLICT, "CV_SCREENING_NOT_PASSED");
         }
         if (next == ApplicationStatus.REJECTED) {
             application.setRejectReason(blankToNull(note));
@@ -552,16 +552,13 @@ public class ApplicantService {
         application.setCvScreeningStatus(passed ? com.smarthire.domain.enums.CvScreeningStatus.PASSED
                 : com.smarthire.domain.enums.CvScreeningStatus.FAILED);
         if (current != ApplicationStatus.NEW && current != ApplicationStatus.IN_REVIEW) {
-            if (passed && current == ApplicationStatus.INTERVIEW && InterviewPolicies.enabled(application.getJob())) {
-                inviteAiInterview(application);
-            }
             gateScreening.recalculate(application);
             return;
         }
         if (passed) {
-            record(application, ApplicationStatus.INTERVIEW, "CV passed screening; moved to AI interview", null);
-            attachInterviewStage(application);
-            inviteAiInterview(application);
+            record(application, ApplicationStatus.ASSESSMENT, "CV passed screening; moved to Technical Assessment", null);
+            attachAssessmentStage(application);
+            triggerAssessmentGeneration(application);
             if (candidateNotifications != null) {
                 candidateNotifications.notifyCvPassed(application, "Hồ sơ đạt tiêu chuẩn sơ loại CV");
             }
@@ -572,8 +569,8 @@ public class ApplicantService {
     }
 
     /**
-     * Recruiter decision on the CV round: pass → AI interview (with invite); fail →
-     * REJECTED.
+     * Recruiter decision on the CV round: pass → Technical Assessment (auto-generate if enabled);
+     * fail → REJECTED.
      */
     @Transactional
     public ApplicationDetail decideCvScreening(long id, boolean passed, String note) {
@@ -587,9 +584,9 @@ public class ApplicantService {
         }
         if (passed) {
             application.setCvScreeningStatus(CvScreeningStatus.PASSED);
-            record(application, ApplicationStatus.INTERVIEW, noteOr(note, "Recruiter passed CV screening"));
-            attachInterviewStage(application);
-            inviteAiInterview(application);
+            record(application, ApplicationStatus.ASSESSMENT, noteOr(note, "Recruiter passed CV screening"));
+            attachAssessmentStage(application);
+            triggerAssessmentGeneration(application);
             if (candidateNotifications != null) {
                 candidateNotifications.notifyCvPassed(application, note);
             }
@@ -611,7 +608,7 @@ public class ApplicantService {
     }
 
     /**
-     * Vòng 2 sang Vòng 3: Sau khi ứng viên hoàn thành bài test lập trình,
+     * Vòng 2 sang Vòng 3: Sau khi ứng viên hoàn thành đạt bài kiểm tra kỹ thuật,
      * nhà tuyển dụng bấm mời phỏng vấn AI. Hồ sơ chuyển sang Vòng 3 (INTERVIEW).
      */
     @Transactional
@@ -624,20 +621,16 @@ public class ApplicantService {
         if (application.getCvScreeningStatus() != CvScreeningStatus.PASSED) {
             throw new BusinessException("CV screening must be passed first", HttpStatus.CONFLICT, "CV_SCREENING_NOT_PASSED");
         }
-        if (application.getStatus() == ApplicationStatus.REJECTED || application.getStatus() == ApplicationStatus.FAILED) {
+        if (ApplicationClosureService.closed(application.getStatus())) {
             throw new BusinessException("Cannot invite closed application to AI Interview", HttpStatus.CONFLICT, "APPLICATION_CLOSED");
         }
-
-        application.setStatus(ApplicationStatus.INTERVIEW);
-        record(application, ApplicationStatus.INTERVIEW, "Chuyển sang Vòng 3: Mời phỏng vấn AI sau vòng Technical Assessment");
-        if (stages != null) {
-            stages.findByJob_IdOrderBySortOrderAsc(application.getJob().getId()).stream()
-                    .filter(stage -> "INTERVIEW".equalsIgnoreCase(stage.getStageCode())
-                            || "AI Interview".equalsIgnoreCase(stage.getName())
-                            || "Interview".equalsIgnoreCase(stage.getName()))
-                    .findFirst()
-                    .ifPresent(application::setStage);
+        if (!HumanInterviewGate.officialAssessmentPassed(jobTests, assessmentSubmissions, application.getId())) {
+            throw new BusinessException("Ứng viên phải vượt qua bài kiểm tra kỹ thuật trước khi mời phỏng vấn AI",
+                    HttpStatus.CONFLICT, "ASSESSMENT_NOT_PASSED");
         }
+
+        record(application, ApplicationStatus.INTERVIEW, "Chuyển sang Vòng 3: Mời phỏng vấn AI sau vòng Technical Assessment");
+        attachInterviewStage(application);
 
         if (invitations != null) {
             invitations.invite(application.getId(), null);
@@ -717,14 +710,17 @@ public class ApplicantService {
     }
 
     private void attachInterviewStage(Application application) {
+        if (stages == null) return;
         stages.findByJob_IdOrderBySortOrderAsc(application.getJob().getId()).stream()
                 .filter(stage -> "INTERVIEW".equalsIgnoreCase(stage.getStageCode())
+                        || "AI Interview".equalsIgnoreCase(stage.getName())
                         || "Interview".equalsIgnoreCase(stage.getName()))
                 .findFirst()
                 .ifPresent(application::setStage);
     }
 
     private void attachAssessmentStage(Application application) {
+        if (stages == null) return;
         stages.findByJob_IdOrderBySortOrderAsc(application.getJob().getId()).stream()
                 .filter(stage -> "ASSESSMENT".equalsIgnoreCase(stage.getStageCode())
                         || "Assessment".equalsIgnoreCase(stage.getName()))

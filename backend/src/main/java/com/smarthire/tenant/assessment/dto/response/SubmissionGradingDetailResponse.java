@@ -9,7 +9,15 @@ import java.util.List;
 public record SubmissionGradingDetailResponse(long id, String testTitle, String candidateName, String candidateEmail,
         TestSubmissionStatus status, BigDecimal score, int totalPoints, BigDecimal passingScore,
         boolean emailAvailable, ObjectiveSummary objective, List<AssessmentGradingService.Review> reviews,
-        Integrity integrity) {
+        Integrity integrity,
+        String screenRecordingUrl, Integer screenRecordingDurationSeconds, Instant screenRecordingUploadedAt) {
+    public SubmissionGradingDetailResponse(long id, String testTitle, String candidateName, String candidateEmail,
+            TestSubmissionStatus status, BigDecimal score, int totalPoints, BigDecimal passingScore,
+            boolean emailAvailable, ObjectiveSummary objective, List<AssessmentGradingService.Review> reviews,
+            Integrity integrity) {
+        this(id, testTitle, candidateName, candidateEmail, status, score, totalPoints, passingScore,
+                emailAvailable, objective, reviews, integrity, null, null, null);
+    }
     public record ObjectiveSummary(int correctCount, int questionCount, BigDecimal score, int totalPoints) {}
     public record Integrity(int proctorEventCount, List<ProctorRow> proctorEvents, List<CustomRunRow> customRuns,
             java.math.BigDecimal riskScore, String riskLevel, java.util.Map<String, Integer> eventCounts) {}

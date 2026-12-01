@@ -113,13 +113,9 @@ export function PipelineStrip({
 }) {
   const t = useT();
   const cvState = rounds ? roundState(rounds.cv.passed, rounds.cv.status) : "done";
+  const assessState = rounds ? roundState(rounds.assessment.passed, rounds.assessment.status) : "done";
   const aiState: "done" | "failed" | "active" = passed ? "done" : failed ? "failed" : "active";
-  const assessState = rounds
-    ? roundState(rounds.assessment.passed, rounds.assessment.status)
-    : passed
-      ? "done"
-      : "locked";
-  const offerState = cvState === "done" && aiState === "done" && assessState === "done" ? "done" : "locked";
+  const offerState = cvState === "done" && assessState === "done" && aiState === "done" ? "done" : "locked";
 
   const steps = [
     {
@@ -135,18 +131,6 @@ export function PipelineStrip({
       state: cvState,
     },
     {
-      id: "ai",
-      label: t("recruiter.interviews.ai.detail.pipeline.aiLabel"),
-      meta:
-        aiState === "done"
-          ? t("recruiter.interviews.ai.detail.pipeline.aiDone")
-          : aiState === "failed"
-            ? t("recruiter.interviews.ai.detail.pipeline.aiFailed")
-            : t("recruiter.interviews.ai.detail.pipeline.aiActive"),
-      icon: Bot,
-      state: aiState,
-    },
-    {
       id: "assess",
       label: t("recruiter.interviews.ai.detail.pipeline.assessLabel"),
       meta:
@@ -159,6 +143,18 @@ export function PipelineStrip({
               : t("recruiter.interviews.ai.detail.pipeline.assessLocked"),
       icon: assessState === "done" ? CheckCircle2 : assessState === "failed" ? XCircle : LockKeyhole,
       state: assessState,
+    },
+    {
+      id: "ai",
+      label: t("recruiter.interviews.ai.detail.pipeline.aiLabel"),
+      meta:
+        aiState === "done"
+          ? t("recruiter.interviews.ai.detail.pipeline.aiDone")
+          : aiState === "failed"
+            ? t("recruiter.interviews.ai.detail.pipeline.aiFailed")
+            : t("recruiter.interviews.ai.detail.pipeline.aiActive"),
+      icon: Bot,
+      state: aiState,
     },
     {
       id: "offer",

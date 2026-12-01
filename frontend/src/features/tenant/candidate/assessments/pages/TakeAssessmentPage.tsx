@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Clock3, Expand, Send, Sparkles, TriangleAlert } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, Expand, Loader2, RefreshCw, Send, Sparkles, TriangleAlert } from "lucide-react";
+import { assessmentApi } from "@/api/tenant/assessmentApi";
 import { Button } from "@/components/ux/Button";
 import { Skeleton, SkeletonCard } from "@/components/ux/Skeleton";
 import { AssessmentError, assessmentMuted as muted } from "@/components/ux/assessmentUi";
+import { useScreenRecorder, type CapturedScreenVideo } from "@/hooks/useScreenRecorder";
 import { useT } from "@/i18n";
 import { useUiStore } from "@/stores/uiStore";
 import { AssessmentResult } from "../components/AssessmentResult";
@@ -37,6 +39,9 @@ function SubmissionRoom({ id }: { id: number }) {
   const navigate = useNavigate();
   const askConfirm = useUiStore((s) => s.askConfirm);
   const room = useSubmission(id);
+  const screenRecorder = useScreenRecorder();
+  const recordingUploadedRef = useRef(false);
+  const finishingRef = useRef(false);
   const [index, setIndex] = useState(0);
   const [proctor, setProctor] = useState<ProctorSession | null>(() => getAssessmentProctor(id));
   const [fullscreen, setFullscreen] = useState(examIsFullscreen);
@@ -108,15 +113,54 @@ function SubmissionRoom({ id }: { id: number }) {
     };
   }, [active, proctor]);
 
+  const uploadCapturedScreen = useCallback(
+    async (capture: CapturedScreenVideo | null) => {
+      if (!capture || recordingUploadedRef.current) return;
+      recordingUploadedRef.current = true;
+      const ok = await screenRecorder.uploadRecording({
+        capture,
+        getSignature: () => assessmentApi.screenRecordingUploadSignature(id),
+        saveRecording: (body) => assessmentApi.saveScreenRecording(id, body),
+        filename: `assessment-${id}.webm`,
+      });
+      if (!ok) {
+        recordingUploadedRef.current = false;
+      } else {
+        void room.query.refetch();
+      }
+    },
+    [id, room.query, screenRecorder],
+  );
+
+  useEffect(() => {
+    if (!active || !proctor?.screen) return;
+    screenRecorder.startRecording(proctor.screen, proctor.camera.getAudioTracks());
+  }, [active, proctor, screenRecorder.startRecording]);
+
+  // Handle timer auto-submit or external termination cleanly without losing the recorded video.
+  useEffect(() => {
+    if (active || !proctor) return;
+    void (async () => {
+      const capture = await screenRecorder.stopRecording();
+      releaseProctor();
+      await uploadCapturedScreen(capture);
+    })();
+  }, [active, proctor, releaseProctor, screenRecorder.stopRecording, uploadCapturedScreen]);
+
   const finishExam = useCallback(
     async (expired: boolean) => {
+      if (finishingRef.current) return;
+      finishingRef.current = true;
+      const capture = await screenRecorder.stopRecording();
       try {
         await room.finish(expired);
       } finally {
         releaseProctor();
+        finishingRef.current = false;
       }
+      await uploadCapturedScreen(capture);
     },
-    [releaseProctor, room],
+    [releaseProctor, room, screenRecorder.stopRecording, uploadCapturedScreen],
   );
 
   const confirmSubmit = () => {
@@ -170,7 +214,40 @@ function SubmissionRoom({ id }: { id: number }) {
           </div>
         )}
         {submission && (
-          <div className="min-h-0 flex-1">
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto">
+            {screenRecorder.uploadState !== "idle" && screenRecorder.uploadState !== "recording" && (
+              <div
+                className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-medium ${
+                  screenRecorder.uploadState === "uploading"
+                    ? "border-blue-200 bg-blue-50 text-blue-900"
+                    : screenRecorder.uploadState === "saved"
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                      : "border-rose-200 bg-rose-50 text-rose-900"
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  {screenRecorder.uploadState === "uploading" && <Loader2 className="size-4 animate-spin text-blue-600" />}
+                  {screenRecorder.uploadState === "saved" && <CheckCircle2 className="size-4 text-emerald-600" />}
+                  {screenRecorder.uploadState === "error" && <TriangleAlert className="size-4 text-rose-600" />}
+                  <span>
+                    {screenRecorder.uploadState === "uploading"
+                      ? "Đang tải lên video quay màn hình bài làm... Vui lòng không đóng trình duyệt."
+                      : screenRecorder.uploadState === "saved"
+                        ? "Đã lưu video quay màn hình bài làm thành công."
+                        : `Tải video quay màn hình thất bại: ${screenRecorder.uploadError ?? "Lỗi kết nối"}`}
+                  </span>
+                </div>
+                {screenRecorder.uploadState === "error" && screenRecorder.pendingCapture && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => void uploadCapturedScreen(screenRecorder.pendingCapture)}
+                  >
+                    <RefreshCw className="size-3.5" /> Thử tải lại video
+                  </Button>
+                )}
+              </div>
+            )}
             <AssessmentResult submission={submission} back={back} retaking={false} onRetake={confirmRetake} />
           </div>
         )}
@@ -219,7 +296,12 @@ function SubmissionRoom({ id }: { id: number }) {
   }
 
   return (
-    <AssessmentProctorGuard submissionId={id} session={proctor} onAutoSubmit={() => void finishExam(false)}>
+    <AssessmentProctorGuard
+      submissionId={id}
+      session={proctor}
+      isRecordingScreen={screenRecorder.uploadState === "recording"}
+      onAutoSubmit={() => void finishExam(false)}
+    >
       {!fullscreen ? (
         <main className="grid h-full min-h-0 flex-1 place-items-center bg-[var(--color-surface-alt)] p-6 text-[var(--color-on-surface)]">
           <div className="w-full max-w-md rounded-2xl border border-[var(--color-border-default)] bg-white p-6 shadow-[var(--shadow-card)]">

@@ -47,6 +47,8 @@ public class SubmissionService {
     private AssessmentDemoSeedService demoSeed;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private org.springframework.beans.factory.ObjectProvider<SubmissionGradingDetailService> gradingDetailService;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.smarthire.common.storage.FileStorageService storage;
 
     public SubmissionService(JobTestRepository tests, ApplicationRepository applications, SubmissionRepository submissions,
             QuestionRepository questions, OptionRepository options, AnswerRepository answers,
@@ -147,8 +149,7 @@ public class SubmissionService {
         try {
             requireVisible(application);
         } catch (BusinessException ex) {
-            if ("APPLICATION_NOT_ELIGIBLE".equals(ex.getCode())
-                    || "AI_INTERVIEW_NOT_PASSED".equals(ex.getCode())) {
+            if ("APPLICATION_NOT_ELIGIBLE".equals(ex.getCode())) {
                 return java.util.List.of();
             }
             throw ex;
@@ -267,7 +268,8 @@ public class SubmissionService {
                     remaining, score, totalPoints, threshold, passed,
                     submission.isProctorApproved(), submission.isProctorCandidateReady(),
                     submission.getProctorTerminatedReason(), test.isStrictProctorEnabled(), meetUrl,
-                    submission.getProctorViolationsCount());
+                    submission.getProctorViolationsCount(),
+                    submission.getScreenRecordingUrl(), submission.getScreenRecordingDurationSeconds());
         }).toList();
     }
 
@@ -383,9 +385,6 @@ public class SubmissionService {
     }
 
     private void requireEligible(Application application) {
-        if (!aiInterviews.existsByApplication_IdAndStatus(application.getId(), AiInterviewStatus.PASSED)) {
-            throw conflict("AI interview must be passed before accessing assessment", "AI_INTERVIEW_NOT_PASSED");
-        }
         if (application.getArchivedAt() != null || application.getWithdrawnAt() != null
                 || application.getJob().getDeletedAt() != null
                 || application.getStatus() != ApplicationStatus.ASSESSMENT) {
@@ -408,14 +407,12 @@ public class SubmissionService {
                 || status == TestSubmissionStatus.EXPIRED;
     }
 
-    /** Finished papers stay readable after the round moves on from ASSESSMENT, but only after AI Interview passed. */
+    /** Finished papers stay readable after the round moves on from ASSESSMENT (e.g. INTERVIEW, HUMAN_INTERVIEW, OFFER, HIRED). */
     private void requireVisible(Application application) {
-        if (!aiInterviews.existsByApplication_IdAndStatus(application.getId(), AiInterviewStatus.PASSED)) {
-            throw conflict("AI interview must be passed before accessing assessment", "AI_INTERVIEW_NOT_PASSED");
-        }
         if (application.getArchivedAt() != null || application.getWithdrawnAt() != null
                 || application.getJob().getDeletedAt() != null
                 || (application.getStatus() != ApplicationStatus.ASSESSMENT
+                && application.getStatus() != ApplicationStatus.INTERVIEW
                 && application.getStatus() != ApplicationStatus.HUMAN_INTERVIEW
                 && application.getStatus() != ApplicationStatus.OFFER
                 && application.getStatus() != ApplicationStatus.HIRED
@@ -546,7 +543,9 @@ public class SubmissionService {
                 questionDtos, saved, submission.getObjectiveCompletedAt(), objectiveDeadline(submission),
                 submission.isProctorApproved(), submission.getProctorApprovedAt(),
                 submission.isProctorCandidateReady(), submission.getProctorMeetUrl(),
-                submission.getProctorViolationsCount(), submission.getProctorTerminatedReason());
+                submission.getProctorViolationsCount(), submission.getProctorTerminatedReason(),
+                submission.getScreenRecordingUrl(), submission.getScreenRecordingDurationSeconds(),
+                submission.getScreenRecordingUploadedAt());
     }
 
     private void applyAnswer(Answer answer, Question question, SaveAnswersRequest.AnswerInput input) {
@@ -689,6 +688,35 @@ public class SubmissionService {
             submission.setProctorViolationsCount(submission.getProctorViolationsCount() + 1);
             submissions.save(submission);
         }
+    }
+
+    @Transactional(readOnly = true)
+    public com.smarthire.common.storage.SignedVideoUploadResponse createScreenRecordingUploadSignature(long id) {
+        Submission submission = owned(id, candidate());
+        if (submission.getStartedAt() == null) {
+            throw conflict("Bài thi chưa bắt đầu", "SUBMISSION_NOT_STARTED");
+        }
+        if (storage == null) {
+            throw new BusinessException("Video storage service is unavailable", HttpStatus.SERVICE_UNAVAILABLE, "VIDEO_STORAGE_UNAVAILABLE");
+        }
+        String tenantId = com.smarthire.multitenancy.context.TenantContext.getCurrentTenant();
+        return storage.createSignedVideoUpload(tenantId, "assessments", id);
+    }
+
+    @Transactional
+    public SubmissionResponse saveScreenRecording(long id, com.smarthire.common.storage.SaveScreenRecordingRequest request) {
+        Submission submission = owned(id, candidate());
+        if (submission.getStartedAt() == null) {
+            throw conflict("Bài thi chưa bắt đầu", "SUBMISSION_NOT_STARTED");
+        }
+        if (storage == null || !storage.isAllowedVideoUrl(request.videoUrl())) {
+            throw new BusinessException("URL video không hợp lệ", HttpStatus.BAD_REQUEST, "INVALID_RECORDING_URL");
+        }
+        submission.setScreenRecordingUrl(request.videoUrl().trim());
+        submission.setScreenRecordingPublicId(request.publicId() != null ? request.publicId().trim() : null);
+        submission.setScreenRecordingDurationSeconds(request.durationSeconds());
+        submission.setScreenRecordingUploadedAt(Instant.now());
+        return response(submissions.save(submission));
     }
 
     private void requireStaff() {

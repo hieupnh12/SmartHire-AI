@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/uiStore";
 import { toast } from "@/stores/toastStore";
 import { Skeleton, SkeletonCard } from "@/components/ux/Skeleton";
+import { ScreenRecordingPlayer } from "@/components/shared/ScreenRecordingPlayer";
 import { button, primary, stickyDetailSidebar } from "@/features/tenant/recruiter/matching/components/rankingUi";
 import { useRecruitmentJob } from "../../jobs/components/JobRecruitmentWorkspace";
 import { AiInterviewReportView, parseAiInterviewReport } from "../components/AiInterviewReportView";
@@ -616,7 +617,16 @@ export function AiInterviewDetailPage() {
         {/* Right Detail Panel */}
         <div className="min-w-0 space-y-5">
           {activeSection === "overview" && (
-            <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] p-5 shadow-2xs">
+            <div className="space-y-5">
+              {interview.screenRecordingUrl && (
+                <ScreenRecordingPlayer
+                  url={interview.screenRecordingUrl}
+                  durationSeconds={interview.screenRecordingDurationSeconds}
+                  uploadedAt={interview.screenRecordingUploadedAt}
+                  title="Video quay màn hình phỏng vấn AI"
+                />
+              )}
+              <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] p-5 shadow-2xs">
               {/* Summary Header Card (matching Kết quả sàng lọc CV / Kết quả phỏng vấn AI) */}
               <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                 <div className="flex items-start gap-3">
@@ -820,6 +830,7 @@ export function AiInterviewDetailPage() {
                   </div>
                 )}
               </div>
+              </div>
             </div>
           )}
 
@@ -882,6 +893,13 @@ export function AiInterviewDetailPage() {
 
           {activeSection === "logs" && (
             <div className="space-y-5">
+              <ScreenRecordingPlayer
+                url={interview.screenRecordingUrl}
+                durationSeconds={interview.screenRecordingDurationSeconds}
+                uploadedAt={interview.screenRecordingUploadedAt}
+                title="Video quay màn hình phỏng vấn AI"
+                emptyMessage="Chưa có video quay màn hình cho phiên phỏng vấn AI này."
+              />
               <SessionGovernanceSection interview={interview} />
               <SessionLogsSection
                 logs={logs.data}

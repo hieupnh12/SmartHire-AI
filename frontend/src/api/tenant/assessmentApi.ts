@@ -2,6 +2,7 @@ import type { SubmissionGradingDetail, GradeDecision, ResultEmailReceipt } from 
 import { api } from "@/lib/axios";
 import type { ApiResponse } from "@/types/api";
 import type { SampleResult, AvailableAssessment, JobTest, Question, QuestionRequest, SavedAnswer, SendAssessmentResult, Submission, SubmissionSummary, TestPage, TestRequest } from "@/api/types/assessment";
+import type { SaveScreenRecordingPayload, SignedVideoUpload } from "@/lib/screenRecording";
 
 export const assessmentApi = {
   gradingDetail: (id: number) => api.get<ApiResponse<SubmissionGradingDetail>>(`/submissions/${id}/grading_detail`).then(r => r.data.data),
@@ -58,4 +59,8 @@ export const assessmentApi = {
     api.post<ApiResponse<{ finalizedCount: number }>>(`/jobs/${jobId}/auto_grade_pending_submissions`).then(r => r.data.data),
   autoGradeSubmission: (id: number) =>
     api.post<ApiResponse<void>>(`/submissions/${id}/auto_grade`).then(r => r.data.data),
+  screenRecordingUploadSignature: (id: number) =>
+    api.post<ApiResponse<SignedVideoUpload>>(`/submissions/${id}/screen-recording/upload-signature`).then(r => r.data.data),
+  saveScreenRecording: (id: number, body: SaveScreenRecordingPayload) =>
+    api.post<ApiResponse<Submission>>(`/submissions/${id}/screen-recording`, body).then(r => r.data.data),
 };

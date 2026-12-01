@@ -61,11 +61,16 @@ export function AiInterviewCandidateAssigner({ jobId, onOpenDetail }: Props) {
     return map;
   }, [rows]);
 
-  // Eligible applicants: not archived, not rejected, not withdrawn
+  // Eligible applicants: not archived, not rejected/failed/withdrawn
   const eligibleApplicants = useMemo(() => {
     const list = applicants.data ?? [];
-    return list.filter((a) => !a.archived && a.status !== "REJECTED" && a.status !== "WITHDRAWN");
+    return list.filter(
+      (a) => !a.archived && a.status !== "REJECTED" && a.status !== "FAILED" && a.status !== "WITHDRAWN",
+    );
   }, [applicants.data]);
+
+  const isEligibleForAiInvite = (app: (typeof eligibleApplicants)[number]) =>
+    app.status !== "NEW" && app.status !== "IN_REVIEW";
 
   // Counts
   const counts = useMemo(() => {
@@ -95,6 +100,7 @@ export function AiInterviewCandidateAssigner({ jobId, onOpenDetail }: Props) {
     mutationFn: (applicationId: number) => aiInterviewApi.create({ applicationId }),
     onSuccess: (created) => {
       void client.invalidateQueries({ queryKey: queryKeys.aiInterviews.byJob(jobId) });
+      void client.invalidateQueries({ queryKey: ["applicants"] });
       toast.success(
         t("recruiter.interviews.ai.assigner.toastSuccessTitle"),
         t("recruiter.interviews.ai.assigner.toastSuccessDesc", { id: created.id }),
@@ -123,6 +129,7 @@ export function AiInterviewCandidateAssigner({ jobId, onOpenDetail }: Props) {
     }
 
     await client.invalidateQueries({ queryKey: queryKeys.aiInterviews.byJob(jobId) });
+    await client.invalidateQueries({ queryKey: ["applicants"] });
     setSelectedIds([]);
     setIsBatchAssigning(false);
 
@@ -142,7 +149,7 @@ export function AiInterviewCandidateAssigner({ jobId, onOpenDetail }: Props) {
   };
 
   const unassignedFilteredIds = filtered
-    .filter((a) => !interviewByAppId.has(a.id))
+    .filter((a) => !interviewByAppId.has(a.id) && isEligibleForAiInvite(a))
     .map((a) => a.id);
 
   const allUnassignedSelected =
@@ -364,6 +371,7 @@ export function AiInterviewCandidateAssigner({ jobId, onOpenDetail }: Props) {
                 {filtered.map((app) => {
                   const interview = interviewByAppId.get(app.id);
                   const isAssigned = Boolean(interview);
+                  const canInvite = isEligibleForAiInvite(app);
                   const isSelected = selectedIds.includes(app.id);
 
                   return (
@@ -379,10 +387,10 @@ export function AiInterviewCandidateAssigner({ jobId, onOpenDetail }: Props) {
                       <td className="w-10 px-3 py-3 text-center">
                         <input
                           type="checkbox"
-                          className="size-4 cursor-pointer accent-[var(--color-primary)] rounded"
+                          className="size-4 cursor-pointer accent-[var(--color-primary)] rounded disabled:cursor-not-allowed disabled:opacity-40"
                           checked={isSelected}
                           onChange={() => toggleSelectOne(app.id)}
-                          disabled={isAssigned}
+                          disabled={isAssigned || !canInvite}
                           aria-label={t("recruiter.interviews.ai.assigner.selectOneAria", { name: app.candidateName })}
                         />
                       </td>
@@ -441,8 +449,9 @@ export function AiInterviewCandidateAssigner({ jobId, onOpenDetail }: Props) {
                           <button
                             type="button"
                             onClick={() => assignSingle.mutate(app.id)}
-                            disabled={assignSingle.isPending}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[var(--color-primary)] px-3 text-xs font-semibold text-white shadow-2xs hover:bg-[var(--color-primary-hover)] transition-colors cursor-pointer disabled:opacity-50"
+                            disabled={assignSingle.isPending || !canInvite}
+                            title={!canInvite ? "Ứng viên cần hoàn thành vòng Lọc CV và Bài kiểm tra trước khi mời Phỏng vấn AI" : undefined}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[var(--color-primary)] px-3 text-xs font-semibold text-white shadow-2xs hover:bg-[var(--color-primary-hover)] transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             {assignSingle.isPending && assignSingle.variables === app.id ? (
                               <Loader2 className="size-3.5 animate-spin" />

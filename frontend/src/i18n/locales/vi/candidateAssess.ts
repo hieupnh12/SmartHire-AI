@@ -939,8 +939,8 @@ Tất cả 3/3 test cases công khai đã VƯỢT QUA thành công!`,
       pointsDenominator: "/ 100 điểm",
       passingThresholdLabel: "Ngưỡng điểm đạt",
       passedCongrats:
-        "Chúc mừng bạn đã vượt qua vòng AI Interview! Bạn có thể tiếp tục làm bài kiểm tra Assessment.",
-      goToAssessments: "Đến vòng Assessment",
+        "Chúc mừng bạn đã vượt qua vòng AI Interview! Vòng phỏng vấn trực tiếp đã được mở.",
+      goToAssessments: "Xem lịch phỏng vấn",
       failedCanRetry:
         "Bạn chưa đạt ngưỡng điểm yêu cầu cho vị trí này, tuy nhiên bạn vẫn còn lượt làm bài trước thời hạn.",
       creatingRetry: "Đang tạo lượt mới…",
@@ -1149,7 +1149,9 @@ Tất cả 3/3 test cases công khai đã VƯỢT QUA thành công!`,
     proctor: {
       defaultStartLabel: "Bắt đầu phỏng vấn",
       micStoppedError:
-        "Microphone đã dừng hoạt động. Hãy kiểm tra thiết bị lại.",
+        "Microphone hoặc chia sẻ màn hình đã dừng hoạt động. Hãy kiểm tra thiết bị lại.",
+      screenStoppedError:
+        "Chia sẻ toàn màn hình đã dừng hoạt động. Hãy kiểm tra thiết bị lại.",
       fullscreenUnsupportedError:
         "Trình duyệt không hỗ trợ chế độ toàn màn hình.",
       checkFailedError: "Không thể hoàn tất kiểm tra thiết bị.",
@@ -1157,11 +1159,13 @@ Tất cả 3/3 test cases công khai đã VƯỢT QUA thành công!`,
       cameraDesc: "Góc quay trực diện khuôn mặt ứng viên",
       micTitle: "Microphone",
       micDesc: "Thu âm giọng nói để trả lời câu hỏi phỏng vấn",
+      screenTitle: "Quay màn hình",
+      screenDesc: "Chia sẻ toàn bộ màn hình để ghi hình phiên phỏng vấn",
       fullscreenTitle: "Toàn màn hình",
       fullscreenDesc:
         "Tự động mở toàn màn hình (Fullscreen) chống gian lận",
       consentLabel:
-        "Tôi đồng ý bật camera, microphone, vào chế độ toàn màn hình và tuân thủ quy chế phỏng vấn.",
+        "Tôi đồng ý bật camera, microphone, chia sẻ toàn màn hình để ghi hình, vào chế độ toàn màn hình và tuân thủ quy chế phỏng vấn.",
       enableCameraLabel:
         "Bật camera (khuyến nghị). Nếu camera không mở được, bạn vẫn có thể tiếp tục với microphone.",
       grantPermissionHint:
@@ -1176,6 +1180,7 @@ Tất cả 3/3 test cases công khai đã VƯỢT QUA thành công!`,
       defaultCandidate: "Ứng viên",
       cameraLost: "Camera giám sát đã bị dừng",
       micLost: "Microphone đã bị tắt",
+      screenLost: "Chia sẻ màn hình đã bị dừng",
       fullscreenExit: "Bạn đã thoát chế độ toàn màn hình",
       pageHidden: "Bạn đã chuyển tab hoặc ẩn trang thi",
       windowBlur: "Cửa sổ thi đã mất tiêu điểm",
