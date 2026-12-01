@@ -621,6 +621,7 @@ export function RoleShell({ brandKey, basePath, links }: RoleShellProps) {
                   userInitial={userInitial}
                   userName={user?.fullName}
                   loadingUser={!!accessToken && !user && profileQuery.isPending}
+                  accountPath={isRecruiterWorkspace ? "/recruiter/account" : "/account"}
                   notificationsPath={isRecruiterWorkspace ? "/recruiter/notifications?tab=settings" : "/notifications?tab=settings"}
                   onLogout={handleLogout}
                 />

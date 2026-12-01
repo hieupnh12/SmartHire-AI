@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Bell, Eye, LogOut, ShieldCheck, UserRound } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { ChangePasswordCard } from "@/features/tenant/auth/components/ChangePasswordCard";
 import { useAuthStore } from "@/features/tenant/auth/stores/authStore";
 import { useT } from "@/i18n";
 import { getTenantIdFromWindow } from "@/lib/tenant";
@@ -9,15 +10,24 @@ import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/uiStore";
 
 type AccountSection = "profile" | "security" | "accessibility" | "notifications";
+const ACCOUNT_SECTIONS: readonly AccountSection[] = ["profile", "security", "accessibility", "notifications"];
 
 export function AccountPage() {
   const t = useT();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const user = useAuthStore((state) => state.user);
   const logout = useAuthStore((state) => state.logout);
   const askConfirm = useUiStore((state) => state.askConfirm);
   const tenantTheme = getTenantTheme(getTenantIdFromWindow() ?? "acme");
-  const [activeSection, setActiveSection] = useState<AccountSection>("profile");
+  const requestedSection = searchParams.get("section") as AccountSection | null;
+  const activeSection: AccountSection = requestedSection && ACCOUNT_SECTIONS.includes(requestedSection) ? requestedSection : "profile";
+  const setActiveSection = (section: AccountSection) => {
+    const next = new URLSearchParams(searchParams);
+    if (section === "profile") next.delete("section");
+    else next.set("section", section);
+    setSearchParams(next, { replace: true });
+  };
   const [reducedMotion, setReducedMotion] = useState(() => localStorage.getItem("tenant_admin_reduced_motion") === "true");
   const [emailNotifications, setEmailNotifications] = useState(() => localStorage.getItem("tenant_admin_email_notifications") !== "false");
   const displayName = user?.fullName ?? t("tenantAdmin.account.defaultDisplayName");
@@ -105,8 +115,9 @@ export function AccountPage() {
         )}
 
         {activeSection === "security" && (
-          <section aria-labelledby="tenant-account-security-title">
-            <h2 id="tenant-account-security-title" className="mb-5 text-2xl font-bold text-[var(--color-on-surface)]">{t("tenantAdmin.account.sections.security")}</h2>
+          <section aria-labelledby="tenant-account-security-title" className="space-y-5">
+            <h2 id="tenant-account-security-title" className="text-2xl font-bold text-[var(--color-on-surface)]">{t("tenantAdmin.account.sections.security")}</h2>
+            <ChangePasswordCard className="rounded-3xl p-6 shadow-sm" />
             <div className="space-y-4 rounded-3xl border border-[var(--color-border-default)] bg-white p-6 shadow-sm">
               <div className="rounded-2xl bg-emerald-50 p-5">
                 <p className="font-semibold text-emerald-900">{t("tenantAdmin.account.security.activeSessionTitle")}</p>
