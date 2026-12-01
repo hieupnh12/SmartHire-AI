@@ -8,12 +8,13 @@ import "monaco-editor/languages/definitions/sql/register.js";
 import "monaco-editor/languages/definitions/cpp/register.js";
 import EditorWorker from "monaco-editor/editor/editor.worker.js?worker";
 import { useMutation } from "@tanstack/react-query";
-import { CheckCircle2, CircleAlert, Clock, Play, RotateCcw, Save, Sparkles, XCircle } from "lucide-react";
+import { CheckCircle2, CircleAlert, Clock, Loader2, Play, RotateCcw, Save, Sparkles, XCircle } from "lucide-react";
 import { assessmentApi } from "@/api/tenant/assessmentApi";
 import type { CandidateQuestion, SavedAnswer, SampleResult } from "@/api/types/assessment";
 import { Button } from "@/components/ux/Button";
 import { AssessmentError, assessmentInput, FieldError } from "@/components/ux/assessmentUi";
 import { formatNumber, useLocale, useT } from "@/i18n";
+import { getApiErrorMessage } from "@/lib/axios";
 import { useUiStore } from "@/stores/uiStore";
 import { toast } from "@/stores/toastStore";
 import { ExamMarkdown } from "./ExamMarkdown";
@@ -24,6 +25,35 @@ const languageLabels: Record<string, string> = { java: "Java", python: "Python",
 
 function isAccepted(result?: SampleResult) {
   return result?.status?.id === 3;
+}
+
+function resolveCodingStatus(
+  statusId: number | undefined,
+  t: ReturnType<typeof useT>,
+  customMode = false,
+): { tone: "passed" | "failed" | "error" | "processing"; label: string } {
+  if (statusId === 3) {
+    return {
+      tone: "passed",
+      label: customMode ? t("candidate.assess.coding.customCompleted") : t("candidate.assess.coding.statusPassed"),
+    };
+  }
+  if (statusId == null || statusId < 3) {
+    return { tone: "processing", label: t("candidate.assess.coding.statusProcessing") };
+  }
+  if (statusId === 4) {
+    return { tone: "failed", label: t("candidate.assess.coding.statusWrongAnswer") };
+  }
+  if (statusId === 5) {
+    return { tone: "error", label: t("candidate.assess.coding.statusTimeLimit") };
+  }
+  if (statusId === 6) {
+    return { tone: "error", label: t("candidate.assess.coding.statusCompileError") };
+  }
+  if (statusId >= 7 && statusId <= 12) {
+    return { tone: "error", label: t("candidate.assess.coding.statusRuntimeError") };
+  }
+  return { tone: "error", label: t("candidate.assess.coding.statusSandboxError") };
 }
 
 export function CandidateCodingStudio({ submissionId, question, answer, locked, onChange, onSave, saving = false, isDemo = false }: {
@@ -56,10 +86,69 @@ export function CandidateCodingStudio({ submissionId, question, answer, locked, 
     cpp: `#include <iostream>\nusing namespace std;\n\nint solve(int n) {\n    return n * (n + 1) / 2;\n}\n`,
   };
 
-  const run = useMutation({ mutationFn: () => assessmentApi.runSamples(submissionId, question.id, source, language) });
-  const custom = useMutation({ mutationFn: () => assessmentApi.runCustom(submissionId, question.id, source, language, customInput) });
-  const latest = useRef({ locked, pending: run.isPending, source, language, run: () => run.mutate() });
-  latest.current = { locked, pending: run.isPending, source, language, run: () => run.mutate() };
+  const run = useMutation({
+    mutationFn: () => assessmentApi.runSamples(submissionId, question.id, source, language),
+    onSuccess: (results) => {
+      const totalCount = results.length;
+      if (totalCount === 0) return;
+      const passedCount = results.filter(isAccepted).length;
+      const firstFail = results.findIndex((item) => !isAccepted(item));
+      setSampleIndex(firstFail >= 0 ? firstFail : 0);
+
+      const hasExecError = results.some((item) => (item.status?.id ?? 0) >= 5);
+      const summaryText = t("candidate.assess.coding.toastSamplesSummaryDesc", {
+        passed: passedCount,
+        total: totalCount,
+      });
+
+      if (passedCount === totalCount) {
+        toast.success(t("candidate.assess.coding.toastAllSamplesTitle"), summaryText);
+      } else if (hasExecError) {
+        toast.error(t("candidate.assess.coding.toastExecErrorTitle"), summaryText);
+      } else if (passedCount > 0) {
+        toast.warning(t("candidate.assess.coding.toastPartialSamplesTitle"), summaryText);
+      } else {
+        toast.warning(t("candidate.assess.coding.toastFailedSamplesTitle"), summaryText);
+      }
+    },
+    onError: (err) => {
+      toast.error(t("candidate.assess.coding.toastSandboxErrorTitle"), getApiErrorMessage(err));
+    },
+  });
+  const custom = useMutation({
+    mutationFn: () => assessmentApi.runCustom(submissionId, question.id, source, language, customInput),
+    onSuccess: (res) => {
+      const info = resolveCodingStatus(res?.status?.id, t, true);
+      if (info.tone === "passed") {
+        toast.success(info.label);
+      } else {
+        toast.error(t("candidate.assess.coding.customError"), info.label);
+      }
+    },
+    onError: (err) => {
+      toast.error(t("candidate.assess.coding.toastSandboxErrorTitle"), getApiErrorMessage(err));
+    },
+  });
+  const latest = useRef({
+    locked,
+    pending: run.isPending,
+    source,
+    language,
+    run: () => {
+      setConsoleTab("samples");
+      run.mutate();
+    },
+  });
+  latest.current = {
+    locked,
+    pending: run.isPending,
+    source,
+    language,
+    run: () => {
+      setConsoleTab("samples");
+      run.mutate();
+    },
+  };
   const action = useRef<monaco.IDisposable | undefined>(undefined);
   useEffect(() => () => action.current?.dispose(), []);
   const onMount: OnMount = editor => {
@@ -82,16 +171,26 @@ export function CandidateCodingStudio({ submissionId, question, answer, locked, 
     catch (error) { setSaveError(error); setSaved(false); }
   };
   const result = run.data?.[safeIndex];
-  const status = result?.status?.id;
-  const passed = status === 3;
-  const executionError = status != null && status >= 5;
-  const processing = status == null || status < 3;
-  const ResultIcon = passed ? CheckCircle2 : processing ? Clock : executionError ? CircleAlert : XCircle;
-  const sampleSummary = run.data
-    ? t("candidate.assess.coding.sampleSummary", { passed: run.data.filter(isAccepted).length, total: run.data.length })
+  const resultStatus = result ? resolveCodingStatus(result.status?.id, t, false) : null;
+  const ResultIcon = resultStatus?.tone === "passed"
+    ? CheckCircle2
+    : resultStatus?.tone === "processing"
+      ? Clock
+      : resultStatus?.tone === "error"
+        ? CircleAlert
+        : XCircle;
+  const passedSampleCount = run.data ? run.data.filter(isAccepted).length : 0;
+  const totalSampleCount = run.data?.length ?? 0;
+  const allSamplesPassed = totalSampleCount > 0 && passedSampleCount === totalSampleCount;
+  const sampleSummary = run.data && totalSampleCount > 0
+    ? allSamplesPassed
+      ? t("candidate.assess.coding.sampleSummaryAllPassed", { passed: passedSampleCount, total: totalSampleCount })
+      : passedSampleCount > 0
+        ? t("candidate.assess.coding.sampleSummaryPartial", { passed: passedSampleCount, total: totalSampleCount })
+        : t("candidate.assess.coding.sampleSummaryNone", { total: totalSampleCount })
     : null;
   const customResult = custom.data;
-  const customAccepted = isAccepted(customResult);
+  const customStatus = customResult ? resolveCodingStatus(customResult.status?.id, t, true) : null;
   return (
     <div className="grid h-full min-h-0 min-w-0 gap-3 max-lg:grid-rows-[minmax(7.5rem,0.3fr)_minmax(0,1fr)] lg:grid-cols-[minmax(17rem,0.34fr)_minmax(0,1fr)] lg:grid-rows-1">
       <section className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)]">
@@ -139,7 +238,23 @@ export function CandidateCodingStudio({ submissionId, question, answer, locked, 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-semibold">{t("candidate.assess.coding.consoleHeading")}</h3>
               {sampleSummary && consoleTab === "samples" && (
-                <p role="status" className="text-sm font-medium text-[var(--color-primary)]">{sampleSummary}</p>
+                <span
+                  role="status"
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                    allSamplesPassed
+                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200/70"
+                      : passedSampleCount > 0
+                        ? "bg-amber-50 text-amber-800 border border-amber-200/70"
+                        : "bg-rose-50 text-rose-700 border border-rose-200/70"
+                  }`}
+                >
+                  {allSamplesPassed ? (
+                    <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                  ) : (
+                    <CircleAlert className="size-3.5" aria-hidden="true" />
+                  )}
+                  {sampleSummary}
+                </span>
               )}
             </div>
             <nav aria-label={t("candidate.assess.coding.consoleModesAria")} className="flex flex-wrap gap-2">
@@ -169,27 +284,25 @@ export function CandidateCodingStudio({ submissionId, question, answer, locked, 
                   })}
                 </nav>
                 <AssessmentError error={run.error} />
-                {run.isPending && <p role="status">{t("candidate.assess.coding.runningInSandbox")}</p>}
-                {result && (
+                {run.isPending && (
+                  <p role="status" className="inline-flex items-center gap-2 rounded-lg bg-slate-100 px-3 py-2 text-xs font-medium text-slate-700">
+                    <Loader2 className="size-3.5 animate-spin text-[var(--color-primary)]" aria-hidden="true" />
+                    {t("candidate.assess.coding.runningInSandbox")}
+                  </p>
+                )}
+                {result && resultStatus && (
                   <p
                     role="status"
-                    className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm ${
-                      passed
-                        ? "bg-emerald-50 text-emerald-800"
-                        : executionError || processing
-                          ? "bg-amber-50 text-amber-900"
+                    className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold ${
+                      resultStatus.tone === "passed"
+                        ? "bg-emerald-50 text-emerald-800 border border-emerald-200/70"
+                        : resultStatus.tone === "error" || resultStatus.tone === "processing"
+                          ? "bg-amber-50 text-amber-900 border border-amber-200/70"
                           : "bg-[var(--color-error-container)] text-[var(--color-on-error-container)]"
                     }`}
                   >
-                    <ResultIcon className="size-4" aria-hidden="true" />
-                    {passed
-                      ? t("candidate.assess.coding.statusPassed")
-                      : processing
-                        ? t("candidate.assess.coding.statusProcessing")
-                        : executionError
-                          ? t("candidate.assess.coding.statusExecError")
-                          : t("candidate.assess.coding.statusFailed")}{" "}
-                    · {result.status?.description}
+                    <ResultIcon className="size-4 shrink-0" aria-hidden="true" />
+                    {resultStatus.label}
                   </p>
                 )}
                 {sample && (
@@ -241,14 +354,21 @@ export function CandidateCodingStudio({ submissionId, question, answer, locked, 
                   {custom.isPending ? t("candidate.assess.coding.runningCustom") : t("candidate.assess.coding.runCustomButton")}
                 </Button>
                 <AssessmentError error={custom.error} />
-                {customResult && (
+                {customResult && customStatus && (
                   <p
                     role="status"
-                    className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm ${
-                      customAccepted ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900"
+                    className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold ${
+                      customStatus.tone === "passed"
+                        ? "bg-emerald-50 text-emerald-800 border border-emerald-200/70"
+                        : "bg-amber-50 text-amber-900 border border-amber-200/70"
                     }`}
                   >
-                    {customAccepted ? t("candidate.assess.coding.customCompleted") : t("candidate.assess.coding.customError")} · {customResult.status?.description}
+                    {customStatus.tone === "passed" ? (
+                      <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
+                    )}
+                    {customStatus.label}
                   </p>
                 )}
                 {customResult && (

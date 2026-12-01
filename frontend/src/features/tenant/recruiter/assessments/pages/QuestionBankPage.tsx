@@ -1,5 +1,6 @@
 import { useRecruitmentJob } from "../../jobs/components/JobRecruitmentWorkspace";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -19,7 +20,6 @@ import {
   Clock,
   Copy,
   Download,
-  ExternalLink,
   Eye,
   FolderOpen,
   Grid3x3,
@@ -27,19 +27,14 @@ import {
   Loader2,
   MoreVertical,
   Pencil,
-  Plus,
-  Save,
   Search,
   Shield,
   Sparkles,
   Star,
   Table2,
-  Trash2,
   UserRound,
   X,
 } from "lucide-react";
-import { getApiErrorMessage } from "@/lib/axios";
-import type { BankQuestionRequest } from "@/api/types/questionBank";
 import { questionBankApi } from "@/api/tenant/questionBankApi";
 import { AiQuestionGenerateDialog } from "../components/AiQuestionGenerateDialog";
 import { CreateManualAssessmentDialog } from "../components/CreateManualAssessmentDialog";
@@ -56,6 +51,8 @@ import { queryKeys } from "@/lib/query-keys";
 
 
 import { compareLocaleText, formatNumber, t as globalT, useLocale, useT, type TranslateFn } from "@/i18n";
+import { getTenantIdFromWindow } from "@/lib/tenant";
+import { getTenantTheme, getTenantThemeStyle } from "@/lib/tenantTheme";
 import { cn } from "@/lib/utils";
 import { toast } from "@/stores/toastStore";
 
@@ -244,7 +241,7 @@ function QuestionTableRowsSkeleton({ rows = 10 }: { rows?: number }) {
           <td className="w-24 px-3 py-3">
             <Skeleton className="h-5 w-16 rounded-full" />
           </td>
-          <td className="w-24 px-2 py-3 text-center">
+          <td className="w-32 px-2 py-3 text-center">
             <div className="flex items-center justify-center gap-0.5">
               <Skeleton className="size-7 rounded-lg" />
               <Skeleton className="size-7 rounded-lg" />
@@ -286,10 +283,221 @@ function QuestionCardsSkeleton({ count = 6 }: { count?: number }) {
   );
 }
 
+type QuestionRowActionMenuProps = {
+  row: BankRow;
+  isOpen: boolean;
+  onToggle: () => void;
+  onClose: () => void;
+  canApprove: boolean;
+  isApproving: boolean;
+  onApprove: () => void;
+  isFavorite: boolean;
+  onToggleFavorite: () => void;
+  editTo: string;
+  tenantThemeStyle: React.CSSProperties;
+  t: TranslateFn;
+};
+
+function QuestionRowActionMenu({
+  row,
+  isOpen,
+  onToggle,
+  onClose,
+  canApprove,
+  isApproving,
+  onApprove,
+  isFavorite,
+  onToggleFavorite,
+  editTo,
+  tenantThemeStyle,
+  t,
+}: QuestionRowActionMenuProps) {
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [coords, setCoords] = useState<{ top: number; left: number; openUp: boolean }>({
+    top: 0,
+    left: 0,
+    openUp: false,
+  });
+
+  useLayoutEffect(() => {
+    if (!isOpen || !triggerRef.current) return;
+
+    const updatePosition = () => {
+      const trigger = triggerRef.current;
+      if (!trigger) return;
+      const rect = trigger.getBoundingClientRect();
+      const menuWidth = 208;
+      const measuredHeight = menuRef.current?.offsetHeight ?? (canApprove ? 200 : 164);
+      const gap = 6;
+      const padding = 12;
+
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const spaceAbove = rect.top;
+      const openUp = spaceBelow < measuredHeight + gap && spaceAbove > spaceBelow;
+
+      const rawTop = openUp ? rect.top - measuredHeight - gap : rect.bottom + gap;
+      const top = Math.max(padding, Math.min(window.innerHeight - measuredHeight - padding, rawTop));
+      let left = rect.right - menuWidth;
+      left = Math.max(padding, Math.min(window.innerWidth - menuWidth - padding, left));
+
+      setCoords({ top, left, openUp });
+    };
+
+    updatePosition();
+    const frame = requestAnimationFrame(updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    window.addEventListener("resize", updatePosition);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", updatePosition, true);
+      window.removeEventListener("resize", updatePosition);
+    };
+  }, [isOpen, canApprove]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (triggerRef.current?.contains(target)) return;
+      if (menuRef.current?.contains(target)) return;
+      onClose();
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose();
+        triggerRef.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen, onClose]);
+
+  return (
+    <div className="relative" data-action-menu>
+      <Tooltip content={t("recruiter.assessments.common.actions.moreOptions")} side="top" disabled={isOpen}>
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-label={t("recruiter.assessments.common.actions.moreOptions")}
+          aria-haspopup="menu"
+          aria-expanded={isOpen}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggle();
+          }}
+          className={cn(
+            "flex size-7 items-center justify-center rounded-lg transition-colors cursor-pointer",
+            isOpen
+              ? "bg-slate-200 text-slate-900 dark:bg-slate-700 dark:text-white"
+              : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+          )}
+        >
+          <MoreVertical className="size-3.5" />
+        </button>
+      </Tooltip>
+
+      {isOpen &&
+        createPortal(
+          <div
+            ref={menuRef}
+            data-action-menu
+            role="menu"
+            style={{
+              ...tenantThemeStyle,
+              position: "fixed",
+              top: `${coords.top}px`,
+              left: `${coords.left}px`,
+              zIndex: 90,
+            }}
+            className={cn(
+              "tenant-workspace-theme w-52 rounded-2xl border border-slate-200/90 bg-white p-1.5 text-left text-xs shadow-2xl dark:border-slate-800 dark:bg-slate-900 animate-in fade-in-50 zoom-in-95",
+              coords.openUp ? "origin-bottom-right" : "origin-top-right"
+            )}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {canApprove && (
+              <button
+                type="button"
+                role="menuitem"
+                disabled={isApproving}
+                className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 transition-colors cursor-pointer font-semibold disabled:opacity-50"
+                onClick={() => {
+                  onApprove();
+                  onClose();
+                }}
+              >
+                <CheckCircle2 className="size-3.5 shrink-0" />
+                <span>{t("recruiter.assessments.bank.general.approveAction")}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              role="menuitem"
+              className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              onClick={() => {
+                void navigator.clipboard.writeText(row.question.questionText);
+                toast.success(t("recruiter.assessments.bank.general.copiedContentSuccess"));
+                onClose();
+              }}
+            >
+              <Copy className="size-3.5 shrink-0 text-slate-500" />
+              <span>{t("recruiter.assessments.bank.general.copyContent")}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              onClick={() => {
+                void navigator.clipboard.writeText(row.code);
+                toast.success(t("recruiter.assessments.bank.general.copiedCodeSuccess", { code: row.code }));
+                onClose();
+              }}
+            >
+              <Copy className="size-3.5 shrink-0 text-slate-500" />
+              <span>{t("recruiter.assessments.bank.jobBank.copyCodeQb")}</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              onClick={() => {
+                onToggleFavorite();
+                onClose();
+              }}
+            >
+              <Star className={cn("size-3.5 shrink-0", isFavorite && "fill-amber-500 text-amber-500")} />
+              <span>
+                {isFavorite ? t("recruiter.assessments.bank.general.unfavorite") : t("recruiter.assessments.bank.jobBank.markFavorite")}
+              </span>
+            </button>
+            <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+            <Link
+              to={editTo}
+              role="menuitem"
+              className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              onClick={onClose}
+            >
+              <Pencil className="size-3.5 shrink-0 text-amber-500" />
+              <span>{t("recruiter.assessments.common.actions.edit")}</span>
+            </Link>
+          </div>,
+          document.body
+        )}
+    </div>
+  );
+}
+
 export function QuestionBankPage() {
   const navigate = useNavigate();
   const t = useT();
   const locale = useLocale();
+  const tenantTheme = getTenantTheme(getTenantIdFromWindow() ?? "acme");
+  const tenantThemeStyle = getTenantThemeStyle(tenantTheme);
   const collections = getCollections(t);
   const difficultyLabelText = (level: Difficulty) => t(`recruiter.assessments.common.difficulty.${level}`);
   const job = useRecruitmentJob();
@@ -331,11 +539,6 @@ export function QuestionBankPage() {
   const [selected, setSelected] = useState<string[]>([]);
   const [favorites, setFavorites] = useState<Set<string>>(loadFavorites);
   const [activeKey, setActiveKey] = useState<string | null>(null);
-  const [isEditingQuestion, setIsEditingQuestion] = useState(false);
-  const [editPrompt, setEditPrompt] = useState("");
-  const [editPoints, setEditPoints] = useState(1);
-  const [editDifficulty, setEditDifficulty] = useState<"Easy" | "Medium" | "Hard">("Medium");
-  const [editOptions, setEditOptions] = useState<Array<{ id: number | string; optionText: string; correct: boolean }>>([]);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("content");
   const [menuKey, setMenuKey] = useState<string | null>(null);
   const [aiOpen, setAiOpen] = useState(false);
@@ -344,20 +547,16 @@ export function QuestionBankPage() {
   const [skillSearchQuery, setSkillSearchQuery] = useState("");
 
   useEffect(() => {
-    if (!activeDropdown && !menuKey) return;
+    if (!activeDropdown) return;
     const handlePointerDown = (event: PointerEvent) => {
       const target = event.target as HTMLElement;
-      if (activeDropdown && !target.closest("[data-dropdown-root]")) {
+      if (!target.closest("[data-dropdown-root]")) {
         setActiveDropdown(null);
-      }
-      if (menuKey && !target.closest("[data-action-menu]")) {
-        setMenuKey(null);
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setActiveDropdown(null);
-        setMenuKey(null);
       }
     };
     document.addEventListener("pointerdown", handlePointerDown);
@@ -366,7 +565,23 @@ export function QuestionBankPage() {
       document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [activeDropdown, menuKey]);
+  }, [activeDropdown]);
+
+  useEffect(() => {
+    if (!activeKey) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setActiveKey(null);
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [activeKey]);
 
   // Sync state with URL params on browser back/forward
   useEffect(() => {
@@ -506,49 +721,6 @@ export function QuestionBankPage() {
   const selectedRows = rows.filter((row) => selected.includes(row.key));
   const pageKeys = useMemo(() => pageRows.map((row) => row.key), [pageRows]);
   const allPageSelected = pageKeys.length > 0 && pageKeys.every((key) => selected.includes(key));
-
-  const startEditQuestion = (row: BankRow) => {
-    setEditPrompt(row.question.questionText);
-    setEditPoints(row.question.points || 1);
-    const diff = row.difficulty === "easy" ? "Easy" : row.difficulty === "hard" ? "Hard" : "Medium";
-    setEditDifficulty(diff);
-    setEditOptions(row.question.options.map((o) => ({ id: o.id, optionText: o.optionText, correct: o.correct })));
-    setIsEditingQuestion(true);
-    setDrawerTab("content");
-  };
-
-  const saveQuestionMutation = useMutation({
-    mutationFn: async () => {
-      if (!active) throw new Error("No active question");
-      if (!editPrompt.trim()) throw new Error("Nội dung câu hỏi không được để trống");
-
-      const payload: BankQuestionRequest = {
-        question: {
-          ...active.question,
-          questionText: editPrompt.trim(),
-          points: editPoints,
-          difficulty: editDifficulty,
-          options: editOptions.map((opt, idx) => ({
-            id: typeof opt.id === "number" ? opt.id : 0,
-            optionText: opt.optionText.trim(),
-            correct: opt.correct,
-            sequenceOrder: idx + 1,
-          })),
-        },
-        authoringMetadata: active.authoringMetadata ?? null,
-      };
-
-      return questionBankApi.update(active.question.id, payload);
-    },
-    onSuccess: async () => {
-      toast.success(t("recruiter.assessments.bank.general.updateQuestionSuccess"));
-      setIsEditingQuestion(false);
-      await client.invalidateQueries({ queryKey: queryKeys.assessments.all() });
-    },
-    onError: (err) => {
-      toast.error(getApiErrorMessage(err));
-    },
-  });
 
   const counts: Record<Collection, number> = {
     all: tests.data?.counts?.all ?? 0,
@@ -1405,7 +1577,7 @@ export function QuestionBankPage() {
             )}
 
             {view === "table" && (isInitialLoading || pageRows.length > 0) && (
-              <div className="w-full max-lg:overflow-x-auto lg:overflow-x-hidden">
+              <div className="w-full overflow-x-auto">
                 <table className="w-full table-fixed border-collapse text-left text-sm">
                   <thead>
                     <tr className="border-b border-slate-100 dark:border-slate-800/80 bg-slate-50/40 dark:bg-slate-800/20 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-on-surface-variant)]">
@@ -1421,7 +1593,7 @@ export function QuestionBankPage() {
                       <th className="px-3 py-3">{t("recruiter.assessments.bank.jobBank.colQuestionContent")}</th>
                       <th className="w-36 px-3 py-3">{t("recruiter.assessments.bank.jobBank.colSkill")}</th>
                       <th className="w-24 px-3 py-3">{t("recruiter.assessments.bank.jobBank.colDifficulty")}</th>
-                      <th className="w-24 px-2 py-3 text-center">{t("recruiter.assessments.bank.general.colActions")}</th>
+                      <th className="w-32 px-2 py-3 text-center">{t("recruiter.assessments.bank.general.colActions")}</th>
                     </tr>
                   </thead>
                   <tbody className={cn("divide-y divide-slate-100 dark:divide-slate-800/60 transition-opacity duration-200", (isTableRefreshing || isTableTransitioning) && "opacity-60")}>
@@ -1547,10 +1719,10 @@ export function QuestionBankPage() {
                                 {difficultyLabelText(row.difficulty)}
                               </span>
                             </td>
-                            <td className="w-24 px-2 py-2.5 text-center" onClick={(event) => event.stopPropagation()}>
+                            <td className="w-32 px-2 py-2.5 text-center" onClick={(event) => event.stopPropagation()}>
                               <div className={cn(
                                 "relative flex items-center justify-center gap-0.5 transition-opacity",
-                                menuKey === row.key ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-within:opacity-100"
+                                menuKey === row.key ? "opacity-100" : "opacity-80 group-hover:opacity-100 focus-within:opacity-100"
                               )}>
                                 {(row.testStatus === "DRAFT" || !row.testStatus) && (
                                   <Tooltip content={t("recruiter.assessments.bank.general.approveQuickTooltip")} side="top">
@@ -1587,70 +1759,20 @@ export function QuestionBankPage() {
                                     <Pencil className="size-3.5" />
                                   </Link>
                                 </Tooltip>
-                                <div className="relative" data-action-menu>
-                                  <Tooltip content={t("recruiter.assessments.common.actions.moreOptions")} side="top">
-                                    <button
-                                      type="button"
-                                      aria-label={t("recruiter.assessments.common.actions.moreOptions")}
-                                      onClick={() => setMenuKey(menuKey === row.key ? null : row.key)}
-                                      className={cn(
-                                        "flex size-7 items-center justify-center rounded-lg transition-colors cursor-pointer",
-                                        menuKey === row.key
-                                          ? "bg-slate-200 text-slate-900 dark:bg-slate-700 dark:text-white"
-                                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100"
-                                      )}
-                                    >
-                                      <MoreVertical className="size-3.5" />
-                                    </button>
-                                  </Tooltip>
-
-                                  {menuKey === row.key && (
-                                    <div className="absolute right-0 top-full mt-1.5 z-40 w-48 rounded-2xl bg-white dark:bg-slate-900 p-1.5 text-left text-xs shadow-xl border border-slate-200 dark:border-slate-800 animate-in fade-in-50 zoom-in-95">
-                                      {(row.testStatus === "DRAFT" || !row.testStatus) && (
-                                        <button
-                                          type="button"
-                                          className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 transition-colors cursor-pointer font-medium"
-                                          onClick={() => {
-                                            approveSingleMutation.mutate(row.question.id);
-                                            setMenuKey(null);
-                                          }}
-                                        >
-                                          <CheckCircle2 className="size-3.5" /> {t("recruiter.assessments.bank.general.approveAction")}
-                                        </button>
-                                      )}
-                                      <button
-                                        type="button"
-                                        className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                                        onClick={() => { void navigator.clipboard.writeText(row.question.questionText); setMenuKey(null); }}
-                                      >
-                                        <Copy className="size-3.5 text-slate-500" /> {t("recruiter.assessments.bank.general.copyContent")}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                                        onClick={() => { void navigator.clipboard.writeText(row.code); setMenuKey(null); }}
-                                      >
-                                        <Copy className="size-3.5 text-slate-500" /> {t("recruiter.assessments.bank.jobBank.copyCodeQb")}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                                        onClick={() => { toggleFavorite(row.key); setMenuKey(null); }}
-                                      >
-                                        <Star className={cn("size-3.5", favorites.has(row.key) && "fill-amber-500 text-amber-500")} />
-                                        {favorites.has(row.key) ? t("recruiter.assessments.bank.general.unfavorite") : t("recruiter.assessments.bank.jobBank.markFavorite")}
-                                      </button>
-                                      <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
-                                      <Link
-                                        to={questionPath(row)}
-                                        className="flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                                        onClick={() => setMenuKey(null)}
-                                      >
-                                        <Pencil className="size-3.5 text-amber-500" /> {t("recruiter.assessments.common.actions.edit")}
-                                      </Link>
-                                    </div>
-                                  )}
-                                </div>
+                                <QuestionRowActionMenu
+                                  row={row}
+                                  isOpen={menuKey === row.key}
+                                  onToggle={() => setMenuKey(menuKey === row.key ? null : row.key)}
+                                  onClose={() => setMenuKey(null)}
+                                  canApprove={row.testStatus === "DRAFT" || !row.testStatus}
+                                  isApproving={approveSingleMutation.isPending}
+                                  onApprove={() => approveSingleMutation.mutate(row.question.id)}
+                                  isFavorite={favorites.has(row.key)}
+                                  onToggleFavorite={() => toggleFavorite(row.key)}
+                                  editTo={questionPath(row)}
+                                  tenantThemeStyle={tenantThemeStyle}
+                                  t={t}
+                                />
                               </div>
                             </td>
                           </tr>
@@ -1864,18 +1986,19 @@ export function QuestionBankPage() {
         </div>
       </div>
 
-      {active && (
-        <>
+      {active && createPortal(
+        <div
+          className="tenant-workspace-theme fixed inset-0 z-[80]"
+          style={tenantThemeStyle}
+          data-lenis-prevent
+        >
           <button
             type="button"
             aria-label={t("recruiter.assessments.bank.general.drawerCloseOverlayAria")}
-            className="fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-sm"
-            onClick={() => {
-              setActiveKey(null);
-              setIsEditingQuestion(false);
-            }}
+            className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px]"
+            onClick={() => setActiveKey(null)}
           />
-          <aside className="fixed inset-y-0 right-0 z-50 flex w-full max-w-[540px] flex-col bg-[var(--color-surface-card)] shadow-2xl" aria-label={t("recruiter.assessments.bank.general.drawerAria")}>
+          <aside className="fixed inset-y-0 right-0 flex w-full max-w-[540px] flex-col bg-[var(--color-surface-card)] shadow-2xl" aria-label={t("recruiter.assessments.bank.general.drawerAria")}>
             <div className="flex items-center justify-between gap-3 border-b border-slate-200/80 bg-slate-50/70 px-5 py-4 dark:border-slate-800 dark:bg-slate-900/60">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="rounded-lg bg-blue-50 px-2.5 py-1 font-mono text-xs font-bold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
@@ -1885,19 +2008,11 @@ export function QuestionBankPage() {
                   <span className={cn("size-1.5 rounded-full", statusMeta(active.testStatus, t).dot)} />
                   {statusMeta(active.testStatus, t).label}
                 </span>
-                {isEditingQuestion && (
-                  <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 border border-amber-200/60">
-                    Đang chỉnh sửa
-                  </span>
-                )}
               </div>
               <button
                 type="button"
                 aria-label={t("recruiter.assessments.bank.general.drawerCloseAria")}
-                onClick={() => {
-                  setActiveKey(null);
-                  setIsEditingQuestion(false);
-                }}
+                onClick={() => setActiveKey(null)}
                 className="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors"
               >
                 <X className="size-4" />
@@ -1924,149 +2039,15 @@ export function QuestionBankPage() {
                 </button>
               ))}
             </div>
-            <div className="flex-1 space-y-5 overflow-y-auto p-5">
+            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-5">
               {drawerTab === "content" && (
                 <>
-                  {isEditingQuestion ? (
-                    <div className="space-y-4">
-                      <div className="space-y-1.5">
-                        <label className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                          {t("recruiter.assessments.bank.general.promptLabel")} *
-                        </label>
-                        <textarea
-                          rows={4}
-                          value={editPrompt}
-                          onChange={(e) => setEditPrompt(e.target.value)}
-                          className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-900 shadow-2xs outline-none focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary)]/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                          placeholder="Nhập nội dung câu hỏi..."
-                        />
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-3">
-                        <div className="space-y-1">
-                          <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                            {t("recruiter.assessments.bank.general.pointsCardLabel")}
-                          </label>
-                          <input
-                            type="number"
-                            min={1}
-                            max={100}
-                            value={editPoints}
-                            onChange={(e) => setEditPoints(Math.max(1, Number(e.target.value) || 1))}
-                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-2xs outline-none focus:border-[var(--color-primary)] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                            {t("recruiter.assessments.bank.general.pointsDifficultyCardLabel")}
-                          </label>
-                          <select
-                            value={editDifficulty}
-                            onChange={(e) => setEditDifficulty(e.target.value as "Easy" | "Medium" | "Hard")}
-                            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-2xs outline-none focus:border-[var(--color-primary)] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                          >
-                            <option value="Easy">Dễ (Easy)</option>
-                            <option value="Medium">Trung bình (Medium)</option>
-                            <option value="Hard">Khó (Hard)</option>
-                          </select>
-                        </div>
-                      </div>
-
-                      {editOptions.length > 0 && (
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between">
-                            <label className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                              {t("recruiter.assessments.bank.general.optionsLabel")} (Chọn đáp án đúng)
-                            </label>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setEditOptions((prev) => [
-                                  ...prev,
-                                  { id: `temp-${Date.now()}`, optionText: "", correct: false },
-                                ])
-                              }
-                              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-primary)] hover:underline"
-                            >
-                              <Plus className="size-3.5" /> Thêm lựa chọn
-                            </button>
-                          </div>
-                          <div className="space-y-2">
-                            {editOptions.map((opt, idx) => (
-                              <div
-                                key={opt.id}
-                                className={cn(
-                                  "flex items-center gap-2 rounded-xl border p-2.5 transition-all",
-                                  opt.correct
-                                    ? "border-emerald-300 bg-emerald-50/60 dark:border-emerald-800 dark:bg-emerald-950/30"
-                                    : "border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800"
-                                )}
-                              >
-                                <button
-                                  type="button"
-                                  title={opt.correct ? "Đáp án đúng" : "Đánh dấu là đáp án đúng"}
-                                  onClick={() => {
-                                    setEditOptions((prev) =>
-                                      prev.map((o, i) => ({
-                                        ...o,
-                                        correct: i === idx,
-                                      }))
-                                    );
-                                  }}
-                                  className={cn(
-                                    "grid size-6 shrink-0 place-items-center rounded-full transition-colors cursor-pointer",
-                                    opt.correct
-                                      ? "bg-emerald-600 text-white"
-                                      : "border border-slate-300 text-slate-400 hover:border-emerald-500 hover:text-emerald-600"
-                                  )}
-                                >
-                                  {opt.correct ? <Check className="size-3.5" /> : <span className="text-[11px] font-semibold">{String.fromCharCode(65 + idx)}</span>}
-                                </button>
-                                <input
-                                  type="text"
-                                  value={opt.optionText}
-                                  onChange={(e) => {
-                                    const val = e.target.value;
-                                    setEditOptions((prev) =>
-                                      prev.map((o, i) => (i === idx ? { ...o, optionText: val } : o))
-                                    );
-                                  }}
-                                  placeholder={`Lựa chọn ${String.fromCharCode(65 + idx)}`}
-                                  className="min-w-0 flex-1 bg-transparent text-sm text-slate-900 outline-none dark:text-slate-100"
-                                />
-                                {editOptions.length > 2 && (
-                                  <button
-                                    type="button"
-                                    onClick={() => setEditOptions((prev) => prev.filter((_, i) => i !== idx))}
-                                    className="p-1 text-slate-400 hover:text-rose-600"
-                                    title="Xóa lựa chọn"
-                                  >
-                                    <Trash2 className="size-4" />
-                                  </button>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      <div className="pt-2 text-right">
-                        <Link
-                          to={questionPath(active)}
-                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-                        >
-                          <ExternalLink className="size-3.5" /> Mở trình soạn thảo nâng cao
-                        </Link>
-                      </div>
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{t("recruiter.assessments.bank.general.promptLabel")}</p>
+                    <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 text-sm leading-relaxed text-slate-900 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-100">
+                      {active.question.questionText}
                     </div>
-                  ) : (
-                    <>
-                      <div className="space-y-1.5">
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{t("recruiter.assessments.bank.general.promptLabel")}</p>
-                        <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 text-sm leading-relaxed text-slate-900 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-100">
-                          {active.question.questionText}
-                        </div>
-                      </div>
+                  </div>
                       {active.question.options.length > 0 && (
                         <div className="space-y-2">
                           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{t("recruiter.assessments.bank.general.optionsLabel")}</p>
@@ -2160,8 +2141,6 @@ export function QuestionBankPage() {
                           <p>{t("recruiter.assessments.bank.general.publishedLockWarning", { title: active.testTitle })}</p>
                         </div>
                       )}
-                    </>
-                  )}
                 </>
               )}
               {drawerTab === "usage" && (
@@ -2258,74 +2237,41 @@ export function QuestionBankPage() {
               )}
             </div>
             <div className="border-t border-slate-200/80 bg-slate-50/70 px-5 py-4 dark:border-slate-800 dark:bg-slate-900/60">
-              {isEditingQuestion ? (
-                <div className="flex items-center gap-2.5">
-                  <button
-                    type="button"
-                    disabled={saveQuestionMutation.isPending}
-                    onClick={() => saveQuestionMutation.mutate()}
-                    className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50 transition-colors cursor-pointer"
-                  >
-                    {saveQuestionMutation.isPending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-                    Lưu thay đổi
-                  </button>
-                  <button
-                    type="button"
-                    disabled={saveQuestionMutation.isPending}
-                    onClick={() => setIsEditingQuestion(false)}
-                    className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 transition-colors cursor-pointer"
-                  >
-                    Hủy
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <div className="mb-3 flex items-center justify-between">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void navigator.clipboard.writeText(active.question.questionText);
-                        toast.success(t("recruiter.assessments.bank.general.copiedContentSuccess"));
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-200/60 dark:text-slate-400 dark:hover:bg-slate-800"
-                    >
-                      <Copy className="size-3.5" /> {t("recruiter.assessments.common.actions.copy")}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => toggleFavorite(active.key)}
-                      className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/40"
-                    >
-                      <Star className={cn("size-3.5", favorites.has(active.key) && "fill-amber-500")} />
-                      {favorites.has(active.key) ? t("recruiter.assessments.bank.general.favorited") : t("recruiter.assessments.bank.general.favorite")}
-                    </button>
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    {(active.testStatus === "DRAFT" || !active.testStatus) && (
-                      <button
-                        type="button"
-                        disabled={approveSingleMutation.isPending}
-                        onClick={() => approveSingleMutation.mutate(active.question.id)}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors cursor-pointer"
-                      >
-                        <CheckCircle2 className="size-4" />
-                        {t("recruiter.assessments.bank.general.approveDetailBtn")}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => startEditQuestion(active)}
-                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--color-primary)] px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:opacity-95 transition-opacity cursor-pointer"
-                    >
-                      <Pencil className="size-4" />
-                      {t("recruiter.assessments.bank.general.editQuestionBtn")}
-                    </button>
-                  </div>
-                </>
+              <div className={cn("flex items-center justify-between", (active.testStatus === "DRAFT" || !active.testStatus) && "mb-3")}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(active.question.questionText);
+                    toast.success(t("recruiter.assessments.bank.general.copiedContentSuccess"));
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-200/60 dark:text-slate-400 dark:hover:bg-slate-800 cursor-pointer"
+                >
+                  <Copy className="size-3.5" /> {t("recruiter.assessments.common.actions.copy")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleFavorite(active.key)}
+                  className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/40 cursor-pointer"
+                >
+                  <Star className={cn("size-3.5", favorites.has(active.key) && "fill-amber-500")} />
+                  {favorites.has(active.key) ? t("recruiter.assessments.bank.general.favorited") : t("recruiter.assessments.bank.general.favorite")}
+                </button>
+              </div>
+              {(active.testStatus === "DRAFT" || !active.testStatus) && (
+                <button
+                  type="button"
+                  disabled={approveSingleMutation.isPending}
+                  onClick={() => approveSingleMutation.mutate(active.question.id)}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors cursor-pointer"
+                >
+                  <CheckCircle2 className="size-4" />
+                  {t("recruiter.assessments.bank.general.approveDetailBtn")}
+                </button>
               )}
             </div>
           </aside>
-        </>
+        </div>,
+        document.body
       )}
       <AiQuestionGenerateDialog
         open={aiOpen}
