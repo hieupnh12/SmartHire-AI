@@ -636,9 +636,16 @@ export const recruiterAssessmentsJa = {
     objectiveDurationTooltip:
       "設定時間が経過すると選択式パートを自動的にロックします。全体時間と共有する場合は空欄にしてください。",
     objectiveDurationPlaceholder: "個別制限なし",
-    automationSectionTitle: "テスト配布ルール (Automation & Delivery)",
+    automationSectionTitle: "テスト配布・監視ルール",
     automationSectionTooltip:
-      "採用フローの進行に合わせてテスト配布を自動化します。",
+      "テストの配布方法（自動・手動）および受験時の監視レベルを設定します。",
+    deliveryAutoTitle: "ステージ移行時に自動配布する",
+    deliveryAutoDesc: "候補者が技術試験ステージに移行すると自動生成して配布し、標準ブラウザ監視を適用します。",
+    deliveryManualTitle: "採用担当者が手動で配布する",
+    deliveryManualDesc: "配布タイミングや問題を個別に選択でき、QR/Meetによる厳格なリアルタイム監視も有効化できます。",
+    deliveryModeBadgeAuto: "自動配布",
+    deliveryModeBadgeManualStandard: "手動 · 標準監視",
+    deliveryModeBadgeManualStrict: "手動 · QR/Meet監視",
     autoAssignLabel: "技術試験ステージ移行時にテストを自動配布する",
     autoAssignTooltip:
       "応募者が技術試験ステージに移行すると、問題バンクから設定比率通りに問題を抽出し、専用のテストを自動生成して配布します。",
@@ -651,7 +658,7 @@ export const recruiterAssessmentsJa = {
       "自動配布とリアルタイム監視（Strict Live Proctoring）は同時に有効化できません。",
     autoGradingProctorGuardNote:
       "不正防止セーフガード有効: 不正検知アラートが発生した解答や監視員により中止された試験は自動確定されず、採用担当者の手動確認へ保留されます。",
-    gradingSectionTitle: "採点・結果通知ルール (Grading & Delivery)",
+    gradingSectionTitle: "採点・結果通知ルール",
     gradingSectionTooltip:
       "採点後の結果公開方式（AI採点後すぐ自動送信するか、採用担当者の承認を待つか）を設定します。",
     autoGradingLabel: "自動採点後に応募者へ結果を自動通知する",
@@ -968,6 +975,7 @@ export const recruiterAssessmentsJa = {
       approveDetailBtn: "バンクに承認（準備完了）",
       updateQuestionSuccess: "問題を更新しました！",
       copiedContentSuccess: "問題文をコピーしました！",
+      copiedCodeSuccess: "コード {code} をコピーしました！",
     },
     jobBank: {
       quickCreateBtn: "クイック生成",

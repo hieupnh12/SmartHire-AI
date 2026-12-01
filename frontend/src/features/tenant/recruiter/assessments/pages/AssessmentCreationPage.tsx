@@ -76,22 +76,22 @@ export function AssessmentCreationPage() {
   }, []);
 
   return (
-    <section className="space-y-6 text-[#101828] dark:text-slate-100">
+    <section className="space-y-4 text-[#101828] dark:text-slate-100">
       {/* Tầng 1: Sub-nav chính của Job */}
       <AssessmentSubNav jobId={job.id} activeTab="config" />
 
       {/* Tầng 2: Master-Detail Setting Layout (Chuẩn SaaS Google / Notion) */}
-      <div className="flex flex-col md:flex-row items-start gap-6">
+      <div className="flex flex-col md:flex-row items-start gap-4 lg:gap-5">
         {/* Menu điều hướng dọc bên trái (Left Sidebar) - Di chuyển mượt mà đi theo màn hình khi cuộn */}
         <aside
           className={cn(
-            "w-full md:w-48 lg:w-52 shrink-0 transition-all duration-300",
+            "w-full md:w-44 lg:w-48 shrink-0 transition-all duration-300",
             "md:sticky md:top-[128px] md:self-start md:max-h-[calc(100vh-9.5rem)] md:overflow-y-auto md:scrollbar-thin",
           )}
         >
           <div
             className={cn(
-              "space-y-3 rounded-2xl border bg-white p-2.5 transition-all duration-300 dark:bg-slate-900",
+              "space-y-2.5 rounded-2xl border bg-white p-2 transition-all duration-300 dark:bg-slate-900",
               isScrolled
                 ? "border-slate-300/90 shadow-md shadow-slate-200/60 dark:border-slate-700 dark:shadow-black/40"
                 : "border-slate-200/80 shadow-2xs dark:border-slate-800",
@@ -99,7 +99,7 @@ export function AssessmentCreationPage() {
           >
             {configNavGroups.map((group) => (
               <div key={group.groupTitleKey} className="space-y-1">
-                <div className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#667085] dark:text-slate-400">
+                <div className="px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#667085] dark:text-slate-400">
                   {t(group.groupTitleKey)}
                 </div>
                 <div className="space-y-0.5">
@@ -112,7 +112,7 @@ export function AssessmentCreationPage() {
                         type="button"
                         onClick={() => setSection(item.id)}
                         className={cn(
-                          "w-full flex items-center gap-2.5 rounded-xl px-3 py-2 text-left transition-all cursor-pointer group",
+                          "w-full flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-all cursor-pointer group",
                           isActive
                             ? "bg-[var(--color-primary-soft)] text-[var(--color-primary-hover)] font-semibold shadow-2xs"
                             : "text-[#475467] hover:bg-slate-50 hover:text-[#101828] dark:text-slate-400 dark:hover:bg-slate-800/50 dark:hover:text-white",

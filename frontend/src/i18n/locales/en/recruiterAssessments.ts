@@ -638,9 +638,16 @@ export const recruiterAssessmentsEn = {
     objectiveDurationTooltip:
       "Automatically locks the objective section when its timer expires. Leave blank to share the total duration.",
     objectiveDurationPlaceholder: "No separate limit",
-    automationSectionTitle: "Assignment Rules (Automation & Delivery)",
+    automationSectionTitle: "Delivery & Proctoring Rules",
     automationSectionTooltip:
-      "Automate test delivery as candidates progress through the hiring pipeline.",
+      "Configure how assessments are delivered (Auto or Manual) and the proctoring level enforced during the exam.",
+    deliveryAutoTitle: "Auto-assign upon entering Assessment",
+    deliveryAutoDesc: "Automatically generates and sends tests when candidates enter Assessment with standard browser proctoring.",
+    deliveryManualTitle: "Manual assignment by recruiter",
+    deliveryManualDesc: "Recruiters choose or schedule tests manually; supports enabling strict 45° live QR/Meet proctoring.",
+    deliveryModeBadgeAuto: "Auto-assign",
+    deliveryModeBadgeManualStandard: "Manual · Standard",
+    deliveryModeBadgeManualStrict: "Manual · QR/Meet Proctor",
     autoAssignLabel: "Automatically assign assessment when entering Assessment stage",
     autoAssignTooltip:
       "Automatically draws questions from the Question Bank according to your configured weights to generate a unique test for each candidate entering Assessment.",
@@ -970,6 +977,7 @@ export const recruiterAssessmentsEn = {
       approveDetailBtn: "Approve to Bank (Ready)",
       updateQuestionSuccess: "Question updated successfully!",
       copiedContentSuccess: "Question content copied!",
+      copiedCodeSuccess: "Copied code {code}!",
     },
     jobBank: {
       quickCreateBtn: "Quick Create",

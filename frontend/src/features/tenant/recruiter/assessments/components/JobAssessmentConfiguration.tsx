@@ -211,7 +211,7 @@ function buildEssayPresets(
 }
 
 const inputClass = "mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-[13px] font-normal text-[#101828] transition-all focus:border-[var(--color-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)]/20 dark:border-slate-700 dark:bg-slate-900 dark:text-white";
-const cardClass = "rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xs dark:border-slate-800 dark:bg-slate-900";
+const cardClass = "rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900";
 
 export type JobAssessmentConfigProps = {
   activeSubTab?: "general" | "exercise";
@@ -432,10 +432,10 @@ export function ConfigurationForm({
     );
 
   return (
-    <form noValidate onSubmit={save(false)} className="space-y-6">
+    <form noValidate onSubmit={save(false)} className="space-y-4">
       <div className={cardClass}>
         {hideInternalTabs ? (
-          <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between border-b border-slate-200/80 pb-4 dark:border-slate-800">
+          <div className="mb-4 flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between border-b border-slate-200/80 pb-3 dark:border-slate-800">
             <div>
               <h2 className="text-[18px] font-bold tracking-tight text-[#101828] dark:text-white">
                 {tab === "general"
@@ -480,7 +480,7 @@ export function ConfigurationForm({
           </div>
         ) : (
           <>
-            <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between border-b border-slate-200/80 pb-4 dark:border-slate-800">
+            <div className="mb-4 flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between border-b border-slate-200/80 pb-3 dark:border-slate-800">
               <div>
                 <h2 className="text-xl font-bold tracking-tight text-[#101828] dark:text-white">{t("recruiter.assessments.config.assessmentConfigHeading")}</h2>
                 <p className="mt-1 text-[12px] text-[#667085] dark:text-slate-400">
@@ -519,7 +519,7 @@ export function ConfigurationForm({
             </div>
 
             {/* Sub-tabs */}
-            <div className="mb-6 flex gap-2 border-b border-slate-200/80 pb-2 dark:border-slate-800" role="tablist" aria-label={t("recruiter.assessments.config.assessmentConfigHeading")}>
+            <div className="mb-4 flex gap-2 border-b border-slate-200/80 pb-2 dark:border-slate-800" role="tablist" aria-label={t("recruiter.assessments.config.assessmentConfigHeading")}>
               {([
                 { id: "general", label: t("recruiter.assessments.config.generalSettingsTitle"), icon: Settings2 },
                 { id: "exercise", label: t("recruiter.assessments.config.exerciseStructureTitle"), icon: ClipboardList },
@@ -553,44 +553,28 @@ export function ConfigurationForm({
           role="tabpanel"
           aria-labelledby="assessment-config-tab-general"
           hidden={tab !== "general"}
-          className="space-y-6"
+          className="space-y-4"
         >
           {!jobSkills.length && (
-            <div className="flex items-center gap-2 rounded-xl bg-amber-50 p-3.5 text-[13px] text-amber-800 border border-amber-200/80 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900/60" role="alert">
+            <div className="flex items-center gap-2 rounded-xl bg-amber-50 p-3 text-[13px] text-amber-800 border border-amber-200/80 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900/60" role="alert">
               <AlertCircle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
               <span>{t("recruiter.assessments.config.noSkillsWarning")}</span>
             </div>
           )}
 
-          {/* Khối 1: Tiêu chuẩn đạt & Điểm số */}
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900/80">
-            <div className="mb-4 flex items-center gap-3 border-b border-slate-100 pb-3 dark:border-slate-800">
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[var(--color-primary-soft)] text-[var(--color-primary)] border border-[var(--color-primary)]/25">
-                <Target className="size-4" aria-hidden="true" />
-              </div>
-              <div className="flex items-center gap-1.5">
-                <h3 className="text-sm font-bold text-[#101828] dark:text-white">
-                  {t("recruiter.assessments.config.passingSectionTitle")}
-                </h3>
-                <Tooltip
-                  content={t("recruiter.assessments.config.passingSectionTooltip")}
-                  side="top"
-                >
-                  <span className="inline-flex cursor-help items-center text-slate-400 hover:text-[var(--color-primary)] transition-colors">
-                    <HelpCircle className="size-3.5" aria-hidden="true" />
-                  </span>
-                </Tooltip>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-              <div className="space-y-1.5">
+          <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
+            {/* Khối 1: Tiêu chuẩn đạt & Điểm số */}
+            <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900/80">
+              <div className="mb-3 flex items-center gap-2.5 border-b border-slate-100 pb-2.5 dark:border-slate-800">
+                <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[var(--color-primary-soft)] text-[var(--color-primary)] border border-[var(--color-primary)]/25">
+                  <Target className="size-4" aria-hidden="true" />
+                </div>
                 <div className="flex items-center gap-1.5">
-                  <label className="block text-[13px] font-semibold text-[#344054] dark:text-slate-200">
-                    {t("recruiter.assessments.config.passingPercentLabel")}
-                  </label>
+                  <h3 className="text-sm font-bold text-[#101828] dark:text-white">
+                    {t("recruiter.assessments.config.passingSectionTitle")}
+                  </h3>
                   <Tooltip
-                    content={t("recruiter.assessments.config.passingPercentTooltip")}
+                    content={t("recruiter.assessments.config.passingSectionTooltip")}
                     side="top"
                   >
                     <span className="inline-flex cursor-help items-center text-slate-400 hover:text-[var(--color-primary)] transition-colors">
@@ -598,89 +582,88 @@ export function ConfigurationForm({
                     </span>
                   </Tooltip>
                 </div>
-                <div className="relative">
-                  <input
-                    type="number"
-                    {...register("passingPercent", { valueAsNumber: true })}
-                    min={0}
-                    max={100}
-                    placeholder="70"
-                    className={cn(inputClass, "pr-8 font-semibold text-base")}
-                  />
-                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">
-                    %
-                  </span>
-                </div>
-                {errors.passingPercent && (
-                  <span className="text-xs text-[var(--color-error)]">{errors.passingPercent.message}</span>
-                )}
               </div>
 
-              {/* Box Preview điểm đạt trực quan */}
-              <div className="flex flex-col justify-between rounded-xl border border-[var(--color-primary)]/20 bg-[var(--color-primary-soft)]/50 p-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-[var(--color-primary-hover)]">
-                    {t("recruiter.assessments.config.passingPreviewTitle")}
-                  </span>
-                  <span className="rounded-full bg-[var(--color-primary-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--color-primary-hover)]">
-                    {passingPercent}%
-                  </span>
-                </div>
-                <div className="my-2.5">
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="text-2xl font-extrabold text-[var(--color-primary)]">
-                      {minRequiredPoints}
-                    </span>
-                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                      {t("recruiter.assessments.config.passingPreviewDenominator", { total })}
-                    </span>
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 items-center">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-1.5">
+                    <label className="block text-[13px] font-semibold text-[#344054] dark:text-slate-200">
+                      {t("recruiter.assessments.config.passingPercentLabel")}
+                    </label>
+                    <Tooltip
+                      content={t("recruiter.assessments.config.passingPercentTooltip")}
+                      side="top"
+                    >
+                      <span className="inline-flex cursor-help items-center text-slate-400 hover:text-[var(--color-primary)] transition-colors">
+                        <HelpCircle className="size-3.5" aria-hidden="true" />
+                      </span>
+                    </Tooltip>
                   </div>
-                  {/* Progress bar */}
-                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[var(--color-primary)]/20">
-                    <div
-                      className="h-full rounded-full bg-[var(--color-primary)] transition-all duration-300"
-                      style={{ width: `${Math.min(100, Math.max(0, Number(passingPercent) || 0))}%` }}
+                  <div className="relative">
+                    <input
+                      type="number"
+                      {...register("passingPercent", { valueAsNumber: true })}
+                      min={0}
+                      max={100}
+                      placeholder="70"
+                      className={cn(inputClass, "pr-8 font-semibold text-base")}
                     />
+                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">
+                      %
+                    </span>
                   </div>
+                  {errors.passingPercent && (
+                    <span className="text-xs text-[var(--color-error)]">{errors.passingPercent.message}</span>
+                  )}
                 </div>
-                <p className="text-[11px] text-[var(--color-primary-hover)]/85">
-                  {t("recruiter.assessments.config.passingPreviewPrefix")}
-                  <strong>{t("recruiter.assessments.config.passingPreviewPoints", { points: minRequiredPoints })}</strong>
-                  {t("recruiter.assessments.config.passingPreviewSuffix")}
-                </p>
+
+                {/* Box Preview điểm đạt trực quan */}
+                <div className="flex flex-col justify-between rounded-xl border border-[var(--color-primary)]/20 bg-[var(--color-primary-soft)]/50 p-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold text-[var(--color-primary-hover)]">
+                      {t("recruiter.assessments.config.passingPreviewTitle")}
+                    </span>
+                    <span className="rounded-full bg-[var(--color-primary-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--color-primary-hover)]">
+                      {passingPercent}%
+                    </span>
+                  </div>
+                  <div className="my-1.5">
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="text-xl font-extrabold text-[var(--color-primary)]">
+                        {minRequiredPoints}
+                      </span>
+                      <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                        {t("recruiter.assessments.config.passingPreviewDenominator", { total })}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-primary)]/20">
+                      <div
+                        className="h-full rounded-full bg-[var(--color-primary)] transition-all duration-300"
+                        style={{ width: `${Math.min(100, Math.max(0, Number(passingPercent) || 0))}%` }}
+                      />
+                    </div>
+                  </div>
+                  <p className="text-[11px] leading-snug text-[var(--color-primary-hover)]/85">
+                    {t("recruiter.assessments.config.passingPreviewPrefix")}
+                    <strong>{t("recruiter.assessments.config.passingPreviewPoints", { points: minRequiredPoints })}</strong>
+                    {t("recruiter.assessments.config.passingPreviewSuffix")}
+                  </p>
+                </div>
               </div>
             </div>
-          </div>
 
-          {/* Khối 2: Quản lý thời lượng làm bài */}
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900/80">
-            <div className="mb-4 flex items-center gap-3 border-b border-slate-100 pb-3 dark:border-slate-800">
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400 border border-amber-100 dark:border-amber-900/50">
-                <Clock className="size-4" aria-hidden="true" />
-              </div>
-              <div className="flex items-center gap-1.5">
-                <h3 className="text-sm font-bold text-[#101828] dark:text-white">
-                  {t("recruiter.assessments.config.timeLimitSectionTitle")}
-                </h3>
-                <Tooltip
-                  content={t("recruiter.assessments.config.timeLimitSectionTooltip")}
-                  side="top"
-                >
-                  <span className="inline-flex cursor-help items-center text-slate-400 hover:text-amber-600 transition-colors">
-                    <HelpCircle className="size-3.5" aria-hidden="true" />
-                  </span>
-                </Tooltip>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-              <div className="space-y-1.5">
+            {/* Khối 2: Quản lý thời lượng làm bài */}
+            <div className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900/80">
+              <div className="mb-3 flex items-center gap-2.5 border-b border-slate-100 pb-2.5 dark:border-slate-800">
+                <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400 border border-amber-100 dark:border-amber-900/50">
+                  <Clock className="size-4" aria-hidden="true" />
+                </div>
                 <div className="flex items-center gap-1.5">
-                  <label className="block text-[13px] font-semibold text-[#344054] dark:text-slate-200">
-                    {t("recruiter.assessments.config.totalDurationLabel")}
-                  </label>
+                  <h3 className="text-sm font-bold text-[#101828] dark:text-white">
+                    {t("recruiter.assessments.config.timeLimitSectionTitle")}
+                  </h3>
                   <Tooltip
-                    content={t("recruiter.assessments.config.totalDurationTooltip")}
+                    content={t("recruiter.assessments.config.timeLimitSectionTooltip")}
                     side="top"
                   >
                     <span className="inline-flex cursor-help items-center text-slate-400 hover:text-amber-600 transition-colors">
@@ -688,32 +671,16 @@ export function ConfigurationForm({
                     </span>
                   </Tooltip>
                 </div>
-                <div className="relative">
-                  <input
-                    type="number"
-                    {...register("durationMinutes", { valueAsNumber: true })}
-                    min={1}
-                    max={480}
-                    placeholder="45"
-                    className={cn(inputClass, "pr-14 font-semibold text-base")}
-                  />
-                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
-                    {t("recruiter.assessments.common.minutesUnit")}
-                  </span>
-                </div>
-                {errors.durationMinutes && (
-                  <span className="text-xs text-[var(--color-error)]">{errors.durationMinutes.message}</span>
-                )}
               </div>
 
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <div className="space-y-1">
                   <div className="flex items-center gap-1.5">
                     <label className="block text-[13px] font-semibold text-[#344054] dark:text-slate-200">
-                      {t("recruiter.assessments.config.objectiveDurationLabel")}
+                      {t("recruiter.assessments.config.totalDurationLabel")}
                     </label>
                     <Tooltip
-                      content={t("recruiter.assessments.config.objectiveDurationTooltip")}
+                      content={t("recruiter.assessments.config.totalDurationTooltip")}
                       side="top"
                     >
                       <span className="inline-flex cursor-help items-center text-slate-400 hover:text-amber-600 transition-colors">
@@ -721,65 +688,86 @@ export function ConfigurationForm({
                       </span>
                     </Tooltip>
                   </div>
-                  <span className="text-[11px] font-medium text-slate-400">{t("recruiter.assessments.common.optional")}</span>
-                </div>
-                <div className="relative">
-                  <input
-                    type="number"
-                    min={1}
-                    {...register("objectiveDurationMinutes", {
-                      setValueAs: (value) => (value === "" || value == null ? null : Number(value)),
-                    })}
-                    placeholder={t("recruiter.assessments.config.objectiveDurationPlaceholder")}
-                    className={cn(inputClass, "pr-14 font-semibold text-base")}
-                  />
-                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
-                    {t("recruiter.assessments.common.minutesUnit")}
-                  </span>
-                </div>
-                {errors.objectiveDurationMinutes && (
-                  <span className="text-xs text-[var(--color-error)]">{errors.objectiveDurationMinutes.message}</span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Khối 3: Quy tắc giao đề tự động (Automation) */}
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900/80">
-            <div className="mb-4 flex items-center gap-3 border-b border-slate-100 pb-3 dark:border-slate-800">
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-900/50">
-                <Zap className="size-4" aria-hidden="true" />
-              </div>
-              <div className="flex items-center gap-1.5">
-                <h3 className="text-sm font-bold text-[#101828] dark:text-white">
-                  {t("recruiter.assessments.config.automationSectionTitle")}
-                </h3>
-                <Tooltip
-                  content={t("recruiter.assessments.config.automationSectionTooltip")}
-                  side="top"
-                >
-                  <span className="inline-flex cursor-help items-center text-slate-400 hover:text-emerald-600 transition-colors">
-                    <HelpCircle className="size-3.5" aria-hidden="true" />
-                  </span>
-                </Tooltip>
-              </div>
-            </div>
-
-            <div className="space-y-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 transition-colors dark:border-slate-800 dark:bg-slate-900/50">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <label className={cn("flex items-center gap-3.5 min-w-0 flex-1", strictProctorEnabled ? "cursor-not-allowed opacity-65" : "cursor-pointer")}>
-                  <input
-                    type="checkbox"
-                    {...register("autoAssign")}
-                    disabled={mutation.isPending || !!strictProctorEnabled}
-                    className="size-4 shrink-0 rounded border-slate-300 text-[var(--color-primary)] focus:ring-[var(--color-primary)] accent-[var(--color-primary)] disabled:cursor-not-allowed"
-                  />
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-[13px] font-bold text-[#101828] dark:text-white">
-                      {t("recruiter.assessments.config.autoAssignLabel")}
+                  <div className="relative">
+                    <input
+                      type="number"
+                      {...register("durationMinutes", { valueAsNumber: true })}
+                      min={1}
+                      max={480}
+                      placeholder="45"
+                      className={cn(inputClass, "pr-14 font-semibold text-base")}
+                    />
+                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
+                      {t("recruiter.assessments.common.minutesUnit")}
                     </span>
+                  </div>
+                  {errors.durationMinutes && (
+                    <span className="text-xs text-[var(--color-error)]">{errors.durationMinutes.message}</span>
+                  )}
+                </div>
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <label className="block truncate text-[13px] font-semibold text-[#344054] dark:text-slate-200">
+                        {t("recruiter.assessments.config.objectiveDurationLabel")}
+                      </label>
+                      <Tooltip
+                        content={t("recruiter.assessments.config.objectiveDurationTooltip")}
+                        side="top"
+                      >
+                        <span className="inline-flex cursor-help items-center text-slate-400 hover:text-amber-600 transition-colors">
+                          <HelpCircle className="size-3.5" aria-hidden="true" />
+                        </span>
+                      </Tooltip>
+                    </div>
+                    <span className="shrink-0 text-[11px] font-medium text-slate-400">{t("recruiter.assessments.common.optional")}</span>
+                  </div>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      min={1}
+                      {...register("objectiveDurationMinutes", {
+                        setValueAs: (value) => (value === "" || value == null ? null : Number(value)),
+                      })}
+                      placeholder={t("recruiter.assessments.config.objectiveDurationPlaceholder")}
+                      className={cn(inputClass, "pr-14 font-semibold text-base")}
+                    />
+                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">
+                      {t("recruiter.assessments.common.minutesUnit")}
+                    </span>
+                  </div>
+                  {errors.objectiveDurationMinutes && (
+                    <span className="text-xs text-[var(--color-error)]">{errors.objectiveDurationMinutes.message}</span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Khối 3: Giao đề & Chế độ giám sát (hợp nhất Quy tắc giao đề + Giám sát chống gian lận) */}
+            <div className="flex flex-col rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900/80">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5 dark:border-slate-800">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div
+                    className={cn(
+                      "flex size-8 shrink-0 items-center justify-center rounded-xl border",
+                      strictProctorEnabled
+                        ? "bg-indigo-50 text-indigo-600 border-indigo-100 dark:bg-indigo-950 dark:text-indigo-400 dark:border-indigo-900/50"
+                        : "bg-emerald-50 text-emerald-600 border-emerald-100 dark:bg-emerald-950 dark:text-emerald-400 dark:border-emerald-900/50",
+                    )}
+                  >
+                    {strictProctorEnabled ? (
+                      <ShieldCheck className="size-4" aria-hidden="true" />
+                    ) : (
+                      <Zap className="size-4" aria-hidden="true" />
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <h3 className="text-sm font-bold text-[#101828] dark:text-white">
+                      {t("recruiter.assessments.config.automationSectionTitle")}
+                    </h3>
                     <Tooltip
-                      content={t("recruiter.assessments.config.autoAssignTooltip")}
+                      content={t("recruiter.assessments.config.automationSectionTooltip")}
                       side="top"
                     >
                       <span className="inline-flex cursor-help items-center text-slate-400 hover:text-emerald-600 transition-colors">
@@ -787,84 +775,202 @@ export function ConfigurationForm({
                       </span>
                     </Tooltip>
                   </div>
-                </label>
-                <div>
-                  {strictProctorEnabled ? (
-                    <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 border border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-900">
-                      {t("recruiter.assessments.config.autoAssignLockedByProctorBadge")}
+                </div>
+                <div className="shrink-0">
+                  {autoAssign ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
+                      {t("recruiter.assessments.config.deliveryModeBadgeAuto")}
                     </span>
-                  ) : autoAssign ? (
-                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
-                      {t("recruiter.assessments.config.autoAssignOn")}
+                  ) : strictProctorEnabled ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 border border-indigo-200 dark:bg-indigo-950 dark:text-indigo-300 dark:border-indigo-900">
+                      <Smartphone className="size-3" aria-hidden="true" />
+                      {t("recruiter.assessments.config.deliveryModeBadgeManualStrict")}
                     </span>
                   ) : (
                     <span className="rounded-full bg-slate-200 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
-                      {t("recruiter.assessments.config.autoAssignOff")}
+                      {t("recruiter.assessments.config.deliveryModeBadgeManualStandard")}
                     </span>
                   )}
                 </div>
               </div>
-              {strictProctorEnabled && (
-                <div className="flex items-start gap-2 rounded-lg border border-amber-200/80 bg-amber-50/80 px-3 py-2 text-[12px] leading-relaxed text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
-                  <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-                  <span>{t("recruiter.assessments.config.autoAssignLockedByProctorHint")}</span>
-                </div>
-              )}
-            </div>
-          </div>
 
-          {/* Khối 4: Quy tắc chấm đề & Giao kết quả (Grading & Result Publishing) */}
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900/80">
-            <div className="mb-4 flex items-center gap-3 border-b border-slate-100 pb-3 dark:border-slate-800">
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[var(--color-primary-soft)] text-[var(--color-primary)] border border-[var(--color-primary)]/25">
-                <CheckCircle2 className="size-4" aria-hidden="true" />
-              </div>
-              <div className="flex items-center gap-1.5">
-                <h3 className="text-sm font-bold text-[#101828] dark:text-white">
-                  {t("recruiter.assessments.config.gradingSectionTitle")}
-                </h3>
-                <Tooltip
-                  content={t("recruiter.assessments.config.gradingSectionTooltip")}
-                  side="top"
+              <div className="space-y-2.5">
+                {/* Chế độ 1: Tự động giao đề */}
+                <button
+                  type="button"
+                  disabled={mutation.isPending}
+                  onClick={() => {
+                    setValue("autoAssign", true, { shouldDirty: true, shouldValidate: true });
+                    setValue("strictProctorEnabled", false, { shouldDirty: true, shouldValidate: true });
+                  }}
+                  aria-pressed={autoAssign}
+                  className={cn(
+                    "w-full flex items-start gap-3 rounded-xl border p-3 text-left transition-all cursor-pointer disabled:opacity-60",
+                    autoAssign
+                      ? "border-[var(--color-primary)]/50 bg-[var(--color-primary-soft)]/50 ring-1 ring-[var(--color-primary)]/20"
+                      : "border-slate-200/80 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50 dark:hover:border-slate-700",
+                  )}
                 >
-                  <span className="inline-flex cursor-help items-center text-slate-400 hover:text-[var(--color-primary)] transition-colors">
-                    <HelpCircle className="size-3.5" aria-hidden="true" />
+                  <span
+                    className={cn(
+                      "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border",
+                      autoAssign
+                        ? "border-[var(--color-primary)] bg-[var(--color-primary)]"
+                        : "border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-900",
+                    )}
+                    aria-hidden="true"
+                  >
+                    {autoAssign && <span className="size-1.5 rounded-full bg-white" />}
                   </span>
-                </Tooltip>
-              </div>
-            </div>
-
-            <div className="space-y-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 transition-colors dark:border-slate-800 dark:bg-slate-900/50">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <label className="flex items-start gap-3.5 cursor-pointer min-w-0 flex-1">
-                  <input
-                    type="checkbox"
-                    {...register("autoGradingEnabled")}
-                    disabled={mutation.isPending}
-                    className="mt-0.5 size-4 shrink-0 rounded border-slate-300 text-[var(--color-primary)] focus:ring-[var(--color-primary)] accent-[var(--color-primary)]"
-                  />
-                  <div className="flex flex-col gap-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[13px] font-bold text-[#101828] dark:text-white">
-                        {t("recruiter.assessments.config.autoGradingLabel")}
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[13px] font-semibold text-[#101828] dark:text-white">
+                        {t("recruiter.assessments.config.deliveryAutoTitle")}
                       </span>
-                      <Tooltip
-                        content={t("recruiter.assessments.config.autoGradingTooltip")}
-                        side="top"
-                      >
-                        <span className="inline-flex cursor-help items-center text-slate-400 hover:text-[var(--color-primary)] transition-colors">
+                      <Tooltip content={t("recruiter.assessments.config.autoAssignTooltip")} side="top">
+                        <span
+                          className="inline-flex cursor-help items-center text-slate-400 hover:text-[var(--color-primary)] transition-colors"
+                          onClick={(event) => event.stopPropagation()}
+                        >
                           <HelpCircle className="size-3.5" aria-hidden="true" />
                         </span>
                       </Tooltip>
                     </div>
-                    <p className="text-[12px] text-slate-500 dark:text-slate-400">
-                      {autoGradingEnabled
-                        ? t("recruiter.assessments.config.autoGradingOnDesc")
-                        : t("recruiter.assessments.config.autoGradingOffDesc")}
+                    <p className="text-[12px] leading-snug text-slate-500 dark:text-slate-400">
+                      {t("recruiter.assessments.config.deliveryAutoDesc")}
                     </p>
                   </div>
-                </label>
-                <div className="shrink-0 self-start sm:self-center">
+                </button>
+
+                {/* Chế độ 2: Giao đề thủ công (+ tùy chọn Strict Live Proctoring) */}
+                <div
+                  className={cn(
+                    "rounded-xl border transition-all",
+                    !autoAssign
+                      ? strictProctorEnabled
+                        ? "border-indigo-300 bg-indigo-50/40 ring-1 ring-indigo-300/30 dark:border-indigo-800 dark:bg-indigo-950/20"
+                        : "border-[var(--color-primary)]/50 bg-[var(--color-primary-soft)]/50 ring-1 ring-[var(--color-primary)]/20"
+                      : "border-slate-200/80 bg-slate-50/70 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900/50 dark:hover:border-slate-700",
+                  )}
+                >
+                  <button
+                    type="button"
+                    disabled={mutation.isPending}
+                    onClick={() => {
+                      setValue("autoAssign", false, { shouldDirty: true, shouldValidate: true });
+                    }}
+                    aria-pressed={!autoAssign}
+                    className="w-full flex items-start gap-3 p-3 text-left cursor-pointer disabled:opacity-60"
+                  >
+                    <span
+                      className={cn(
+                        "mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border",
+                        !autoAssign
+                          ? strictProctorEnabled
+                            ? "border-indigo-600 bg-indigo-600"
+                            : "border-[var(--color-primary)] bg-[var(--color-primary)]"
+                          : "border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-900",
+                      )}
+                      aria-hidden="true"
+                    >
+                      {!autoAssign && <span className="size-1.5 rounded-full bg-white" />}
+                    </span>
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <span className="block text-[13px] font-semibold text-[#101828] dark:text-white">
+                        {t("recruiter.assessments.config.deliveryManualTitle")}
+                      </span>
+                      <p className="text-[12px] leading-snug text-slate-500 dark:text-slate-400">
+                        {t("recruiter.assessments.config.deliveryManualDesc")}
+                      </p>
+                    </div>
+                  </button>
+
+                  {!autoAssign && (
+                    <div className="border-t border-slate-200/70 px-3 pb-3 pt-2.5 space-y-2.5 dark:border-slate-800/80">
+                      <label className="flex items-start gap-2.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          {...register("strictProctorEnabled", {
+                            onChange: (event) => {
+                              if (event.target.checked && getValues("autoAssign")) {
+                                setValue("autoAssign", false, { shouldDirty: true, shouldValidate: true });
+                              }
+                            },
+                          })}
+                          disabled={mutation.isPending}
+                          className="mt-0.5 size-4 shrink-0 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 accent-indigo-600"
+                        />
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[12.5px] font-semibold text-[#101828] dark:text-white">
+                              {t("recruiter.assessments.config.strictProctorLabel")}
+                            </span>
+                            <Tooltip content={t("recruiter.assessments.config.strictProctorTooltip")} side="top">
+                              <span className="inline-flex cursor-help items-center text-slate-400 hover:text-indigo-600 transition-colors">
+                                <HelpCircle className="size-3.5" aria-hidden="true" />
+                              </span>
+                            </Tooltip>
+                          </div>
+                          <p className="text-[11.5px] leading-snug text-slate-500 dark:text-slate-400">
+                            {strictProctorEnabled
+                              ? t("recruiter.assessments.config.strictProctorOnDesc")
+                              : t("recruiter.assessments.config.strictProctorOffDesc")}
+                          </p>
+                        </div>
+                      </label>
+
+                      {strictProctorEnabled && (
+                        <div className="space-y-1.5 rounded-lg border border-indigo-200/80 bg-white/90 p-2.5 dark:border-indigo-900/60 dark:bg-slate-900/70">
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#344054] dark:text-slate-200">
+                              <Video className="size-3.5 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                              {t("recruiter.assessments.config.proctorMeetUrlLabel")}
+                            </label>
+                            <span className="text-[11px] font-medium text-slate-400">{t("recruiter.assessments.common.optional")}</span>
+                          </div>
+                          <input
+                            type="url"
+                            {...register("proctorMeetUrl")}
+                            disabled={mutation.isPending}
+                            placeholder={t("recruiter.assessments.config.proctorMeetUrlPlaceholder")}
+                            className={inputClass}
+                          />
+                          <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                            {t("recruiter.assessments.config.proctorMeetUrlHint")}
+                          </p>
+                          {errors.proctorMeetUrl && (
+                            <span className="text-xs text-[var(--color-error)]">{errors.proctorMeetUrl.message}</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Khối 4: Chấm bài & Trả kết quả */}
+            <div className="flex flex-col rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900/80">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5 dark:border-slate-800">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[var(--color-primary-soft)] text-[var(--color-primary)] border border-[var(--color-primary)]/25">
+                    <CheckCircle2 className="size-4" aria-hidden="true" />
+                  </div>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <h3 className="text-sm font-bold text-[#101828] dark:text-white">
+                      {t("recruiter.assessments.config.gradingSectionTitle")}
+                    </h3>
+                    <Tooltip
+                      content={t("recruiter.assessments.config.gradingSectionTooltip")}
+                      side="top"
+                    >
+                      <span className="inline-flex cursor-help items-center text-slate-400 hover:text-[var(--color-primary)] transition-colors">
+                        <HelpCircle className="size-3.5" aria-hidden="true" />
+                      </span>
+                    </Tooltip>
+                  </div>
+                </div>
+                <div className="shrink-0">
                   {autoGradingEnabled ? (
                     <span className="rounded-full bg-[var(--color-primary-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--color-primary-hover)] border border-[var(--color-primary)]/25">
                       {t("recruiter.assessments.config.autoGradingOnBadge")}
@@ -876,110 +982,43 @@ export function ConfigurationForm({
                   )}
                 </div>
               </div>
-              {autoGradingEnabled && strictProctorEnabled && (
-                <div className="flex items-start gap-2 rounded-lg border border-indigo-200/80 bg-indigo-50/70 px-3 py-2 text-[12px] leading-relaxed text-indigo-800 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-indigo-200">
-                  <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
-                  <span>{t("recruiter.assessments.config.autoGradingProctorGuardNote")}</span>
-                </div>
-              )}
-            </div>
-          </div>
 
-          {/* Khối 5: Giám sát chống gian lận trực tiếp (Strict Live Proctoring — QR / Meet / Zoom) */}
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900/80">
-            <div className="mb-4 flex items-center gap-3 border-b border-slate-100 pb-3 dark:border-slate-800">
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-400 border border-indigo-100 dark:border-indigo-900/50">
-                <ShieldCheck className="size-4" aria-hidden="true" />
-              </div>
-              <div className="flex items-center gap-1.5">
-                <h3 className="text-sm font-bold text-[#101828] dark:text-white">
-                  {t("recruiter.assessments.config.proctorSectionTitle")}
-                </h3>
-                <Tooltip
-                  content={t("recruiter.assessments.config.proctorSectionTooltip")}
-                  side="top"
-                >
-                  <span className="inline-flex cursor-help items-center text-slate-400 hover:text-indigo-600 transition-colors">
-                    <HelpCircle className="size-3.5" aria-hidden="true" />
-                  </span>
-                </Tooltip>
-              </div>
-            </div>
-
-            <div className="space-y-4 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 transition-colors dark:border-slate-800 dark:bg-slate-900/50">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <label className="flex items-start gap-3.5 cursor-pointer min-w-0 flex-1">
+              <div className="space-y-2.5">
+                <label className="flex items-start gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 cursor-pointer dark:border-slate-800 dark:bg-slate-900/50">
                   <input
                     type="checkbox"
-                    {...register("strictProctorEnabled", {
-                      onChange: (event) => {
-                        if (event.target.checked && getValues("autoAssign")) {
-                          setValue("autoAssign", false, { shouldDirty: true, shouldValidate: true });
-                        }
-                      },
-                    })}
+                    {...register("autoGradingEnabled")}
                     disabled={mutation.isPending}
                     className="mt-0.5 size-4 shrink-0 rounded border-slate-300 text-[var(--color-primary)] focus:ring-[var(--color-primary)] accent-[var(--color-primary)]"
                   />
-                  <div className="flex flex-col gap-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[13px] font-bold text-[#101828] dark:text-white">
-                        {t("recruiter.assessments.config.strictProctorLabel")}
+                  <div className="flex flex-col gap-0.5 min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[13px] font-semibold text-[#101828] dark:text-white">
+                        {t("recruiter.assessments.config.autoGradingLabel")}
                       </span>
                       <Tooltip
-                        content={t("recruiter.assessments.config.strictProctorTooltip")}
+                        content={t("recruiter.assessments.config.autoGradingTooltip")}
                         side="top"
                       >
-                        <span className="inline-flex cursor-help items-center text-slate-400 hover:text-indigo-600 transition-colors">
+                        <span className="inline-flex cursor-help items-center text-slate-400 hover:text-[var(--color-primary)] transition-colors">
                           <HelpCircle className="size-3.5" aria-hidden="true" />
                         </span>
                       </Tooltip>
                     </div>
-                    <p className="text-[12px] text-slate-500 dark:text-slate-400">
-                      {strictProctorEnabled
-                        ? t("recruiter.assessments.config.strictProctorOnDesc")
-                        : t("recruiter.assessments.config.strictProctorOffDesc")}
+                    <p className="text-[12px] leading-snug text-slate-500 dark:text-slate-400">
+                      {autoGradingEnabled
+                        ? t("recruiter.assessments.config.autoGradingOnDesc")
+                        : t("recruiter.assessments.config.autoGradingOffDesc")}
                     </p>
                   </div>
                 </label>
-                <div className="shrink-0 self-start sm:self-center">
-                  {strictProctorEnabled ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 border border-indigo-200 dark:bg-indigo-950 dark:text-indigo-300 dark:border-indigo-900">
-                      <Smartphone className="size-3" aria-hidden="true" />
-                      {t("recruiter.assessments.config.strictProctorOnBadge")}
-                    </span>
-                  ) : (
-                    <span className="rounded-full bg-slate-200 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
-                      {t("recruiter.assessments.config.strictProctorOffBadge")}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {strictProctorEnabled && (
-                <div className="space-y-2 border-t border-slate-200/80 pt-3.5 dark:border-slate-800">
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#344054] dark:text-slate-200">
-                      <Video className="size-3.5 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
-                      {t("recruiter.assessments.config.proctorMeetUrlLabel")}
-                    </label>
-                    <span className="text-[11px] font-medium text-slate-400">{t("recruiter.assessments.common.optional")}</span>
+                {autoGradingEnabled && strictProctorEnabled && (
+                  <div className="flex items-start gap-2 rounded-lg border border-indigo-200/80 bg-indigo-50/70 px-3 py-2 text-[12px] leading-relaxed text-indigo-800 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-indigo-200">
+                    <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+                    <span>{t("recruiter.assessments.config.autoGradingProctorGuardNote")}</span>
                   </div>
-                  <input
-                    type="url"
-                    {...register("proctorMeetUrl")}
-                    disabled={mutation.isPending}
-                    placeholder={t("recruiter.assessments.config.proctorMeetUrlPlaceholder")}
-                    className={inputClass}
-                  />
-                  <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                    {t("recruiter.assessments.config.proctorMeetUrlHint")}
-                  </p>
-                  {errors.proctorMeetUrl && (
-                    <span className="text-xs text-[var(--color-error)]">{errors.proctorMeetUrl.message}</span>
-                  )}
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -1044,7 +1083,7 @@ export function ConfigurationForm({
                     type="button"
                     onClick={() => setExerciseFilter(item.id)}
                     className={cn(
-                      "flex flex-col justify-between gap-3 rounded-2xl border p-4 text-left transition-all cursor-pointer",
+                      "flex flex-col justify-between gap-2 rounded-2xl border p-3.5 text-left transition-all cursor-pointer",
                       isSelected
                         ? item.activeBorder
                         : "border-slate-200/80 bg-white hover:border-slate-300 hover:shadow-2xs dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700"
@@ -1113,8 +1152,8 @@ export function ConfigurationForm({
 
           {/* 1. KHỐI TRẮC NGHIỆM */}
           {(exerciseFilter === "ALL" || exerciseFilter === "MCQ") && (
-            <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200/80 pb-3.5 dark:border-slate-800">
+            <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200/80 pb-2.5 dark:border-slate-800">
                 <div className="flex items-center gap-2.5">
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[var(--color-primary-soft)] text-[var(--color-primary)] border border-[var(--color-primary)]/25">
                     <ListChecks className="size-4" />
@@ -1139,7 +1178,7 @@ export function ConfigurationForm({
               </div>
 
               {mcqItems.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500 dark:border-slate-700">
+                <div className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-xs text-slate-500 dark:border-slate-700">
                   {t("recruiter.assessments.config.noMcqGroups")}
                 </div>
               ) : (
@@ -1256,8 +1295,8 @@ export function ConfigurationForm({
 
           {/* 2. KHỐI TỰ LUẬN LÝ THUYẾT */}
           {(exerciseFilter === "ALL" || exerciseFilter === "ESSAY") && (
-            <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200/80 pb-3.5 dark:border-slate-800">
+            <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200/80 pb-2.5 dark:border-slate-800">
                 <div className="flex items-center gap-2.5">
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600 border border-amber-200/60 dark:bg-amber-950 dark:text-amber-300">
                     <FileText className="size-4" />
@@ -1282,7 +1321,7 @@ export function ConfigurationForm({
               </div>
 
               {essayItems.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500 dark:border-slate-700">
+                <div className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-xs text-slate-500 dark:border-slate-700">
                   {t("recruiter.assessments.config.noEssayGroups")}
                 </div>
               ) : (
@@ -1389,7 +1428,7 @@ export function ConfigurationForm({
               </button>
 
               {/* KHỐI CẤU HÌNH TÍNH ĐIỂM TỰ LUẬN LÝ THUYẾT (AI RUBRIC ARCHETYPES) */}
-              <div className="mt-5 rounded-2xl border border-slate-200/90 bg-slate-50/40 p-5 space-y-5 dark:border-slate-800 dark:bg-slate-900/40">
+              <div className="mt-3.5 rounded-2xl border border-slate-200/90 bg-slate-50/40 p-3.5 space-y-3.5 dark:border-slate-800 dark:bg-slate-900/40">
                 <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                   <h5 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
                     <Scale className="size-4 text-[var(--color-primary)]" /> {t("recruiter.assessments.config.rubricArchetypesHeading")}
@@ -1630,8 +1669,8 @@ export function ConfigurationForm({
 
           {/* 3. KHỐI TỰ LUẬN CODE */}
           {(exerciseFilter === "ALL" || exerciseFilter === "CODING") && (
-            <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200/80 pb-3.5 dark:border-slate-800">
+            <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200/80 pb-2.5 dark:border-slate-800">
                 <div className="flex items-center gap-2.5">
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-200/60 dark:bg-emerald-950 dark:text-emerald-300">
                     <Code2 className="size-4" />
@@ -1657,7 +1696,7 @@ export function ConfigurationForm({
 
               {/* 1. Danh sách các nhóm bài tập code (Inline Form) */}
               {codingItems.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500 dark:border-slate-700">
+                <div className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-xs text-slate-500 dark:border-slate-700">
                   {t("recruiter.assessments.config.noCodingGroups")}
                 </div>
               ) : (
@@ -1764,7 +1803,7 @@ export function ConfigurationForm({
               </button>
 
               {/* 2. KHỐI PHÂN BỔ TỶ TRỌNG (SANDBOX VS AI REVIEW) - ĐẶT Ở CUỐI TRANG */}
-              <div className="mt-5 rounded-2xl border border-slate-200/90 bg-slate-50/40 p-5 space-y-4 dark:border-slate-800 dark:bg-slate-900/40">
+              <div className="mt-3.5 rounded-2xl border border-slate-200/90 bg-slate-50/40 p-3.5 space-y-3.5 dark:border-slate-800 dark:bg-slate-900/40">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <h5 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
                     <Sliders className="size-4 text-emerald-600" /> {t("recruiter.assessments.config.codingWeightHeading")}
@@ -1935,7 +1974,7 @@ export function ConfigurationForm({
       <AssessmentError error={mutation.error} />
 
       {/* Hành động (Sticky Bottom Bar với hiệu ứng Glassmorphism & Shadow cao cấp) */}
-      <div className="sticky bottom-0 z-20 -mx-6 -mb-6 mt-6 flex items-center justify-between border-t border-slate-200/90 bg-white/90 backdrop-blur-md px-6 py-3.5 rounded-b-2xl shadow-[0_-8px_25px_-6px_rgba(0,0,0,0.08)] dark:border-slate-800 dark:bg-slate-900/90 dark:shadow-[0_-8px_25px_-6px_rgba(0,0,0,0.35)]">
+      <div className="sticky bottom-0 z-20 -mx-4 sm:-mx-5 -mb-4 sm:-mb-5 mt-4 flex items-center justify-between border-t border-slate-200/90 bg-white/90 backdrop-blur-md px-4 sm:px-5 py-3 rounded-b-2xl shadow-[0_-8px_25px_-6px_rgba(0,0,0,0.08)] dark:border-slate-800 dark:bg-slate-900/90 dark:shadow-[0_-8px_25px_-6px_rgba(0,0,0,0.35)]">
         <div className="flex items-center gap-2">
           {isDirty ? (
             <span className="inline-flex items-center gap-2 rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-700 border border-amber-200/70 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800">

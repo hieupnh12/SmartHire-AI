@@ -638,9 +638,16 @@ export const recruiterAssessmentsVi = {
     objectiveDurationTooltip:
       "Tự động khóa phần trắc nghiệm khi hết giờ quy định. Để trống nếu muốn tính chung vào tổng thời gian làm bài.",
     objectiveDurationPlaceholder: "Không giới hạn riêng",
-    automationSectionTitle: "Quy tắc giao đề (Automation & Delivery)",
+    automationSectionTitle: "Giao đề & Chế độ giám sát",
     automationSectionTooltip:
-      "Tự động hóa quy trình phân phối bài kiểm tra khi hồ sơ ứng viên tiến triển trong quy trình tuyển dụng.",
+      "Cấu hình cách phân phối bài kiểm tra (Tự động hay Thủ công) cùng mức độ giám sát phòng thi cho ứng viên.",
+    deliveryAutoTitle: "Tự động giao đề khi vào vòng Assessment",
+    deliveryAutoDesc: "Hệ thống tự sinh & gửi đề ngay khi ứng viên vào vòng, áp dụng giám sát trình duyệt tiêu chuẩn.",
+    deliveryManualTitle: "Giao đề thủ công theo lựa chọn của HR",
+    deliveryManualDesc: "HR chủ động chọn mẫu đề hoặc giao theo lịch hẹn; hỗ trợ bật giám sát trực tiếp qua QR & Meet.",
+    deliveryModeBadgeAuto: "Tự động giao đề",
+    deliveryModeBadgeManualStandard: "Thủ công · Tiêu chuẩn",
+    deliveryModeBadgeManualStrict: "Thủ công · Giám sát QR/Meet",
     autoAssignLabel: "Tự động giao đề cho ứng viên khi vào vòng Assessment",
     autoAssignTooltip:
       "Hệ thống sẽ tự động bốc câu hỏi từ Ngân hàng câu hỏi theo đúng cơ cấu tỷ trọng đã cấu hình để sinh đề thi độc bản cho từng ứng viên ngay khi ứng viên chuyển sang giai đoạn Assessment.",
@@ -653,7 +660,7 @@ export const recruiterAssessmentsVi = {
       "Không thể bật đồng thời Tự động giao đề và Giám sát trực tiếp (Strict Live Proctoring).",
     autoGradingProctorGuardNote:
       "Bảo vệ chống gian lận đang kích hoạt: Nếu ứng viên phát sinh cảnh báo vi phạm hoặc bị Giám sát viên đình chỉ thi, hệ thống sẽ giữ bài lại để HR hậu kiểm thay vì tự động duyệt điểm và gửi email.",
-    gradingSectionTitle: "Quy tắc chấm đề & Giao kết quả (Grading & Delivery)",
+    gradingSectionTitle: "Chấm bài & Trả kết quả",
     gradingSectionTooltip:
       "Cấu hình cơ chế công bố điểm: Tự động gửi kết quả cho ứng viên ngay sau khi chấm hoặc chờ Nhà tuyển dụng duyệt.",
     autoGradingLabel: "Tự động chấm điểm đề và giao kết quả cho ứng viên",
@@ -970,6 +977,7 @@ export const recruiterAssessmentsVi = {
       approveDetailBtn: "Phê duyệt vào Ngân hàng (Sẵn sàng)",
       updateQuestionSuccess: "Đã cập nhật câu hỏi thành công!",
       copiedContentSuccess: "Đã sao chép nội dung câu hỏi!",
+      copiedCodeSuccess: "Đã sao chép mã {code}!",
     },
     jobBank: {
       quickCreateBtn: "Tạo nhanh",
