@@ -44,6 +44,34 @@ function isHandout(test: JobTest) {
   return test.status === "PUBLISHED" && !test.assignedApplicationId && test.origin !== "GENERATED";
 }
 
+const BANK_INSUFFICIENT_RE = /^Not enough questions:\s*(.+?)\s*\/\s*([A-Z_]+)\s*\/\s*([A-Za-z]+)\s*\((\d+)\/(\d+)\)$/;
+
+function formatBankError(rawError: string, t: ReturnType<typeof useT>): string {
+  const match = rawError.trim().match(BANK_INSUFFICIENT_RE);
+  if (!match) {
+    return t("recruiter.assessments.assigner.bankNotReadyWarning", { error: rawError });
+  }
+  const [, skill, rawType, rawDifficulty, available, required] = match;
+  const typeMap: Record<string, string> = {
+    MCQ: t("recruiter.assessments.common.questionTypes.singleChoice"),
+    MULTIPLE_CHOICE: t("recruiter.assessments.common.questionTypes.multipleChoice"),
+    ESSAY: t("recruiter.assessments.common.questionTypes.essay"),
+    CODING: t("recruiter.assessments.common.questionTypes.coding"),
+  };
+  const diffMap: Record<string, string> = {
+    easy: t("recruiter.assessments.common.difficulty.easyLabel"),
+    medium: t("recruiter.assessments.common.difficulty.mediumLabel"),
+    hard: t("recruiter.assessments.common.difficulty.hardLabel"),
+  };
+  return t("recruiter.assessments.assigner.bankInsufficientDetail", {
+    skill,
+    type: typeMap[rawType] ?? rawType,
+    difficulty: diffMap[rawDifficulty.toLowerCase()] ?? rawDifficulty,
+    available,
+    required,
+  });
+}
+
 export function AutomaticAssessmentCandidateAssigner() {
   const t = useT();
   const job = useRecruitmentJob();
@@ -64,7 +92,7 @@ export function AutomaticAssessmentCandidateAssigner() {
   const statusQuery = useQuery({
     queryKey: [...queryKeys.assessments.all(), "automation-status", job.id],
     queryFn: () => assessmentGenerationApi.status(job.id),
-    refetchInterval: 15000,
+    refetchInterval: 5_000,
   });
 
   // Lấy danh sách hồ sơ ứng viên của job
@@ -299,7 +327,7 @@ export function AutomaticAssessmentCandidateAssigner() {
       {status?.bankError && (
         <div className="mt-3 flex items-center gap-2 rounded-xl bg-rose-50 p-3 text-xs text-rose-700" role="alert">
           <AlertCircle className="size-4 shrink-0 text-rose-600" />
-          <span>{t("recruiter.assessments.assigner.bankNotReadyWarning", { error: status.bankError })}</span>
+          <span>{formatBankError(status.bankError, t)}</span>
         </div>
       )}
       {!configQuery.isPending && !config && (

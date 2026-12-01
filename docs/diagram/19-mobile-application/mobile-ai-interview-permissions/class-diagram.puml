@@ -1,0 +1,71 @@
+@startuml
+skinparam dpi 300
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam roundcorner 6
+skinparam linetype ortho
+skinparam defaultFontName "Arial"
+skinparam defaultFontSize 11
+skinparam classFontSize 11
+skinparam classAttributeFontSize 10
+
+skinparam class {
+    BackgroundColor #FFFFFF
+    BorderColor #2D3748
+    ArrowColor #2D3748
+}
+
+package "Mobile Screens" {
+    class AiPracticeScreen <<Screen>> {
+        - interviewId: Long
+        - liveTranscript: String
+        - isRecording: boolean
+        + onStartPractice(): void
+        + onFinishTurn(): void
+    }
+
+    class LiveInterviewScreen <<Screen>> {
+        - roomId: Long
+        - micEnabled: boolean
+        - cameraEnabled: boolean
+        + onJoinRoom(): void
+        + onLeaveRoom(): void
+    }
+}
+
+package "Device & Media Layer" {
+    class DevicePermissionGuard <<Helper>> {
+        + requestMicrophone(): Promise<boolean>
+        + requestCamera(): Promise<boolean>
+        + openAppSettings(): void
+    }
+
+    class MobileAudioRecorder <<Media>> {
+        - sampleRate: int
+        + startRecording(onChunk: Callback): Promise<void>
+        + stopRecording(): Promise<AudioFile>
+    }
+}
+
+package "Realtime & Backend Communication" {
+    class MobileVoiceClient <<Client>> {
+        + connectWebSocket(ticket: String): void
+        + sendAudioChunk(chunk: byte[]): void
+        + sendTurnText(text: String): Promise<AiTurnResponse>
+        + disconnect(): void
+    }
+
+    class InterviewVoiceBackend <<Controller>> {
+        + issueVoiceTicket(interviewId: Long): ApiResponse<VoiceTicket>
+        + handleVoiceWebSocket(session: WebSocketSession): void
+    }
+}
+
+AiPracticeScreen --> DevicePermissionGuard : checks mic permission
+LiveInterviewScreen --> DevicePermissionGuard : checks mic & camera
+AiPracticeScreen --> MobileAudioRecorder : captures voice
+AiPracticeScreen --> MobileVoiceClient : streams audio / receives transcript
+LiveInterviewScreen --> MobileVoiceClient : connects live room
+MobileVoiceClient ..> InterviewVoiceBackend : REST / WebSocket
+@enduml
+

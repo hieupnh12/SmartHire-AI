@@ -1,0 +1,53 @@
+@startuml
+skinparam dpi 300
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam roundcorner 6
+skinparam defaultFontName "Arial"
+skinparam defaultFontSize 11
+
+hide footbox
+
+actor "Candidate" as Cand #E2E8F0
+boundary "Mobile App\n(smarthire-app)" as App #E2E8F0
+control "FcmService &\nDeepLinkRouter" as FCM #E2E8F0
+control "Backend Notification\nService" as BE #E2E8F0
+control "Firebase Cloud\nMessaging (FCM)" as Firebase #E2E8F0
+
+== 1. Device Token Registration (After Login) ==
+
+App -> FCM : 1: Request OS push notification permission
+activate FCM
+alt #FFF5F5 Permission denied by user
+    FCM --> App : 2: Skip token registration (in-app notifications still work)
+else #F0FFF4 Permission granted
+    FCM -> Firebase : 3: Request FCM device token
+    activate Firebase
+    Firebase --> FCM : 4: Return deviceToken
+    deactivate Firebase
+    FCM -> BE : 5: POST /api/v1/tenant/notifications/devices\n[Header: X-Tenant-ID, Bearer JWT]\n[Body: { deviceToken, platform }]
+    activate BE
+    BE --> FCM : 6: 200 OK (Token saved for user & tenant)
+    deactivate BE
+end
+deactivate FCM
+
+== 2. Receiving Push & Deep Linking ==
+
+BE -> Firebase : 7: Send push (interview schedule / stage update)\n[data: { type, entityId, path }]
+activate Firebase
+Firebase -> App : 8: Deliver push notification (background / killed state)
+deactivate Firebase
+App --> Cand : 9: Display OS notification banner
+
+Cand -> App : 10: Tap notification banner
+activate App
+App -> FCM : 11: onNotificationOpened(payload)
+activate FCM
+FCM -> FCM : 12: Resolve target screen (Interview / Application Detail)
+FCM --> App : 13: Navigate directly to target screen
+deactivate FCM
+App --> Cand : 14: Show Interview / Application details
+deactivate App
+@enduml
+
