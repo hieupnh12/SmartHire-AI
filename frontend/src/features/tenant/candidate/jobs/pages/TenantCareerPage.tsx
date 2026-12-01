@@ -1,8 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useLocation, Link, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import Lenis from "lenis";
-import "lenis/dist/lenis.css";
 import { getTenantIdFromWindow } from "@/lib/tenant";
 import { getLandingThemeStyle, getTenantTheme } from "@/lib/tenantTheme";
 import { getCanonicalOrigin } from "@/lib/seo";
@@ -842,25 +840,10 @@ export function TenantCareerPage() {
         entry.target.classList.add("is-visible");
         observer.unobserve(entry.target);
       });
-    }, { rootMargin: "0px 0px -10%", threshold: 0.08 });
+    }, { rootMargin: "0px 0px -2%", threshold: 0.01 });
     sections.forEach((section) => observer.observe(section));
     return () => observer.disconnect();
   }, [isJobsPage, publicLanding.isPending]);
-
-  useEffect(() => {
-    if (!window.matchMedia("(pointer: fine)").matches || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const lenis = new Lenis({
-      autoRaf: true,
-      autoToggle: true,
-      anchors: { offset: -80 },
-      duration: 1.05,
-      smoothWheel: true,
-      syncTouch: false,
-      wheelMultiplier: 0.9,
-      prevent: (node: HTMLElement) => Boolean(node.closest("[role='listbox'], [data-career-modal]")),
-    });
-    return () => lenis.destroy();
-  }, [isJobsPage]);
 
   if (publicLanding.isPending) {
     return (

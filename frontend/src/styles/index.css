@@ -50,7 +50,7 @@
 
 @layer base {
   html {
-    scroll-behavior: smooth;
+    scroll-behavior: auto;
     /* Smoother momentum scrolling */
     -webkit-overflow-scrolling: touch;
   }

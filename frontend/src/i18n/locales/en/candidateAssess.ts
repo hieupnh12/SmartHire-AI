@@ -1390,10 +1390,17 @@ All 3/3 public test cases PASSED successfully!`,
       "The requested camera constraints are not supported by your hardware.",
     cameraBusyFallback:
       "Camera is busy or in use by another app/tab. The meeting room connected with Microphone only (voice mode).",
+    micBusyFallback:
+      "Microphone is busy or blocked. The meeting room connected with Camera only (video mode).",
     listenOnlyFallback:
       "Camera and microphone are unavailable or blocked. You joined the meeting in listen-only mode.",
     tryTurnOnCam: "Try enabling camera",
     camOffStatus: "Camera is off",
+    remoteMicMutedBadge: "Mic muted",
+    enableRemoteAudio: "Click to unmute audio",
+    networkIceFailedWarning:
+      "Direct WebRTC (P2P) connection was blocked by network or firewall. Click Retry connection or open the fallback Jitsi room.",
+    openJitsiFallbackBtn: "Open Jitsi Fallback",
     retryConnection: "Retry connection",
     camEnabledSuccess: "Camera enabled successfully.",
     micEnabledSuccess: "Microphone enabled successfully.",
