@@ -106,4 +106,10 @@ public final class HumanInterviewModels {
         @NotBlank @Pattern(regexp="REMIND|CANCEL|RESCHEDULE") String action, @Min(-10080) @Max(10080) Integer shiftMinutes) {}
     public record BulkResult(int affected) {}
     public record EmailPreview(String subject, String body) {}
+    public record RoomPeerRequest(
+        @NotBlank @Size(max=80) @Pattern(regexp="^[a-zA-Z0-9_-]+$") String peerId,
+        @Size(max=120) String name,
+        boolean micOn,
+        boolean camOn) {}
+    public record RoomPeerView(String peerId, String actorKey, String name, boolean micOn, boolean camOn, Instant updatedAt) {}
 }

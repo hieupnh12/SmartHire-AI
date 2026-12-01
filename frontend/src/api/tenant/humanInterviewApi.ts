@@ -1,6 +1,16 @@
 import { api } from "@/lib/axios";
 import type { ApiResponse } from "@/types/api";
 import type { Availability, Evaluation, HumanInterview, InterviewFilters, InterviewOptions, InterviewPage, InterviewSummary, SaveInterview, VideoChapter } from "../types/humanInterview";
+
+export type RoomPeer = {
+  peerId: string;
+  actorKey: string;
+  name: string;
+  micOn: boolean;
+  camOn: boolean;
+  updatedAt: string;
+};
+
 export const humanInterviewApi = {
   list: (params: InterviewFilters) => api.get<ApiResponse<InterviewPage>>("/interviews", { params }).then(r => r.data.data),
   summary: (jobId: number) => api.get<ApiResponse<InterviewSummary>>("/interviews/summary", { params: { jobId, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } }).then(r => r.data.data),
@@ -36,4 +46,8 @@ export const humanInterviewApi = {
     api.post<ApiResponse<HumanInterview>>(`/interviews/${id}/chapters`, chapters).then(r => r.data.data),
   extractAiChapters: (id: number) =>
     api.post<ApiResponse<HumanInterview>>(`/interviews/${id}/chapters/ai-extract`).then(r => r.data.data),
+  registerRoomPeer: (id: number, body: { peerId: string; name: string; micOn: boolean; camOn: boolean }) =>
+    api.post<ApiResponse<RoomPeer[]>>(`/interviews/${id}/room-peers`, body).then(r => r.data.data),
+  leaveRoomPeer: (id: number, peerId: string) =>
+    api.delete(`/interviews/${id}/room-peers/${encodeURIComponent(peerId)}`),
 };
