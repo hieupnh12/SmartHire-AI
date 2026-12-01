@@ -1,0 +1,76 @@
+@startuml
+skinparam dpi 300
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam roundcorner 6
+skinparam linetype ortho
+skinparam defaultFontName "Arial"
+skinparam defaultFontSize 11
+skinparam classFontSize 11
+skinparam classAttributeFontSize 10
+
+skinparam class {
+    BackgroundColor #FFFFFF
+    BorderColor #2D3748
+    ArrowColor #2D3748
+}
+
+package "Mobile Notification & Routing" {
+    class NotificationPermissionHandler <<Helper>> {
+        + requestOsPermission(): Promise<boolean>
+        + checkPermissionStatus(): Promise<PermissionState>
+    }
+
+    class FcmService <<Service>> {
+        - currentToken: String
+        + getDeviceToken(): Promise<String>
+        + onForegroundMessage(handler: Callback): void
+        + onNotificationOpened(handler: Callback): void
+    }
+
+    class DeepLinkRouter <<Router>> {
+        + navigateFromPayload(payload: NotificationPayload): void
+        - resolveRoute(type: String, entityId: Long): String
+    }
+
+    class DeviceTokenApi <<HttpClient>> {
+        + registerToken(req: RegisterDeviceRequest): Promise<void>
+        + unregisterToken(token: String): Promise<void>
+    }
+}
+
+package "DTO & Payload" {
+    class RegisterDeviceRequest <<Request>> {
+        + deviceToken: String
+        + platform: String
+        + deviceId: String
+    }
+
+    class NotificationPayload <<Value Object>> {
+        + notificationId: Long
+        + type: String
+        + entityId: Long
+        + path: String
+    }
+}
+
+package "Backend & External Push" {
+    class NotificationDeviceController <<Controller>> {
+        + register(req: RegisterDeviceRequest): ApiResponse<Void>
+        + unregister(token: String): ApiResponse<Void>
+    }
+
+    class FirebaseCloudMessaging <<External>> {
+        + dispatchPush(token: String, title: String, data: Map): void
+    }
+}
+
+FcmService --> NotificationPermissionHandler : requests permission
+FcmService --> DeviceTokenApi : syncs token
+FcmService --> DeepLinkRouter : dispatches tap event
+FcmService ..> NotificationPayload : parses data
+DeviceTokenApi ..> RegisterDeviceRequest : sends
+DeviceTokenApi ..> NotificationDeviceController : POST /api/v1/tenant/notifications/devices
+FirebaseCloudMessaging ..> FcmService : delivers push message
+@enduml
+

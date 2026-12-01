@@ -21,6 +21,7 @@ export function SavedJobsPage() {
   const savedQuery = useQuery({
     queryKey: SAVED_JOBS_QUERY_KEY,
     queryFn: savedJobApi.list,
+    refetchInterval: 5_000,
   });
 
   const removeMutation = useMutation({

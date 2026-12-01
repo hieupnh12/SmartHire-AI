@@ -1,0 +1,60 @@
+@startuml
+skinparam dpi 300
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam roundcorner 6
+skinparam defaultFontName "Arial"
+skinparam defaultFontSize 11
+
+hide footbox
+
+actor "Candidate" as Cand #E2E8F0
+boundary "AiPractice / Live\nInterview Screen" as UI #E2E8F0
+control "DevicePermission\nGuard" as Perm #E2E8F0
+control "MobileAudio\nRecorder" as Rec #E2E8F0
+control "MobileVoiceClient\n(WebSocket / REST)" as WS #E2E8F0
+control "Backend Voice &\nSTT Service" as BE #E2E8F0
+
+== 1. Pre-flight Device Permission Check ==
+
+Cand -> UI : 1: Tap "Start AI Practice / Join Interview"
+activate UI
+UI -> Perm : 2: Check & request Microphone (and Camera if Live)
+activate Perm
+alt #FFF5F5 Permission denied
+    Perm --> UI : 3: Denied status
+    UI --> Cand : 4: Show fallback prompt & button to open OS Settings
+else #F0FFF4 Permission granted
+    Perm --> UI : 5: Granted
+    deactivate Perm
+
+    == 2. Voice Streaming & Live Transcript ==
+
+    UI -> WS : 6: Request voice ticket & open WebSocket\n[Header: X-Tenant-ID, Bearer JWT]
+    activate WS
+    WS -> BE : 7: Connect voice session
+    activate BE
+    BE --> WS : 8: Session ready (AI opening question)
+    WS --> UI : 9: Display & play AI question
+
+    UI -> Rec : 10: startRecording()
+    activate Rec
+    loop While candidate speaks
+        Rec --> WS : 11: Stream audio chunk
+        WS -> BE : 12: Forward audio for STT
+        BE --> WS : 13: Partial transcript delta
+        WS --> UI : 14: Update live transcript on screen
+    end
+
+    Cand -> UI : 15: Finish answer / Turn detected
+    UI -> Rec : 16: stopRecording()
+    deactivate Rec
+    WS -> BE : 17: Finalize candidate turn
+    BE --> WS : 18: AI evaluation & next question
+    deactivate BE
+    WS --> UI : 19: Display next AI question
+    deactivate WS
+end
+deactivate UI
+@enduml
+

@@ -36,7 +36,6 @@ import {
   X,
 } from "lucide-react";
 import { questionBankApi } from "@/api/tenant/questionBankApi";
-import { AiQuestionGenerateDialog } from "../components/AiQuestionGenerateDialog";
 import { CreateManualAssessmentDialog } from "../components/CreateManualAssessmentDialog";
 import { bankQuestionAuthoring } from "../utils/bankQuestionAuthoring";
 import { typeMeta, type BankQuestion as BankQuestionAuthoring } from "../constants/excelTemplateMock";
@@ -541,7 +540,6 @@ export function QuestionBankPage() {
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("content");
   const [menuKey, setMenuKey] = useState<string | null>(null);
-  const [aiOpen, setAiOpen] = useState(false);
   const [manualTestOpen, setManualTestOpen] = useState(false);
   const [activeDropdown, setActiveDropdown] = useState<"skill" | "type" | "difficulty" | "sort" | "export" | null>(null);
   const [skillSearchQuery, setSkillSearchQuery] = useState("");
@@ -614,15 +612,6 @@ export function QuestionBankPage() {
   }, [params]);
 
   const jobSkills = useMemo(() => job.skills?.map((item) => item.name).filter(Boolean) ?? [], [job.skills]);
-  const jobContext = useMemo(() => {
-    const parts = [
-      t("recruiter.assessments.bank.jobBank.contextJob", { title: job.title }),
-      job.department ? t("recruiter.assessments.bank.jobBank.contextDepartment", { department: job.department }) : "",
-      jobSkills.length ? t("recruiter.assessments.bank.jobBank.contextSkills", { skills: jobSkills.join(", ") }) : "",
-      job.description ? t("recruiter.assessments.bank.jobBank.contextJd", { jd: job.description }) : "",
-    ].filter(Boolean);
-    return parts.join("\n").slice(0, 1500);
-  }, [job, jobSkills, t]);
 
   const favoriteIds = useMemo(
     () =>
@@ -1267,15 +1256,6 @@ export function QuestionBankPage() {
                   <Sparkles className="size-3.5" aria-hidden="true" />
                   <span>{t("recruiter.assessments.bank.general.aiGenerateBtn")}</span>
                 </Link>
-                <button
-                  type="button"
-                  onClick={() => setAiOpen(true)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--color-primary)]/30 bg-[var(--color-primary-soft)] px-3 text-xs font-semibold text-[var(--color-primary-hover)] hover:bg-[var(--color-primary)]/15 transition-all cursor-pointer whitespace-nowrap"
-                  title={t("recruiter.assessments.bank.jobBank.quickCreateTooltip")}
-                >
-                  <Sparkles className="size-3.5" aria-hidden="true" />
-                  <span className="hidden sm:inline">{t("recruiter.assessments.bank.jobBank.quickCreateBtn")}</span>
-                </button>
 
                 {/* Dropdown Nhập/Xuất */}
                 <div className="relative" data-dropdown-root>
@@ -2273,21 +2253,6 @@ export function QuestionBankPage() {
         </div>,
         document.body
       )}
-      <AiQuestionGenerateDialog
-        open={aiOpen}
-        onClose={() => setAiOpen(false)}
-        jobId={job.id}
-        defaultSkill={skill || jobSkills[0] || ""}
-        skillOptions={jobSkills.length ? jobSkills : skillOptions}
-        defaultTopic={job.title}
-        jobContext={jobContext}
-        onSaved={async () => {
-          toast.success(t("recruiter.assessments.bank.jobBank.aiSavedTitle"), t("recruiter.assessments.bank.jobBank.aiSavedDesc"));
-          setAiOpen(false);
-          setAiOnly(true);
-          await client.invalidateQueries({ queryKey: queryKeys.assessments.all() });
-        }}
-      />
       <CreateManualAssessmentDialog
         open={manualTestOpen}
         onClose={() => setManualTestOpen(false)}

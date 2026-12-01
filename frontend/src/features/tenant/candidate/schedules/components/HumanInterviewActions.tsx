@@ -31,7 +31,7 @@ export function HumanInterviewActions() {
   const t = useT();
   const client = useQueryClient();
   const [editing, setEditing] = useState<number | null>(null);
-  const rows = useQuery({ queryKey: ["human-interviews","mine"], queryFn: api.mine });
+  const rows = useQuery({ queryKey: ["human-interviews","mine"], queryFn: api.mine, refetchInterval: 5_000 });
   const schema = useMemo(() => createRescheduleSchema(t), [t]);
   const form = useForm<z.infer<typeof schema>>({ resolver: zodResolver(schema), defaultValues: { start:"",end:"",reason:"" } });
   const mutation = useMutation({

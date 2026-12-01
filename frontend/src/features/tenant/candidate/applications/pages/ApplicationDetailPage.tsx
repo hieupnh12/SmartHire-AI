@@ -25,12 +25,14 @@ export function ApplicationDetailPage() {
     queryKey: queryKeys.applicants.detail(applicationId ?? 0),
     queryFn: () => applicantApi.get(applicationId!),
     enabled: Boolean(applicationId),
+    refetchInterval: 5_000,
   });
   const application = detail.data?.data;
   const evaluation = useQuery({
     queryKey: ["applications", "evaluation", applicationId],
     queryFn: () => applicantApi.evaluation(applicationId!).then((r) => r.data),
     enabled: Boolean(applicationId),
+    refetchInterval: 5_000,
   });
   const [openRound, setOpenRound] = useState<RoundKey | null>(null);
   const [showWithdraw, setShowWithdraw] = useState(false);

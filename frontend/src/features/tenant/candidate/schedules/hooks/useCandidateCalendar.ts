@@ -9,13 +9,13 @@ import { buildCalendarEvents } from "../services/buildCalendarEvents";
 
 export function useCandidateCalendar() {
   const t = useT();
-  const applications = useQuery({ queryKey: queryKeys.applicants.mine, queryFn: applicantApi.mine });
+  const applications = useQuery({ queryKey: queryKeys.applicants.mine, queryFn: applicantApi.mine, refetchInterval: 5_000 });
   const rows = useMemo(() => (applications.data?.data ?? []).filter((row) => row.status !== "WITHDRAWN"), [applications.data?.data]);
   const details = useQueries({
-    queries: rows.map((row) => ({ queryKey: ["applications", "detail", row.id], queryFn: () => applicantApi.get(row.id).then((r) => r.data) })),
+    queries: rows.map((row) => ({ queryKey: ["applications", "detail", row.id], queryFn: () => applicantApi.get(row.id).then((r) => r.data), refetchInterval: 5_000 })),
   });
-  const aiInterviews = useQuery({ queryKey: ["ai-interviews", "calendar"], queryFn: candidateInterviewApi.mine });
-  const humanInterviews = useQuery({ queryKey: ["human-interviews", "mine"], queryFn: humanInterviewApi.mine });
+  const aiInterviews = useQuery({ queryKey: ["ai-interviews", "calendar"], queryFn: candidateInterviewApi.mine, refetchInterval: 5_000 });
+  const humanInterviews = useQuery({ queryKey: ["human-interviews", "mine"], queryFn: humanInterviewApi.mine, refetchInterval: 5_000 });
 
   const events = buildCalendarEvents({
     applications: rows,
