@@ -1390,10 +1390,17 @@ Tất cả 3/3 test cases công khai đã VƯỢT QUA thành công!`,
       "Phần cứng camera hiện tại không hỗ trợ thông số kỹ thuật yêu cầu.",
     cameraBusyFallback:
       "Camera đang bận hoặc bị ứng dụng/tab khác chiếm giữ. Phòng họp đã tự động kết nối bằng Micro (chế độ chỉ nghe/nói).",
+    micBusyFallback:
+      "Micro đang bận hoặc bị chặn. Phòng họp vẫn đang bật Camera (chế độ chỉ hình ảnh).",
     listenOnlyFallback:
       "Không tìm thấy hoặc bị chặn quyền Camera & Micro. Phòng họp đã kết nối ở chế độ Chỉ nghe/theo dõi.",
     tryTurnOnCam: "Thử bật lại Camera",
     camOffStatus: "Camera đang tắt",
+    remoteMicMutedBadge: "Đang tắt mic",
+    enableRemoteAudio: "Bấm để bật âm thanh",
+    networkIceFailedWarning:
+      "Kết nối truyền hình trực tiếp (P2P) bị gián đoạn do mạng hoặc tường lửa. Bạn có thể bấm Thử lại kết nối hoặc mở Jitsi dự phòng.",
+    openJitsiFallbackBtn: "Mở Jitsi dự phòng",
     retryConnection: "Thử lại kết nối",
     camEnabledSuccess: "Đã bật Camera thành công.",
     micEnabledSuccess: "Đã bật Micro thành công.",

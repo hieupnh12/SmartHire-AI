@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ClipboardList,
   Download,
+  ExternalLink,
   LoaderCircle,
   Mic,
   MicOff,
@@ -16,6 +17,7 @@ import {
   Upload,
   Video,
   VideoOff,
+  Volume2,
   X,
 } from "lucide-react";
 import { humanInterviewApi } from "@/api/tenant/humanInterviewApi";
@@ -42,40 +44,82 @@ function VideoTile({
   muted,
   mirror,
   camOff,
+  micOff,
 }: {
   stream: MediaStream | null;
   label: string;
   muted?: boolean;
   mirror?: boolean;
   camOff?: boolean;
+  micOff?: boolean;
 }) {
   const t = useT();
   const ref = useRef<HTMLVideoElement>(null);
   const [hasLiveVideo, setHasLiveVideo] = useState(false);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
 
   useEffect(() => {
-    if (ref.current) ref.current.srcObject = stream;
+    const videoEl = ref.current;
+    if (videoEl) {
+      videoEl.srcObject = stream;
+      if (stream) {
+        const playPromise = videoEl.play();
+        if (playPromise && typeof playPromise.catch === "function") {
+          playPromise
+            .then(() => setAutoplayBlocked(false))
+            .catch((err: unknown) => {
+              const name = (err as { name?: string })?.name;
+              if (!muted && name === "NotAllowedError") {
+                setAutoplayBlocked(true);
+              }
+            });
+        }
+      } else {
+        setAutoplayBlocked(false);
+      }
+    }
+
+    const boundTracks = new Set<MediaStreamTrack>();
     const checkTracks = () => {
       const videoTracks = stream?.getVideoTracks() || [];
       const hasLive = videoTracks.some((tr) => tr.enabled && tr.readyState === "live");
       setHasLiveVideo(hasLive);
     };
-    checkTracks();
+
+    const bindTrackListeners = () => {
+      if (!stream) return;
+      for (const tr of stream.getVideoTracks()) {
+        if (boundTracks.has(tr)) continue;
+        boundTracks.add(tr);
+        tr.addEventListener("mute", checkTracks);
+        tr.addEventListener("unmute", checkTracks);
+        tr.addEventListener("ended", checkTracks);
+      }
+      checkTracks();
+    };
+
+    const handleTrackChange = () => {
+      bindTrackListeners();
+      if (videoEl && stream && videoEl.paused) {
+        void videoEl.play().catch(() => undefined);
+      }
+    };
+
+    bindTrackListeners();
     if (!stream) return;
-    const vTracks = stream.getVideoTracks();
-    vTracks.forEach((tr) => {
-      tr.addEventListener("mute", checkTracks);
-      tr.addEventListener("unmute", checkTracks);
-      tr.addEventListener("ended", checkTracks);
-    });
+    stream.addEventListener("addtrack", handleTrackChange);
+    stream.addEventListener("removetrack", handleTrackChange);
+
     return () => {
-      vTracks.forEach((tr) => {
+      stream.removeEventListener("addtrack", handleTrackChange);
+      stream.removeEventListener("removetrack", handleTrackChange);
+      boundTracks.forEach((tr) => {
         tr.removeEventListener("mute", checkTracks);
         tr.removeEventListener("unmute", checkTracks);
         tr.removeEventListener("ended", checkTracks);
       });
     };
-  }, [stream]);
+  }, [stream, muted]);
 
   const isVideoHidden = camOff || !hasLiveVideo;
   const initial = label.trim().charAt(0).toUpperCase() || "?";
@@ -104,9 +148,34 @@ function VideoTile({
           </div>
         </div>
       )}
-      <span className="absolute bottom-2 left-2 rounded-md bg-black/60 px-2 py-0.5 text-[11px] font-medium backdrop-blur-sm z-10">
-        {label}
-      </span>
+      {autoplayBlocked && !muted && (
+        <button
+          type="button"
+          onClick={() => {
+            const videoEl = ref.current;
+            if (!videoEl) return;
+            void videoEl
+              .play()
+              .then(() => setAutoplayBlocked(false))
+              .catch(() => undefined);
+          }}
+          className="absolute top-3 left-1/2 z-20 -translate-x-1/2 inline-flex items-center gap-1.5 rounded-full bg-amber-500 px-3.5 py-1.5 text-xs font-bold text-slate-950 shadow-lg hover:bg-amber-400 transition-colors cursor-pointer"
+        >
+          <Volume2 className="size-3.5" aria-hidden="true" />
+          <span>{t("candidate.assess.humanMeeting.enableRemoteAudio")}</span>
+        </button>
+      )}
+      <div className="absolute bottom-2 left-2 right-2 z-10 flex items-center justify-between gap-2 pointer-events-none">
+        <span className="truncate rounded-md bg-black/60 px-2 py-0.5 text-[11px] font-medium backdrop-blur-sm">
+          {label}
+        </span>
+        {micOff && (
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-rose-600/85 px-1.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+            <MicOff className="size-3" aria-hidden="true" />
+            <span>{t("candidate.assess.humanMeeting.remoteMicMutedBadge")}</span>
+          </span>
+        )}
+      </div>
     </div>
   );
 }
@@ -282,6 +351,13 @@ export function HumanInterviewRoomPage() {
     onError: (e) => toast.error(getApiErrorMessage(e)),
   });
 
+  const jitsiFallbackUrl = useMemo(() => {
+    if (!interview.data) return null;
+    const room = jitsiRoomName(interview.data.id, interview.data.jobId);
+    const domain = jitsiDomain();
+    return `https://${domain}/${encodeURIComponent(room)}#userInfo.displayName="${encodeURIComponent(displayName)}"&config.prejoinPageEnabled=false&config.disableDeepLinking=true`;
+  }, [interview.data, displayName]);
+
   const jitsiSrc = useMemo(() => {
     if (!interview.data || engine !== "jitsi") return null;
     const room = jitsiRoomName(interview.data.id, interview.data.jobId);
@@ -416,11 +492,42 @@ export function HumanInterviewRoomPage() {
               </div>
               <button
                 type="button"
-                onClick={() => meeting.toggleCam()}
-                className="shrink-0 rounded-lg bg-amber-500/20 px-2.5 py-1 text-xs font-semibold text-amber-100 hover:bg-amber-500/30 transition-colors"
+                onClick={() => (!meeting.camOn ? meeting.toggleCam() : meeting.toggleMic())}
+                className="shrink-0 rounded-lg bg-amber-500/20 px-2.5 py-1 text-xs font-semibold text-amber-100 hover:bg-amber-500/30 transition-colors cursor-pointer"
               >
-                {t("candidate.assess.humanMeeting.tryTurnOnCam")}
+                {!meeting.camOn
+                  ? t("candidate.assess.humanMeeting.tryTurnOnCam")
+                  : t("candidate.assess.humanMeeting.unmuteMic")}
               </button>
+            </div>
+          )}
+
+          {meeting.networkWarning && !meeting.error && (
+            <div className="mx-3 mt-3 sm:mx-4 sm:mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/30 bg-rose-950/40 px-3.5 py-2.5 text-xs text-rose-200">
+              <div className="flex items-center gap-2">
+                <span className="shrink-0 text-rose-400">⚠️</span>
+                <span>{meeting.networkWarning}</span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={meeting.retry}
+                  className="rounded-lg bg-rose-500/25 px-2.5 py-1 text-xs font-semibold text-rose-100 hover:bg-rose-500/35 transition-colors cursor-pointer"
+                >
+                  {t("candidate.assess.humanMeeting.retryConnection")}
+                </button>
+                {jitsiFallbackUrl && (
+                  <a
+                    href={jitsiFallbackUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/10 px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/20 transition-colors"
+                  >
+                    <ExternalLink className="size-3" aria-hidden="true" />
+                    <span>{t("candidate.assess.humanMeeting.openJitsiFallbackBtn")}</span>
+                  </a>
+                )}
+              </div>
             </div>
           )}
 
@@ -481,9 +588,16 @@ export function HumanInterviewRoomPage() {
                   muted
                   mirror
                   camOff={!meeting.camOn}
+                  micOff={!meeting.micOn}
                 />
                 {meeting.remotes.map((remote) => (
-                  <VideoTile key={remote.peerId} stream={remote.stream} label={remote.name} />
+                  <VideoTile
+                    key={remote.peerId}
+                    stream={remote.stream}
+                    label={remote.name}
+                    camOff={!remote.camOn}
+                    micOff={!remote.micOn}
+                  />
                 ))}
               </div>
             )}
@@ -526,6 +640,17 @@ export function HumanInterviewRoomPage() {
                   ? `${t("candidate.assess.humanMeeting.stopRecord")} (${formatDurationSeconds(recordingSeconds)})`
                   : t("candidate.assess.humanMeeting.startRecord")}
               </button>
+              {jitsiFallbackUrl && (
+                <a
+                  href={jitsiFallbackUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3.5 text-xs font-medium text-slate-300 hover:bg-white/15 hover:text-white transition-colors"
+                >
+                  <ExternalLink className="size-3.5" aria-hidden="true" />
+                  <span>{t("candidate.assess.humanMeeting.openJitsiFallbackBtn")}</span>
+                </a>
+              )}
             </footer>
           )}
         </div>
