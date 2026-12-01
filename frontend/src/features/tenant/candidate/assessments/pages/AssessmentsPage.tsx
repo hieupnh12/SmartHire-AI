@@ -49,6 +49,7 @@ export function AssessmentsPage() {
   const applications = useQuery({
     queryKey: [...queryKeys.assessments.all(), "applications"],
     queryFn: applicantApi.mine,
+    refetchInterval: 5_000,
   });
   const eligible = useMemo(
     () => (applications.data?.data ?? []).filter((a) => !a.archived && (a.status === "ASSESSMENT" || a.status === "HUMAN_INTERVIEW" || a.status === "OFFER" || a.status === "HIRED" || a.status === "REJECTED" || a.status === "FAILED")),
@@ -59,6 +60,7 @@ export function AssessmentsPage() {
     queries: eligible.map((app) => ({
       queryKey: queryKeys.assessments.available(app.id),
       queryFn: () => assessmentApi.available(app.id).catch(() => []),
+      refetchInterval: 5_000,
     })),
   });
 
