@@ -113,8 +113,7 @@ export const candidateCoreVi = {
         manageCv: "Quản lý CV",
         uploadCv: "Tải CV lên",
         cvGuide: "Hướng dẫn viết CV",
-        manageCoverLetter: "Quản lý Cover Letter",
-        coverLetterTemplates: "Mẫu Cover Letter",
+        coverLetterGuide: "Hướng dẫn viết Cover Letter",
       },
       tools: {
         label: "Công cụ",
