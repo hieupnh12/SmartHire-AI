@@ -113,8 +113,7 @@ export const candidateCoreEn = {
         manageCv: "Manage CVs",
         uploadCv: "Upload CV",
         cvGuide: "CV writing guide",
-        manageCoverLetter: "Manage Cover Letters",
-        coverLetterTemplates: "Cover Letter templates",
+        coverLetterGuide: "Cover Letter guide",
       },
       tools: {
         label: "Tools",

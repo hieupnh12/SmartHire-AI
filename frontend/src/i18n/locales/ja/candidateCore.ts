@@ -113,8 +113,7 @@ export const candidateCoreJa = {
         manageCv: "CV管理",
         uploadCv: "CVをアップロード",
         cvGuide: "CV作成ガイド",
-        manageCoverLetter: "カバーレター管理",
-        coverLetterTemplates: "カバーレターテンプレート",
+        coverLetterGuide: "カバーレター作成ガイド",
       },
       tools: {
         label: "ツール",

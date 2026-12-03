@@ -2,18 +2,14 @@ import { AssessmentPublishReview } from "./AssessmentPublishReview";
 import type { BankSaveActions } from "../utils/bankQuestionAuthoring";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  BookOpen,
   Check,
   CheckCircle2,
   Download,
-  FileCheck2,
   FileSpreadsheet,
   ListChecks,
   Search,
-  ShieldAlert,
   ShieldCheck,
   X,
 } from "lucide-react";
@@ -139,19 +135,16 @@ export function ExcelImportReview({
   generalBank?: BankSaveActions;
 }) {
   const t = useT();
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [step, setStep] = useState<1 | 2>(1);
   const [filter, setFilter] = useState<Filter>("all");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const [defaultScore, setDefaultScore] = useState(5);
   const [policy, setPolicy] = useState<"valid" | "all">("valid");
-  const [acknowledged, setAcknowledged] = useState(false);
-  const [confirmed, setConfirmed] = useState(false);
-  const [showGuide, setShowGuide] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus();
-  }, [step, confirmed]);
+  }, [step]);
 
   const rows = useMemo(() => validateExcelQuestions(questions, defaultScore, t), [questions, defaultScore, t]);
   const blank = rows.filter((item) => item.skipped);
@@ -182,7 +175,7 @@ export function ExcelImportReview({
   const pageCount = Math.max(1, Math.ceil(filtered.length / 10));
   const safePage = Math.min(page, pageCount - 1);
   const shown = filtered.slice(safePage * 10, safePage * 10 + 10);
-  const changeStep = (next: 1 | 2 | 3) => {
+  const changeStep = (next: 1 | 2) => {
     setStep(next);
     setPage(0);
     setSearch("");
@@ -212,137 +205,56 @@ export function ExcelImportReview({
         />
       </div>
       <section hidden={step >= 2} className={cn(panel, "overflow-hidden text-[var(--color-on-surface)]")}>
-        <header className="space-y-6 bg-[var(--color-surface-container-low)]/70 p-4 sm:p-6">
+        <header className="space-y-4 bg-[var(--color-surface-container-low)]/70 p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex min-w-0 flex-1 gap-3">
-              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[var(--color-primary)] text-[var(--color-on-primary)]">
-                <FileSpreadsheet className="size-6" aria-hidden="true" />
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--color-primary)] text-[var(--color-on-primary)]">
+                <FileSpreadsheet className="size-5" aria-hidden="true" />
               </span>
               <div>
                 <h1
                   ref={heading}
                   tabIndex={-1}
-                  className="text-xl font-semibold tracking-tight outline-none sm:text-2xl"
+                  className="text-lg font-semibold tracking-tight outline-none sm:text-xl"
                 >
-                  {confirmed ? t("recruiter.assessments.importReview.confirmedHeading") : t("recruiter.assessments.importReview.defaultHeading")}
+                  {t("recruiter.assessments.importReview.defaultHeading")}
                 </h1>
-                <p className={cn(muted, "mt-1 text-sm leading-6")}>
-                  {generalBank ? t("recruiter.assessments.importReview.generalBankSubtitle") : t("recruiter.assessments.importReview.assessmentSubtitle")}
+                <p className="mt-0.5 text-xs font-medium text-[var(--color-primary)]">
+                  {t("recruiter.assessments.importReview.positionLabel", { jobTitle })}
                 </p>
-                <p className="mt-1 text-xs font-medium text-[var(--color-primary)]">{t("recruiter.assessments.importReview.positionLabel", { jobTitle })}</p>
               </div>
             </div>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                aria-expanded={showGuide}
-                aria-controls="excel-import-guide"
-                onClick={() => setShowGuide(!showGuide)}
-              >
-                <BookOpen className="size-4" aria-hidden="true" />
-                {t("recruiter.assessments.importReview.guideBtn")}
-              </Button>
-              <Button variant="ghost" size="sm" aria-label={t("recruiter.assessments.importReview.closeReviewAria")} onClick={onBack}>
-                <X className="size-5" aria-hidden="true" />
-              </Button>
-            </div>
+            <Button variant="ghost" size="sm" aria-label={t("recruiter.assessments.importReview.closeReviewAria")} onClick={onBack}>
+              <X className="size-5" aria-hidden="true" />
+            </Button>
           </div>
-          <ol aria-label={t("recruiter.assessments.importReview.stepsAria")} className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <ol aria-label={t("recruiter.assessments.importReview.stepsAria")} className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
             {[
               t("recruiter.assessments.importReview.steps.author"),
               t("recruiter.assessments.importReview.steps.validate"),
-              t("recruiter.assessments.importReview.steps.preview"),
-              t("recruiter.assessments.importReview.steps.confirm"),
             ].map((label, index) => (
               <li
                 key={label}
-                aria-current={index === step ? "step" : undefined}
+                aria-current={index === 1 ? "step" : undefined}
                 className={cn(
-                  "flex items-center gap-3 rounded-xl p-3",
-                  index === step ? "bg-[var(--color-surface-card)] ring-2 ring-[var(--color-primary)]" : "bg-[var(--color-surface-card)]/60",
+                  "flex items-center gap-3 rounded-xl px-3 py-2.5",
+                  index === 1 ? "bg-[var(--color-surface-card)] ring-2 ring-[var(--color-primary)]" : "bg-[var(--color-surface-card)]/60",
                 )}
               >
                 <span
                   className={cn(
-                    "grid size-8 shrink-0 place-items-center rounded-full text-sm font-semibold",
-                    index <= step
-                      ? "bg-[var(--color-primary)] text-[var(--color-on-primary)]"
-                      : "bg-[var(--color-surface-container-high)] text-[var(--color-outline)]",
+                    "grid size-7 shrink-0 place-items-center rounded-full text-xs font-semibold bg-[var(--color-primary)] text-[var(--color-on-primary)]",
                   )}
                 >
-                  {index < step || confirmed ? <Check className="size-4" aria-hidden="true" /> : String.fromCharCode(65 + index)}
+                  {index === 0 ? <Check className="size-3.5" aria-hidden="true" /> : "2"}
                 </span>
-                <div>
-                  <p className={cn(muted, "text-[10px] font-semibold uppercase tracking-wider")}>
-                    {t("recruiter.assessments.importReview.stepLetterLabel", { letter: String.fromCharCode(65 + index) })}
-                  </p>
-                  <p className="text-sm font-semibold">{label}</p>
-                </div>
+                <p className="text-sm font-semibold">{label}</p>
               </li>
             ))}
           </ol>
         </header>
 
-        <div className="space-y-6 p-4 sm:p-6">
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            {[
-              {
-                label: t("recruiter.assessments.importReview.stats.totalTitle"),
-                count: active.length,
-                hint: blank.length ? t("recruiter.assessments.importReview.stats.skippedHint", { count: blank.length }) : t("recruiter.assessments.importReview.stats.sourceHint"),
-                icon: FileSpreadsheet,
-                tone: "text-[var(--color-on-surface)]",
-              },
-              {
-                label: t("recruiter.assessments.importReview.stats.validTitle"),
-                count: active.filter((item) => item.status === "VALID").length,
-                hint: t("recruiter.assessments.importReview.stats.validHint"),
-                icon: CheckCircle2,
-                tone: "text-[var(--color-primary)]",
-              },
-              {
-                label: t("recruiter.assessments.importReview.stats.invalidTitle"),
-                count: invalid.length,
-                hint: t("recruiter.assessments.importReview.stats.invalidHint"),
-                icon: AlertTriangle,
-                tone: "text-[var(--color-error)]",
-              },
-              {
-                label: t("recruiter.assessments.importReview.stats.warningTitle"),
-                count: warningOnly.length,
-                hint: t("recruiter.assessments.importReview.stats.warningHint"),
-                icon: ShieldAlert,
-                tone: "text-amber-700",
-              },
-            ].map(({ label, count, hint, icon: Icon, tone }) => (
-              <div key={label} className="rounded-xl bg-[var(--color-surface-container-low)] p-4">
-                <div className={cn(muted, "flex items-center justify-between gap-2 text-xs font-medium")}>
-                  <span>{label}</span>
-                  <Icon className={cn("size-4 shrink-0", tone)} aria-hidden="true" />
-                </div>
-                <p className={cn("mt-3 text-3xl font-semibold", tone)}>
-                  {count}
-                  <span className={cn(muted, "ml-2 text-xs font-normal")}>{t("recruiter.assessments.common.rowsUnit")}</span>
-                </p>
-                <p className={cn(muted, "mt-2 text-xs")}>{hint}</p>
-              </div>
-            ))}
-          </div>
-
-          {confirmed && (
-            <div role="status" className="flex items-start gap-3 rounded-xl bg-[var(--color-primary-subtle)] p-4 text-sm">
-              <CheckCircle2 className="size-5 shrink-0 text-[var(--color-primary)]" aria-hidden="true" />
-              <div>
-                <p className="font-semibold">
-                  {t("recruiter.assessments.importReview.confirmedStatusTitle", { count: valid.length, points: totalPoints })}
-                </p>
-                <p className={cn(muted, "mt-1")}>
-                  {generalBank ? t("recruiter.assessments.importReview.confirmedGeneralBankHint") : t("recruiter.assessments.importReview.confirmedAssessmentHint")}
-                </p>
-              </div>
-            </div>
-          )}
+        <div className="space-y-5 p-4 sm:p-5">
 
           <div className={cn(panel, "overflow-hidden")}>
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-default)] p-4">
@@ -466,7 +378,7 @@ export function ExcelImportReview({
                         <p className="whitespace-pre-wrap break-words">{answerDisplay(item.row)}</p>
                       </td>
                       <td className="min-w-72 px-4 py-4 text-xs">
-                        <StatusDetail item={item} defaultScore={defaultScore} confirmed={confirmed} onEdit={onEdit} />
+                        <StatusDetail item={item} defaultScore={defaultScore} confirmed={false} onEdit={onEdit} />
                       </td>
                     </tr>
                   ))}
@@ -522,7 +434,7 @@ export function ExcelImportReview({
                 <li>{t("recruiter.assessments.importReview.rulesList.r5")}</li>
                 <li>{t("recruiter.assessments.importReview.rulesList.r6")}</li>
               </ol>
-              <fieldset disabled={confirmed} className="space-y-3">
+              <fieldset className="space-y-3">
                 <legend className="sr-only">{t("recruiter.assessments.importReview.policyLegend")}</legend>
                 {(
                   [
@@ -552,10 +464,7 @@ export function ExcelImportReview({
                       name="import-policy"
                       value={option.value}
                       checked={policy === option.value}
-                      onChange={() => {
-                        setPolicy(option.value);
-                        setAcknowledged(false);
-                      }}
+                      onChange={() => setPolicy(option.value)}
                       className="mt-1 accent-[var(--color-primary)]"
                     />
                     <span>
@@ -572,10 +481,7 @@ export function ExcelImportReview({
                     max={10000}
                     step={1}
                     value={defaultScore}
-                    onChange={(event) => {
-                      setDefaultScore(Number(event.target.value));
-                      setAcknowledged(false);
-                    }}
+                    onChange={(event) => setDefaultScore(Number(event.target.value))}
                     className="h-10 w-24 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-container-low)] px-3 outline-none focus:ring-2 focus:ring-[var(--color-primary)]"
                   />
                 </label>
@@ -623,42 +529,14 @@ export function ExcelImportReview({
                         : t("recruiter.assessments.importReview.cannotContinueInvalid")}
                   </p>
                 )}
-                {step === 3 && !confirmed && (
-                  <label className="flex items-start gap-2 text-xs leading-5">
-                    <input
-                      type="checkbox"
-                      checked={acknowledged}
-                      onChange={(event) => setAcknowledged(event.target.checked)}
-                      className="mt-1 accent-[var(--color-primary)]"
-                    />
-                    <span>
-                      {t("recruiter.assessments.importReview.acknowledgeLabel", { valid: valid.length, excluded })}
-                    </span>
-                  </label>
-                )}
-                {!confirmed && (
-                  <Button
-                    className="w-full"
-                    disabled={!canContinue || (step === 3 && !acknowledged)}
-                    onClick={() => (step < 3 ? changeStep((step + 1) as 2 | 3) : setConfirmed(true))}
-                  >
-                    {step === 3 ? (
-                      <FileCheck2 className="size-4" aria-hidden="true" />
-                    ) : (
-                      <ArrowRight className="size-4" aria-hidden="true" />
-                    )}
-                    {step === 1
-                      ? t("recruiter.assessments.importReview.previewCountBtn", { count: valid.length })
-                      : step === 2
-                        ? t("recruiter.assessments.importReview.continueConfirmBtn")
-                        : t("recruiter.assessments.importReview.confirmValidBtn", { count: valid.length })}
-                  </Button>
-                )}
-                {step > 1 && !confirmed && (
-                  <Button variant="secondary" className="w-full" onClick={() => changeStep((step - 1) as 1 | 2)}>
-                    {t("recruiter.assessments.importReview.backStepBtn")}
-                  </Button>
-                )}
+                <Button
+                  className="w-full"
+                  disabled={!canContinue}
+                  onClick={() => changeStep(2)}
+                >
+                  <ArrowRight className="size-4" aria-hidden="true" />
+                  {t("recruiter.assessments.importReview.previewCountBtn", { count: valid.length })}
+                </Button>
                 <Button variant="ghost" className="w-full" onClick={onBack}>
                   <ArrowLeft className="size-4" aria-hidden="true" />
                   {t("recruiter.assessments.importReview.backToExcelBtn")}
@@ -666,36 +544,6 @@ export function ExcelImportReview({
               </div>
             </aside>
           </div>
-
-          {showGuide && (
-            <section id="excel-import-guide" className="space-y-4 rounded-xl bg-[var(--color-surface-container-low)] p-5">
-              <h2 className="flex items-center gap-2 font-semibold">
-                <BookOpen className="size-5 text-[var(--color-primary)]" aria-hidden="true" />
-                {t("recruiter.assessments.importReview.guideHeading")}
-              </h2>
-              <div className="grid gap-4 md:grid-cols-3">
-                {[
-                  [
-                    t("recruiter.assessments.importReview.guideCards.c1Title"),
-                    t("recruiter.assessments.importReview.guideCards.c1Body"),
-                  ],
-                  [
-                    t("recruiter.assessments.importReview.guideCards.c2Title"),
-                    t("recruiter.assessments.importReview.guideCards.c2Body"),
-                  ],
-                  [
-                    t("recruiter.assessments.importReview.guideCards.c3Title"),
-                    t("recruiter.assessments.importReview.guideCards.c3Body"),
-                  ],
-                ].map(([title, text]) => (
-                  <div key={title} className="rounded-xl bg-[var(--color-surface-card)] p-4">
-                    <h3 className="text-sm font-semibold">{title}</h3>
-                    <p className={cn(muted, "mt-2 text-xs leading-6")}>{text}</p>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
         </div>
       </section>
     </>

@@ -46,6 +46,7 @@ import { CareerNavigationLayout } from "@/features/tenant/candidate/jobs/compone
 import { CvTemplatesPage } from "@/features/tenant/candidate/cv/pages/CvTemplatesPage";
 import { SharedCvPage } from "@/features/tenant/candidate/cv/pages/SharedCvPage";
 import { CvGuidePage } from "@/features/tenant/candidate/cv/pages/CvGuidePage";
+import { CoverLetterGuidePage } from "@/features/tenant/candidate/cv/pages/CoverLetterGuidePage";
 import { adminNav } from "@/features/tenant/admin/nav";
 import { HomePage as TenantAdminHomePage } from "@/features/tenant/admin/overview/pages/HomePage";
 import { CompanyProfilePage } from "@/features/tenant/admin/company/pages/CompanyProfilePage";
@@ -167,6 +168,7 @@ export function AppRouter() {
         <Route path="/cv-templates" element={<CvTemplatesPage />} />
         <Route path="/cv/share/:token" element={<SharedCvPage />} />
         <Route path="/cv-guide" element={<CvGuidePage />} />
+        <Route path="/cover-letter-guide" element={<CoverLetterGuidePage />} />
         <Route path="/assessments/sample" element={<CandidateAssessmentSamplePage />} />
       </Route>
       <Route element={<RoleRoute workspaces={["CANDIDATE"]} authRequired />}>
