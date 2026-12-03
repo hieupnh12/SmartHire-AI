@@ -15,6 +15,7 @@ import org.springframework.web.client.RestClient;
 import com.smarthire.common.exception.BusinessException;
 import com.smarthire.config.ai.AiRateLimiterService;
 import com.smarthire.config.ai.AiUsageMeteringService;
+import com.smarthire.config.ai.AnthropicMessagesClient;
 import com.smarthire.config.ai.DynamicAiConfigProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -322,6 +323,23 @@ public class GeminiCvAiClient implements CvAiClient {
                         .body(String.class);
 
                 text = readOpenAiText(rawResponse);
+            } else if (AnthropicMessagesClient.isAnthropic(provider)) {
+                String systemPrompt = (system == null ? "" : system.trim() + "\n")
+                        + "Return valid JSON only without markdown code fences or extra commentary.";
+                var result = AnthropicMessagesClient.complete(
+                        http,
+                        mapper,
+                        endpoint,
+                        apiKey,
+                        model,
+                        systemPrompt,
+                        java.util.List.of(new AnthropicMessagesClient.ChatMessage("user", promptText == null ? "" : promptText)),
+                        temperature,
+                        effectiveMaxTokens);
+                rawResponse = result.rawResponse();
+                text = result.text();
+                promptTokens = result.inputTokens();
+                completionTokens = result.outputTokens();
             } else {
                 String instruction = system == null ? "" : system.trim();
                 var requestBody = mapper.createObjectNode();

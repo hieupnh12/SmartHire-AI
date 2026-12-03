@@ -59,5 +59,6 @@ export function GeneralQuestionEditorPage() {
     busy: save.isPending,
     error: save.error,
     customBankPath: targetBankPath,
+    singleEdit: Boolean(questionId),
   }} />;
 }
