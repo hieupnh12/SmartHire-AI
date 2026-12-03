@@ -295,6 +295,9 @@ public class MasterAiConfigService {
         if (apiKey == null || apiKey.isBlank()) {
             apiKey = configProvider.resolveApiKeyForProvider(provider);
         }
+        if (endpointUrl == null || endpointUrl.isBlank()) {
+            endpointUrl = configProvider.resolveEndpointUrlForProvider(provider);
+        }
 
         if (apiKey == null || apiKey.isBlank()) {
             return AiTestConnectionResponse.builder()
