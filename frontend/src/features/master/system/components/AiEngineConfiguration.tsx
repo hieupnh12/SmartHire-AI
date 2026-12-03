@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Key,
   Plus,
@@ -307,6 +307,17 @@ export function AiEngineConfiguration() {
   const locale = useLocale();
   const askConfirm = useUiStore((s) => s.askConfirm);
   const [keys, setKeys] = useState<AiProviderKey[]>([]);
+  const configuredProviderOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    for (const k of keys) {
+      const p = (k.provider || "").trim().toUpperCase();
+      if (!p) continue;
+      if (!seen.has(p) || k.isDefault || k.status === "ACTIVE") {
+        seen.set(p, k.keyAlias || "");
+      }
+    }
+    return Array.from(seen.entries()).map(([provider, alias]) => ({ provider, alias }));
+  }, [keys]);
   const [tasks, setTasks] = useState<AiModelConfig[]>([]);
   const [originalTasks, setOriginalTasks] = useState<AiModelConfig[]>([]);
   const [pricings, setPricings] = useState<AiModelPricing[]>([]);
@@ -416,6 +427,12 @@ export function AiEngineConfiguration() {
     }
   };
 
+  const effectiveNewPricingProvider =
+    configuredProviderOptions.length > 0 &&
+    !configuredProviderOptions.some((o) => o.provider === newPricing.provider)
+      ? configuredProviderOptions[0].provider
+      : newPricing.provider;
+
   const handleAddPricing = async () => {
     if (!newPricing.modelName.trim()) {
       toast.warning(t("master.ops.aiConfig.toasts.addPricingWarn"));
@@ -425,6 +442,7 @@ export function AiEngineConfiguration() {
       setSavingPricingKey("__NEW__");
       const saved = await aiConfigApi.saveModelPricing({
         ...newPricing,
+        provider: effectiveNewPricingProvider,
         modelName: newPricing.modelName.trim(),
         displayName: newPricing.displayName?.trim() || undefined,
       });
@@ -1712,25 +1730,26 @@ export function AiEngineConfiguration() {
               <div>
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1">{t("master.ops.aiConfig.pricingSection.fieldProvider")}</label>
                 <select
-                  value={newPricing.provider}
+                  value={effectiveNewPricingProvider}
                   onChange={(e) =>
                     setNewPricing((prev) => ({ ...prev, provider: e.target.value }))
                   }
                   className="h-8.5 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-600 outline-none focus:border-blue-500"
                 >
-                  <option value="GEMINI">GEMINI</option>
-                  <option value="OPENAI">OPENAI</option>
-                  <option value="ANTHROPIC">ANTHROPIC</option>
-                  <option value="CURSOR">CURSOR</option>
-                  <option value="OPENROUTER">OPENROUTER</option>
-                  <option value="GROQ">GROQ</option>
-                  <option value="DEEPSEEK">DEEPSEEK</option>
-                  <option value="MISTRAL">MISTRAL</option>
-                  <option value="XAI">XAI</option>
-                  <option value="PERPLEXITY">PERPLEXITY</option>
-                  <option value="OLLAMA">OLLAMA</option>
-                  <option value="HUGGINGFACE">HUGGINGFACE</option>
-                  <option value="CUSTOM">CUSTOM</option>
+                  {configuredProviderOptions.length > 0 ? (
+                    configuredProviderOptions.map((opt) => (
+                      <option key={opt.provider} value={opt.provider}>
+                        {opt.alias ? `${opt.provider} (${opt.alias})` : opt.provider}
+                      </option>
+                    ))
+                  ) : (
+                    <>
+                      <option value="GEMINI">GEMINI</option>
+                      <option value="OPENAI">OPENAI</option>
+                      <option value="ANTHROPIC">ANTHROPIC</option>
+                      <option value="CUSTOM">CUSTOM</option>
+                    </>
+                  )}
                 </select>
               </div>
 
