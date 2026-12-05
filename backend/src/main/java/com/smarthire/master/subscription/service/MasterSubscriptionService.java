@@ -35,6 +35,7 @@ import java.util.stream.Collectors;
 public class MasterSubscriptionService {
 
     public static final int DEFAULT_GRACE_PERIOD_DAYS = 5;
+    private static final int MAX_PLAN_CODE_LENGTH = 64;
     private static final Set<String> ALLOWED_PLAN_STATUSES = Set.of("ACTIVE", "INACTIVE", "ARCHIVED");
     private static final Set<String> ALLOWED_SUBSCRIPTION_STATUSES = Set.of(
             "TRIAL", "PENDING", "ACTIVE", "PAST_DUE", "SUSPENDED", "CANCELED", "EXPIRED"
@@ -103,12 +104,27 @@ public class MasterSubscriptionService {
         SubscriptionPlan existing = planRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Subscription plan not found: " + id));
 
+        if (isSupersededPlan(existing)) {
+            throw new BusinessException(
+                    "Không thể cập nhật hoặc phát hành phiên bản mới từ gói đã bị thay thế. Vui lòng thao tác trên phiên bản mới nhất hoặc tạo gói riêng.",
+                    HttpStatus.CONFLICT,
+                    "PLAN_SUPERSEDED"
+            );
+        }
+        if (existing.isArchived() || "ARCHIVED".equalsIgnoreCase(existing.getStatus())) {
+            throw new BusinessException(
+                    "Gói dịch vụ đang ở trạng thái Lưu trữ. Vui lòng mở bán lại trước khi chỉnh sửa hoặc tạo gói riêng.",
+                    HttpStatus.CONFLICT,
+                    "PLAN_ARCHIVED_IMMUTABLE"
+            );
+        }
+
         boolean hasSubscribers = subscriptionRepository != null && subscriptionRepository.existsByPlanId(id);
 
         if (hasSubscribers) {
             String canonicalCode = existing.getCode();
             int currentVersion = existing.getVersion() != null ? existing.getVersion() : 1;
-            String archivedCode = canonicalCode + "_V" + currentVersion + "_" + existing.getId();
+            String archivedCode = buildArchivedPlanCode(canonicalCode, currentVersion, existing.getId());
 
             existing.setCode(archivedCode);
             existing.setArchived(true);
@@ -158,6 +174,13 @@ public class MasterSubscriptionService {
         if (!ALLOWED_PLAN_STATUSES.contains(normalized)) {
             throw new BusinessException("Invalid plan status: " + status, HttpStatus.BAD_REQUEST, "INVALID_PLAN_STATUS");
         }
+        if ("ACTIVE".equals(normalized) && isSupersededPlan(existing)) {
+            throw new BusinessException(
+                    "Không thể mở bán lại phiên bản gói đã bị thay thế bởi phiên bản mới hơn.",
+                    HttpStatus.CONFLICT,
+                    "PLAN_SUPERSEDED"
+            );
+        }
 
         existing.setStatus(normalized);
         existing.setArchived("ARCHIVED".equals(normalized));
@@ -179,12 +202,13 @@ public class MasterSubscriptionService {
         if (tenantInfoRepository != null) {
             tenant = tenantInfoRepository.findById(request.getTargetTenantId())
                     .orElseThrow(() -> new BusinessException("Doanh nghiệp không tồn tại: " + request.getTargetTenantId(), HttpStatus.NOT_FOUND, "TENANT_NOT_FOUND"));
+            if (tenant.isDeleted()) {
+                throw new BusinessException("Không thể tạo gói Custom cho doanh nghiệp đã bị xóa.", HttpStatus.BAD_REQUEST, "TENANT_DELETED");
+            }
         }
 
         String tenantSuffix = tenant != null ? tenant.getCode().toUpperCase() : ("T" + request.getTargetTenantId());
-        String customCode = StringUtils.hasText(request.getCustomCode())
-                ? request.getCustomCode().trim().toUpperCase()
-                : (template.getCode() + "_CUSTOM_" + tenantSuffix + "_" + (System.currentTimeMillis() % 10000));
+        String customCode = buildCustomPlanCode(template, request.getCustomCode(), tenantSuffix);
 
         SubscriptionPlan customPlan = SubscriptionPlan.builder()
                 .code(customCode)
@@ -195,10 +219,10 @@ public class MasterSubscriptionService {
                 .priceYearly(request.getPriceYearly() != null ? request.getPriceYearly() : template.getPriceYearly())
                 .maxJobs(request.getMaxJobs() != null ? request.getMaxJobs() : template.getMaxJobs())
                 .maxCvParses(request.getMaxCvParses() != null ? request.getMaxCvParses() : template.getMaxCvParses())
-                .maxAiInterviewHours(request.getMaxAiInterviewHours() != null ? request.getMaxAiInterviewHours() : template.getMaxAiInterviewHours())
-                .maxStorageGb(request.getMaxStorageGb() != null ? request.getMaxStorageGb() : template.getMaxStorageGb())
-                .maxProctoringHours(request.getMaxProctoringHours() != null ? request.getMaxProctoringHours() : template.getMaxProctoringHours())
-                .videoRetentionDays(request.getVideoRetentionDays() != null ? request.getVideoRetentionDays() : template.getVideoRetentionDays())
+                .maxAiInterviewHours(resolveClonedNullableQuota(request.getMaxAiInterviewHours(), template.getMaxAiInterviewHours()))
+                .maxStorageGb(resolveClonedNullableQuota(request.getMaxStorageGb(), template.getMaxStorageGb()))
+                .maxProctoringHours(resolveClonedNullableQuota(request.getMaxProctoringHours(), template.getMaxProctoringHours()))
+                .videoRetentionDays(resolveClonedNullableQuota(request.getVideoRetentionDays(), template.getVideoRetentionDays()))
                 .featuresJson(StringUtils.hasText(request.getFeaturesJson()) ? request.getFeaturesJson() : template.getFeaturesJson())
                 .version(1)
                 .parentPlanId(template.getId())
@@ -515,8 +539,85 @@ public class MasterSubscriptionService {
                 .ifPresent(t -> quotaRedisService.evictCache(t.getCode()));
     }
 
+    private boolean isSupersededPlan(SubscriptionPlan plan) {
+        if (plan == null || plan.getId() == null) {
+            return false;
+        }
+        int currentVersion = plan.getVersion() != null ? plan.getVersion() : 1;
+        return planRepository.existsByParentPlanIdAndVersionGreaterThan(plan.getId(), currentVersion);
+    }
+
+    private Integer resolveClonedNullableQuota(Integer requestedValue, Integer templateValue) {
+        if (requestedValue == null) {
+            return templateValue;
+        }
+        return requestedValue < 0 ? null : requestedValue;
+    }
+
+    private String buildArchivedPlanCode(String canonicalCode, int currentVersion, Long planId) {
+        String safeCanonical = StringUtils.hasText(canonicalCode) ? canonicalCode.trim().toUpperCase() : "PLAN";
+        String suffix = "_V" + currentVersion + "_" + planId;
+        int maxBaseLen = Math.max(1, MAX_PLAN_CODE_LENGTH - suffix.length());
+        String base = safeCanonical.length() > maxBaseLen ? safeCanonical.substring(0, maxBaseLen) : safeCanonical;
+        String candidate = base + suffix;
+        int attempt = 1;
+        while (planRepository.findByCode(candidate).isPresent() && attempt <= 20) {
+            String retrySuffix = suffix + "_" + attempt++;
+            int retryBaseLen = Math.max(1, MAX_PLAN_CODE_LENGTH - retrySuffix.length());
+            String retryBase = safeCanonical.length() > retryBaseLen ? safeCanonical.substring(0, retryBaseLen) : safeCanonical;
+            candidate = retryBase + retrySuffix;
+        }
+        return candidate;
+    }
+
+    private String buildCustomPlanCode(SubscriptionPlan template, String requestedCustomCode, String tenantSuffix) {
+        if (StringUtils.hasText(requestedCustomCode)) {
+            String normalized = requestedCustomCode.trim().toUpperCase();
+            if (normalized.length() > MAX_PLAN_CODE_LENGTH) {
+                throw new BusinessException(
+                        "Mã gói Custom không được vượt quá " + MAX_PLAN_CODE_LENGTH + " ký tự.",
+                        HttpStatus.BAD_REQUEST,
+                        "PLAN_CODE_TOO_LONG"
+                );
+            }
+            if (planRepository.findByCode(normalized).isPresent()) {
+                throw new BusinessException(
+                        "Mã gói '" + normalized + "' đã tồn tại.",
+                        HttpStatus.CONFLICT,
+                        "PLAN_CODE_EXISTS"
+                );
+            }
+            return normalized;
+        }
+
+        String sanitizedTenant = StringUtils.hasText(tenantSuffix)
+                ? tenantSuffix.replaceAll("[^A-Z0-9_-]", "")
+                : "TENANT";
+        if (sanitizedTenant.isEmpty()) {
+            sanitizedTenant = "TENANT";
+        }
+        if (sanitizedTenant.length() > 16) {
+            sanitizedTenant = sanitizedTenant.substring(0, 16);
+        }
+
+        String templateCode = StringUtils.hasText(template.getCode()) ? template.getCode().trim().toUpperCase() : "PLAN";
+        long seed = System.currentTimeMillis() % 10000;
+        for (int attempt = 0; attempt < 20; attempt++) {
+            String rand = String.format("%04d", (seed + attempt) % 10000);
+            String suffix = "_CUSTOM_" + sanitizedTenant + "_" + rand;
+            int maxBaseLen = Math.max(1, MAX_PLAN_CODE_LENGTH - suffix.length());
+            String base = templateCode.length() > maxBaseLen ? templateCode.substring(0, maxBaseLen) : templateCode;
+            String candidate = base + suffix;
+            if (planRepository.findByCode(candidate).isEmpty()) {
+                return candidate;
+            }
+        }
+        throw new BusinessException("Không thể sinh mã gói Custom duy nhất. Vui lòng nhập mã thủ công.", HttpStatus.CONFLICT, "PLAN_CODE_GENERATION_FAILED");
+    }
+
     private SubscriptionPlanResponse enrichPlanResponse(SubscriptionPlan plan) {
         SubscriptionPlanResponse response = planMapper.toResponse(plan);
+        response.setSuperseded(isSupersededPlan(plan));
         if (subscriptionRepository != null && plan.getId() != null) {
             response.setSubscriberCount(subscriptionRepository.countByPlanId(plan.getId()));
         } else {

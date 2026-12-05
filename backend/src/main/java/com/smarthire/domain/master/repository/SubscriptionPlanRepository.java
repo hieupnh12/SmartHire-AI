@@ -13,4 +13,5 @@ public interface SubscriptionPlanRepository extends JpaRepository<SubscriptionPl
     List<SubscriptionPlan> findByStatusOrderByPriceYearlyAsc(String status);
     List<SubscriptionPlan> findByStatusAndArchivedFalseAndCustomFalseOrderByPriceYearlyAsc(String status);
     List<SubscriptionPlan> findByTargetTenantIdOrderByCreatedAtDesc(Long targetTenantId);
+    boolean existsByParentPlanIdAndVersionGreaterThan(Long parentPlanId, Integer version);
 }

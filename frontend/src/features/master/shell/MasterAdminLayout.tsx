@@ -10,6 +10,7 @@ import {
   Bell,
 } from "lucide-react";
 import { masterAuthApi } from "@/api/master/masterAuthApi";
+import { PlatformLiveVoiceOrb } from "@/features/master/assistant/components/PlatformLiveVoiceOrb";
 import { LanguageSwitcher } from "@/components/ux/LanguageSwitcher";
 import { useT, type TranslateFn } from "@/i18n";
 import { useUiStore } from "@/stores/uiStore";
@@ -334,6 +335,8 @@ export function MasterAdminLayout() {
           </div>
         </footer>
       </div>
+      {/* Floating Bottom-Right Live Voice AI Logo Orb */}
+      <PlatformLiveVoiceOrb />
     </div>
   );
 }
