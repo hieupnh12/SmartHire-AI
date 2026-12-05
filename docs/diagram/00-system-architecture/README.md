@@ -2,9 +2,9 @@
 
 ## Định danh và phạm vi
 
-- Phạm vi: toàn bộ hệ thống SmartHire-AI.
-- Sơ đồ 1: [System Architecture](system-architecture.png) mô tả triển khai, các lớp xử lý và hạ tầng của hệ thống.
-- Sơ đồ 2: [Package Diagram](package-diagram.png) bố cục **Users | FrontEnd layers | BackEnd layers | Stores** (giống package layering FE/BE).
+- Phạm vi: toàn bộ hệ thống SmartHire-AI (Web Platform + Mobile App `smarthire-app`).
+- Sơ đồ 1: [System Architecture](system-architecture.png) và bản tinh gọn [System Architecture (Clean Style)](system-architecture-clean-style.png) mô tả triển khai, Web Frontend, Mobile App, Shared Backend và hạ tầng của hệ thống.
+- Sơ đồ 2: [Package Diagram](package-diagram.png) bố cục **Users | Web & Mobile Clients | BackEnd layers | Stores**.
 - Nội dung dưới đây giải thích hai ảnh PNG hiện tại. Các file `.puml` là nguồn sơ đồ ban đầu; bố cục và mức chi tiết không hoàn toàn trùng với bản PNG đã thiết kế lại.
 - Ngoài phạm vi: chi tiết class, bảng, endpoint và sequence của từng feature.
 
@@ -23,9 +23,10 @@ Hai sơ đồ giúp nhóm phát triển nhìn rõ luồng từ người dùng qu
 
 ## Thành phần và actor
 
-- Actor: Candidate, Recruiter/Tenant Admin và Workspace Admin.
-- Frontend: React SPA, route theo role, API client tách Master/Tenant và tự gắn `X-Tenant-ID` cho tenant API.
-- Backend: REST, bảo mật JWT/RBAC, Master Domain, Tenant Domain, Multi-Tenant Core, WebSocket realtime và worker RabbitMQ.
+- Actor: Candidate (Web & Mobile), Recruiter/Tenant Admin và Workspace Admin.
+- Web Frontend: React SPA, route theo role, API client tách Master/Tenant và tự gắn `X-Tenant-ID` cho tenant API.
+- Mobile App (`smarthire-app`): Ứng dụng Flutter (Android/iOS) dành cho Candidate sử dụng BLoC, GoRouter, DioClient (tự gắn `X-Tenant-ID` và tự động refresh JWT), quét mã QR doanh nghiệp và Google Sign-In; kết nối trực tiếp vào Shared Backend (`/api/v1`, bao gồm module `tenant.mobile`).
+- Backend: REST, bảo mật JWT/RBAC, Master Domain, Tenant Domain (kể cả `tenant.mobile`), Multi-Tenant Core, WebSocket realtime và worker RabbitMQ.
 - Persistence: PostgreSQL cho Master DB; MySQL database riêng cho từng tenant; Redis cho dữ liệu ngắn hạn; RabbitMQ cho công việc bất đồng bộ.
 - External Integrations: Đã thể hiện đầy đủ các khối kết nối thực tế trong ảnh PNG: Google Gemini AI Engine, Cloud Object Storage, Payment Gateways (VNPay/PayPal), Email Gateway (SMTP) và Google OAuth.
 
@@ -130,7 +131,9 @@ Sơ đồ tách **FrontEnd** và **BackEnd** thành hai khung lớn; mỗi khung
 | FrontEnd | State | `stores` (Zustand UI/toast), `hooks` (custom hooks) |
 | FrontEnd | Shared utilities | `lib`, `styles` (Google Stitch tokens), `i18n` (EN/VI/JA), `types` |
 | FrontEnd | Api / Data access | `api/master`, `api/tenant` (Axios clients) |
-| BackEnd | Controller | `security`, `config`, `master.*.controller`, `tenant.*.controller`, `realtime (ws)` |
+| Mobile App | Presentation & State | `features/*/views` (Jobs, Applications, Interviews, Profile, QR), `features/*/bloc` (`AuthBloc`, `TenantBloc`, `JobBloc`) |
+| Mobile App | Core & API Data access | `core/*` (`GoRouter`, `GoogleAuthService`, `StorageService`, `GetIt`), `features/*/repositories`, `core/network` (`DioClient`) |
+| BackEnd | Controller | `security`, `config`, `master.*.controller`, `tenant.*.controller` (gồm `tenant.mobile`), `realtime (ws)` |
 | BackEnd | Service | `master.*.service`, `tenant.*.service`, `messaging`, `common` |
 | BackEnd | Multi-Tenant Core | `multitenancy.context`, `multitenancy.service`, `multitenancy.resolver`, `multitenancy.datasource` |
 | BackEnd | Data Access | `domain.master`, `domain.tenant`, `domain.enums`, `common.redis` |
