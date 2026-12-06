@@ -1,8 +1,10 @@
 package com.smarthire.master.notification.messaging;
 
 import com.smarthire.common.redis.RedisService;
+import com.smarthire.domain.master.entity.Invoice;
 import com.smarthire.domain.master.entity.MasterNotificationLog;
 import com.smarthire.domain.master.entity.SubscriptionPlan;
+import com.smarthire.domain.master.entity.TenantInfo;
 import com.smarthire.domain.master.repository.MasterNotificationLogRepository;
 import com.smarthire.domain.master.repository.TenantInfoRepository;
 import com.smarthire.master.lead.dto.SendQuotationRequest;
@@ -24,6 +26,10 @@ import org.thymeleaf.templatemode.TemplateMode;
 import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -122,5 +128,59 @@ class QuotationProposalEmailTest {
         assertThat(logCaptor.getValue().getStatus()).isEqualTo("SUCCESS");
         assertThat(logCaptor.getValue().getType()).isEqualTo("QUOTATION_PROPOSAL");
         assertThat(logCaptor.getValue().getToEmail()).isEqualTo("nam.tran@fincore.vn");
+    }
+
+    @Test
+    @DisplayName("Render and send B2B invoice email with VietQR, bank info, and PDF attachment (invoice-created.html)")
+    void testSendAndProcessInvoiceCreatedEmailWithVietQrAndPdf() {
+        TenantInfo tenant = TenantInfo.builder()
+                .id(10L)
+                .code("fincore")
+                .name("FinCore Việt Nam")
+                .companyLegalName("CÔNG TY CỔ PHẦN GIẢI PHÁP TÀI CHÍNH FINCORE VIỆT NAM")
+                .taxCode("0109876543")
+                .billingEmail("ketoan@fincore.vn")
+                .build();
+
+        Invoice invoice = Invoice.builder()
+                .id(88L)
+                .invoiceNumber("INV-202612-0088")
+                .tenantId(10L)
+                .amount(BigDecimal.valueOf(50_000_000))
+                .currency("VND")
+                .dueDate(LocalDateTime.of(2026, 12, 20, 23, 59))
+                .build();
+
+        when(redisService.setIfAbsent(anyString(), eq("1"), any(Duration.class))).thenReturn(true);
+        when(tenantRepository.findByCode("fincore")).thenReturn(Optional.of(tenant));
+
+        byte[] fakePdf = "%PDF-1.4 sample invoice bytes".getBytes(StandardCharsets.UTF_8);
+        notificationService.sendInvoiceCreated("fincore", invoice, "Enterprise Custom — FinCore 2026", fakePdf);
+
+        ArgumentCaptor<MasterEmailPayload> payloadCaptor = ArgumentCaptor.forClass(MasterEmailPayload.class);
+        verify(publisher, times(1)).publishEmail(payloadCaptor.capture());
+
+        MasterEmailPayload payload = payloadCaptor.getValue();
+        assertThat(payload.getToEmail()).isEqualTo("ketoan@fincore.vn");
+        assertThat(payload.getAttachmentFilename()).isEqualTo("Hoa don INV-202612-0088.pdf");
+        assertThat(payload.getAttachmentData()).isEqualTo(fakePdf);
+
+        org.thymeleaf.context.Context ctx = new org.thymeleaf.context.Context();
+        ctx.setVariables(payload.getTemplateVariables());
+        String renderedHtml = templateEngine.process("emails/" + payload.getTemplateName(), ctx);
+        assertThat(renderedHtml).contains("INV-202612-0088");
+        assertThat(renderedHtml).contains("50.000.000");
+        assertThat(renderedHtml).contains("img.vietqr.io");
+        assertThat(renderedHtml).contains("SH INV-202612-0088");
+        assertThat(renderedHtml).doesNotContain("/admin/billing");
+        assertThat(renderedHtml).doesNotContain("/checkout");
+
+        worker.processEmail(payload);
+
+        verify(mailSenderSpy, times(1)).send(any(MimeMessage.class));
+        ArgumentCaptor<MasterNotificationLog> logCaptor = ArgumentCaptor.forClass(MasterNotificationLog.class);
+        verify(logRepository, times(1)).save(logCaptor.capture());
+        assertThat(logCaptor.getValue().getStatus()).isEqualTo("SUCCESS");
+        assertThat(logCaptor.getValue().getType()).isEqualTo("INVOICE_CREATED");
     }
 }

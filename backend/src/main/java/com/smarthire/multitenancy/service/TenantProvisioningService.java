@@ -67,6 +67,10 @@ public class TenantProvisioningService {
             try {
                 TenantInfo tenant = tenants.findById(id).orElseThrow(() ->
                         new BusinessException("Tenant not found", HttpStatus.NOT_FOUND, "TENANT_NOT_FOUND"));
+                if (tenant.isDeleted()) {
+                    throw new BusinessException("Cannot provision a soft-deleted tenant. Restore it first.",
+                            HttpStatus.CONFLICT, "TENANT_SOFT_DELETED");
+                }
                 if (!"FAILED".equals(tenant.getStatus()) && !"PROVISIONING".equals(tenant.getStatus())) {
                     throw new BusinessException("Only incomplete tenants can be provisioned",
                             HttpStatus.CONFLICT, "INVALID_TENANT_STATE");

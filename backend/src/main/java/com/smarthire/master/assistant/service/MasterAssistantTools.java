@@ -1,26 +1,42 @@
 package com.smarthire.master.assistant.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.smarthire.domain.master.entity.AiModelConfig;
+import com.smarthire.domain.master.entity.AiProviderKey;
 import com.smarthire.domain.master.entity.ConsultationRequest;
 import com.smarthire.domain.master.entity.Contract;
 import com.smarthire.domain.master.entity.Invoice;
+import com.smarthire.domain.master.entity.PlatformUser;
+import com.smarthire.domain.master.entity.SubscriptionPlan;
+import com.smarthire.domain.master.entity.TenantAiUsageDaily;
 import com.smarthire.domain.master.entity.TenantInfo;
 import com.smarthire.domain.master.entity.TenantSubscription;
+import com.smarthire.domain.master.entity.TenantUsageDaily;
+import com.smarthire.domain.master.repository.AiModelConfigRepository;
+import com.smarthire.domain.master.repository.AiProviderKeyRepository;
 import com.smarthire.domain.master.repository.ConsultationRequestRepository;
 import com.smarthire.domain.master.repository.ContractRepository;
 import com.smarthire.domain.master.repository.InvoiceRepository;
+import com.smarthire.domain.master.repository.PlatformUserRepository;
+import com.smarthire.domain.master.repository.SubscriptionPlanRepository;
+import com.smarthire.domain.master.repository.TenantAiUsageDailyRepository;
 import com.smarthire.domain.master.repository.TenantInfoRepository;
 import com.smarthire.domain.master.repository.TenantSubscriptionRepository;
+import com.smarthire.domain.master.repository.TenantUsageDailyRepository;
 import com.smarthire.master.analytics.dto.AiQuotaUsageResponse;
 import com.smarthire.master.analytics.dto.RevenueAnalyticsResponse;
 import com.smarthire.master.analytics.service.MasterAnalyticsService;
 import com.smarthire.master.assistant.dto.AssistantActionLink;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.text.Normalizer;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,6 +62,12 @@ public class MasterAssistantTools {
     private final InvoiceRepository invoiceRepository;
     private final ConsultationRequestRepository consultationRequestRepository;
     private final ContractRepository contractRepository;
+    private final TenantAiUsageDailyRepository tenantAiUsageDailyRepository;
+    private final TenantUsageDailyRepository tenantUsageDailyRepository;
+    private final AiProviderKeyRepository aiProviderKeyRepository;
+    private final AiModelConfigRepository aiModelConfigRepository;
+    private final SubscriptionPlanRepository subscriptionPlanRepository;
+    private final PlatformUserRepository platformUserRepository;
 
     public record ToolExecutionResult(
             Map<String, Object> data,
@@ -55,54 +77,79 @@ public class MasterAssistantTools {
     public List<Map<String, Object>> getGeminiFunctionDeclarations() {
         return List.of(
                 func("get_platform_revenue_summary",
-                        "Get global SaaS platform revenue metrics: MRR, ARR, ARPA, total revenue, growth rate, active/total tenants, paid/pending/overdue invoice counts, open leads, pending contracts, and plan distribution.",
-                        Map.of("groupBy", prop("string", "Grouping period: MONTH, QUARTER, or YEAR. Default MONTH.")),
+                        "Get global SaaS platform revenue metrics: MRR, ARR, ARPA, total revenue, growth rate, revenue trend, active/total tenants, paid/pending/overdue invoice counts, open leads, pending contracts, and plan distribution. Supports optional custom date range.",
+                        Map.of(
+                                "groupBy", prop("string", "Grouping period: MONTH, QUARTER, or YEAR. Default MONTH."),
+                                "startDate", prop("string", "Optional start date in YYYY-MM-DD format."),
+                                "endDate", prop("string", "Optional end date in YYYY-MM-DD format.")
+                        ),
                         List.of()),
                 func("list_tenants",
-                        "List or search enterprise tenants in the platform with status, subdomain, contact name/email, and environment. Supports Vietnamese accent-insensitive partial search.",
+                        "List or search enterprise tenants with status, subscription plan, expiration date, subdomain, contact info. Supports Vietnamese accent-insensitive fuzzy search, plan filtering, and expiring-soon filtering.",
                         Map.of(
                                 "status", prop("string", "Optional filter: ACTIVE, PENDING_PROVISIONING, PROVISIONING_FAILED, SUSPENDED, TRIAL."),
+                                "planCode", prop("string", "Optional subscription plan filter: STARTER, PROFESSIONAL, ENTERPRISE."),
+                                "expiringWithinDays", prop("integer", "Optional: only return tenants whose active subscription expires within the next N days."),
                                 "search", prop("string", "Optional keyword matching tenant name, legal name, code, subdomain, or tax code (accent-insensitive)."),
                                 "limit", prop("integer", "Max items to return (1-15, default 10).")
                         ),
                         List.of()),
                 func("get_tenant_detail",
-                        "Get a complete 360-degree profile for one specific enterprise tenant by name, subdomain, code, email, or tax code (Vietnamese accent-insensitive): includes tenant status, active subscription plan & quotas, recent invoices, and B2B contracts.",
+                        "Get a complete 360-degree profile for one specific enterprise tenant by name, subdomain, code, email, or tax code (Vietnamese accent-insensitive): tenant status, active subscription plan & quota limits, actual last-30-day AI & CV usage, recent invoices, and B2B contracts.",
                         Map.of("query", prop("string", "Tenant name, subdomain, code, contact email, or tax code.")),
                         List.of("query")),
                 func("list_invoices",
-                        "List B2B invoices filtered by status (PENDING, PAID, OVERDUE, CANCELLED) or keyword (invoice number, company legal name, tax code).",
+                        "List B2B invoices filtered by status, keyword, amount range (VND), or date range, including total matching amount.",
                         Map.of(
                                 "status", prop("string", "Optional filter: PENDING, PAID, OVERDUE, CANCELLED."),
-                                "search", prop("string", "Optional keyword matching invoice number, legal company name, or tax code (accent-insensitive)."),
+                                "search", prop("string", "Optional keyword matching invoice number, legal company name, tax code, or gateway (accent-insensitive)."),
+                                "minAmountVnd", prop("number", "Optional minimum invoice amount in VND."),
+                                "maxAmountVnd", prop("number", "Optional maximum invoice amount in VND."),
+                                "startDate", prop("string", "Optional created/paid start date in YYYY-MM-DD format."),
+                                "endDate", prop("string", "Optional created/paid end date in YYYY-MM-DD format."),
                                 "limit", prop("integer", "Max items to return (1-15, default 10).")
                         ),
                         List.of()),
                 func("list_sales_leads",
-                        "List Enterprise consultation and demo leads filtered by status (PENDING, CONTACTED, PROVISIONED, REJECTED) or company/contact keyword.",
+                        "List Enterprise consultation and demo leads with full contact info, company size, primary need, and notes.",
                         Map.of(
                                 "status", prop("string", "Optional filter: PENDING, CONTACTED, PROVISIONED, REJECTED."),
-                                "search", prop("string", "Optional keyword matching company name, contact name, or email (accent-insensitive)."),
+                                "requestType", prop("string", "Optional filter: DEMO or CONTRACT_QUOTE."),
+                                "search", prop("string", "Optional keyword matching company name, contact name, email, or need (accent-insensitive)."),
                                 "limit", prop("integer", "Max items to return (1-15, default 10).")
                         ),
                         List.of()),
                 func("list_b2b_contracts",
-                        "List B2B electronic contracts (Dropbox Sign) filtered by status (DRAFT, PENDING_SIGNATURE, SIGNED, EXPIRED, TERMINATED) or customer/contract keyword.",
+                        "List B2B electronic contracts (Dropbox Sign) with status, value, dates, signing method, notes, and terms summary. Supports expiring-soon filter.",
                         Map.of(
                                 "status", prop("string", "Optional filter: DRAFT, PENDING_SIGNATURE, SIGNED, EXPIRED, TERMINATED."),
-                                "search", prop("string", "Optional keyword matching contract number, title, or customer name (accent-insensitive)."),
+                                "expiringWithinDays", prop("integer", "Optional: only contracts ending within the next N days."),
+                                "search", prop("string", "Optional keyword matching contract number, title, customer name, or tax code (accent-insensitive)."),
                                 "limit", prop("integer", "Max items to return (1-15, default 10).")
                         ),
                         List.of()),
                 func("get_ai_usage_and_quotas",
-                        "Get platform-wide AI token consumption, estimated AI cost in VND, CV parses used vs limit, AI voice hours, near-quota tenants count, active models, and API success rate.",
-                        Map.of("days", prop("integer", "Lookback window in days (default 30).")),
+                        "Get platform-wide AI token consumption, estimated AI cost, CV parses & voice hours used vs limit (both requested days and last 6 months), near-quota tenants, active models, API success rate, TOP tenants by token usage, and breakdown by AI task type.",
+                        Map.of("days", prop("integer", "Lookback window in days (1-365, default 30).")),
+                        List.of()),
+                func("get_ai_engine_config",
+                        "Get the complete AI Engine configuration & API key vault metadata: ALL configured AI provider keys (including ACTIVE, INACTIVE, INVALID_OR_REVOKED), provider names, key aliases, default flags, last tested time, and task-to-model routing configs. Never exposes secret key values.",
+                        Map.of(),
+                        List.of()),
+                func("list_subscription_plans",
+                        "List ALL SaaS subscription plans (standard and custom, active and archived) with yearly price in VND, quotas (maxJobs, maxCvParses, maxAiInterviewHours, maxStorageGb), status, and active tenant count per plan.",
+                        Map.of("includeArchived", prop("boolean", "Include archived/inactive plans (default true).")),
+                        List.of()),
+                func("list_platform_admins",
+                        "List all Master Platform administrator accounts (fullName, email, role, status, createdAt). Never exposes passwords.",
+                        Map.of(),
                         List.of()),
                 func("get_recent_audit_logs",
-                        "Get recent platform system and audit logs optionally filtered by tenantCode or severity level (INFO, WARN, ERROR).",
+                        "Get recent platform system and audit logs optionally filtered by tenantCode, severity level (INFO, WARN, ERROR), or free-text keyword.",
                         Map.of(
                                 "tenantCode", prop("string", "Optional tenant code filter."),
                                 "level", prop("string", "Optional severity level: INFO, WARN, ERROR."),
+                                "keyword", prop("string", "Optional keyword to match in log message or details (accent-insensitive)."),
                                 "limit", prop("integer", "Max log entries to return (1-15, default 10).")
                         ),
                         List.of())
@@ -161,6 +208,9 @@ public class MasterAssistantTools {
                 case "list_sales_leads" -> executeListSalesLeads(args);
                 case "list_b2b_contracts" -> executeListContracts(args);
                 case "get_ai_usage_and_quotas" -> executeAiUsage(args);
+                case "get_ai_engine_config" -> executeAiEngineConfig();
+                case "list_subscription_plans" -> executeListSubscriptionPlans(args);
+                case "list_platform_admins" -> executeListPlatformAdmins();
                 case "get_recent_audit_logs" -> executeAuditLogs(args);
                 default -> new ToolExecutionResult(Map.of("error", "Unknown tool: " + toolName), List.of());
             };
@@ -180,8 +230,16 @@ public class MasterAssistantTools {
 
     private ToolExecutionResult executeRevenueSummary(JsonNode args) {
         String groupBy = textArg(args, "groupBy", "MONTH");
-        RevenueAnalyticsResponse r = analyticsService.getRevenueAnalytics(null, null, groupBy);
+        LocalDate startD = parseDateArg(args, "startDate");
+        LocalDate endD = parseDateArg(args, "endDate");
+        LocalDateTime startDt = startD != null ? startD.atStartOfDay() : null;
+        LocalDateTime endDt = endD != null ? endD.atTime(23, 59, 59) : null;
+
+        RevenueAnalyticsResponse r = analyticsService.getRevenueAnalytics(startDt, endDt, groupBy);
         Map<String, Object> data = new LinkedHashMap<>();
+        if (startD != null) data.put("filterStartDate", startD.toString());
+        if (endD != null) data.put("filterEndDate", endD.toString());
+        data.put("groupBy", groupBy);
         data.put("mrrVnd", r.getMrr());
         data.put("arrVnd", r.getArr());
         data.put("arpaVnd", r.getArpa());
@@ -191,6 +249,7 @@ public class MasterAssistantTools {
         data.put("totalTenants", r.getTotalTenants());
         data.put("newTenantsThisMonth", r.getNewTenantsThisMonth());
         data.put("paidInvoicesCount", r.getPaidInvoicesCount());
+        data.put("paidInvoicesAmountVnd", r.getPaidInvoicesAmount());
         data.put("pendingInvoicesCount", r.getPendingInvoicesCount());
         data.put("pendingInvoicesAmountVnd", r.getPendingInvoicesAmount());
         data.put("overdueInvoicesCount", r.getOverdueInvoicesCount());
@@ -198,6 +257,9 @@ public class MasterAssistantTools {
         data.put("openLeadsCount", r.getOpenLeadsCount());
         data.put("pendingContractsCount", r.getPendingContractsCount());
         data.put("planDistribution", r.getPlanDistribution());
+        if (r.getRevenueTrend() != null && !r.getRevenueTrend().isEmpty()) {
+            data.put("revenueTrend", r.getRevenueTrend());
+        }
         return new ToolExecutionResult(data, List.of(
                 new AssistantActionLink("Mở Analytics Doanh thu", "/admin/analytics/revenue")
         ));
@@ -205,17 +267,52 @@ public class MasterAssistantTools {
 
     private ToolExecutionResult executeListTenants(JsonNode args) {
         String status = textArg(args, "status", null);
+        String planCodeFilter = textArg(args, "planCode", null);
+        Integer expiringWithinDays = nullablePositiveIntArg(args, "expiringWithinDays", 365);
         String search = textArg(args, "search", null);
         int limit = intArg(args, "limit", 10);
+        LocalDateTime now = LocalDateTime.now();
 
-        List<TenantInfo> all = tenantInfoRepository.findAll().stream()
+        List<TenantInfo> rawTenants = tenantInfoRepository.findAll();
+        long deletedTenantsCount = rawTenants.stream().filter(TenantInfo::isDeleted).count();
+        List<TenantInfo> all = rawTenants.stream()
                 .filter(t -> !t.isDeleted())
                 .sorted(Comparator.comparing(TenantInfo::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
 
+        Map<Long, TenantSubscription> latestSubByTenant = new HashMap<>();
+        for (TenantSubscription sub : tenantSubscriptionRepository.findAll()) {
+            if (sub.getTenantId() == null) continue;
+            latestSubByTenant.merge(sub.getTenantId(), sub, (a, b) -> {
+                boolean aAct = "ACTIVE".equalsIgnoreCase(a.getStatus());
+                boolean bAct = "ACTIVE".equalsIgnoreCase(b.getStatus());
+                if (aAct != bAct) return aAct ? a : b;
+                if (a.getStartsAt() == null) return b;
+                if (b.getStartsAt() == null) return a;
+                return a.getStartsAt().isAfter(b.getStartsAt()) ? a : b;
+            });
+        }
+
         List<TenantInfo> filtered = all.stream()
                 .filter(t -> status == null || status.isBlank()
                         || (t.getStatus() != null && t.getStatus().equalsIgnoreCase(status.trim())))
+                .filter(t -> {
+                    TenantSubscription sub = latestSubByTenant.get(t.getId());
+                    if (planCodeFilter != null && !planCodeFilter.isBlank()) {
+                        if (sub == null || sub.getPlanCodeSnapshot() == null
+                                || !sub.getPlanCodeSnapshot().equalsIgnoreCase(planCodeFilter.trim())) {
+                            return false;
+                        }
+                    }
+                    if (expiringWithinDays != null) {
+                        if (sub == null || sub.getEndsAt() == null) return false;
+                        LocalDateTime horizon = now.plusDays(expiringWithinDays);
+                        if (sub.getEndsAt().isBefore(now) || sub.getEndsAt().isAfter(horizon)) {
+                            return false;
+                        }
+                    }
+                    return true;
+                })
                 .filter(t -> matchesQuery(search,
                         t.getName(), t.getCompanyLegalName(), t.getCode(), t.getSubdomain(), t.getContactEmail(), t.getTaxCode()))
                 .sorted(Comparator.comparingInt((TenantInfo t) -> matchScore(search,
@@ -223,6 +320,7 @@ public class MasterAssistantTools {
                 .toList();
 
         List<Map<String, Object>> items = filtered.stream().limit(limit).map(t -> {
+            TenantSubscription sub = latestSubByTenant.get(t.getId());
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", t.getId());
             m.put("name", t.getName());
@@ -231,6 +329,15 @@ public class MasterAssistantTools {
             m.put("status", t.getStatus());
             m.put("contactName", t.getContactName());
             m.put("contactEmail", t.getContactEmail());
+            if (sub != null) {
+                m.put("planCode", sub.getPlanCodeSnapshot());
+                m.put("subscriptionStatus", sub.getStatus());
+                m.put("subscriptionEndsAt", sub.getEndsAt() != null ? sub.getEndsAt().toLocalDate().toString() : null);
+                if (sub.getEndsAt() != null) {
+                    m.put("daysRemaining", ChronoUnit.DAYS.between(now.toLocalDate(), sub.getEndsAt().toLocalDate()));
+                }
+                m.put("autoRenew", sub.isAutoRenew());
+            }
             m.put("createdAt", t.getCreatedAt() != null ? t.getCreatedAt().toString() : null);
             return m;
         }).toList();
@@ -244,6 +351,7 @@ public class MasterAssistantTools {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("totalMatching", filtered.size());
         data.put("totalPlatformTenants", all.size());
+        data.put("deletedTenantsCount", deletedTenantsCount);
         data.put("countsByStatus", byStatus);
         data.put("tenants", items);
 
@@ -374,11 +482,43 @@ public class MasterAssistantTools {
             return m;
         }).toList();
 
+        LocalDate thirtyDaysAgo = LocalDate.now().minusDays(30);
+        List<TenantUsageDaily> usageRows = tenantUsageDailyRepository.findAll().stream()
+                .filter(u -> Objects.equals(u.getTenantId(), tenantId)
+                        && u.getUsageDate() != null && !u.getUsageDate().isBefore(thirtyDaysAgo))
+                .toList();
+        int cvParsesUsed30d = usageRows.stream().mapToInt(u -> u.getCvParsesCount() != null ? u.getCvParsesCount() : 0).sum();
+        int voiceSeconds30d = usageRows.stream().mapToInt(u -> u.getAiVoiceSeconds() != null ? u.getAiVoiceSeconds() : 0).sum();
+        int maxActiveJobs30d = usageRows.stream().mapToInt(u -> u.getActiveJobsCount() != null ? u.getActiveJobsCount() : 0).max().orElse(0);
+
+        List<TenantAiUsageDaily> aiRows = tenantAiUsageDailyRepository.findAll().stream()
+                .filter(a -> Objects.equals(a.getTenantId(), tenantId)
+                        && a.getUsageDate() != null && !a.getUsageDate().isBefore(thirtyDaysAgo))
+                .toList();
+        long aiTokens30d = aiRows.stream().mapToLong(a -> (a.getTotalPromptTokens() != null ? a.getTotalPromptTokens() : 0L)
+                + (a.getTotalCompletionTokens() != null ? a.getTotalCompletionTokens() : 0L)).sum();
+        int aiRequests30d = aiRows.stream().mapToInt(a -> a.getTotalRequests() != null ? a.getTotalRequests() : 0).sum();
+        int aiFailed30d = aiRows.stream().mapToInt(a -> a.getFailedRequests() != null ? a.getFailedRequests() : 0).sum();
+        BigDecimal aiCostUsd30d = aiRows.stream()
+                .map(a -> a.getEstimatedCostUsd() != null ? a.getEstimatedCostUsd() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        Map<String, Object> usageMap = new LinkedHashMap<>();
+        usageMap.put("windowDays", 30);
+        usageMap.put("cvParsesUsed", cvParsesUsed30d);
+        usageMap.put("aiVoiceHoursUsed", BigDecimal.valueOf(voiceSeconds30d / 3600.0).setScale(2, RoundingMode.HALF_UP));
+        usageMap.put("peakActiveJobs", maxActiveJobs30d);
+        usageMap.put("aiTokensConsumed", aiTokens30d);
+        usageMap.put("aiRequests", aiRequests30d);
+        usageMap.put("aiFailedRequests", aiFailed30d);
+        usageMap.put("estimatedAiCostUsd", aiCostUsd30d.setScale(4, RoundingMode.HALF_UP));
+
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("found", true);
         data.put("otherMatchingCount", Math.max(0, candidates.size() - 1));
         data.put("tenant", profile);
         data.put("subscription", subMap);
+        data.put("usageLast30Days", usageMap);
         data.put("totalInvoices", tenantInvoices.size());
         data.put("recentInvoices", recentInvoices);
         data.put("totalContracts", tenantContracts.size());
@@ -393,12 +533,29 @@ public class MasterAssistantTools {
     private ToolExecutionResult executeListInvoices(JsonNode args) {
         String status = textArg(args, "status", null);
         String search = textArg(args, "search", null);
+        BigDecimal minAmt = decimalArg(args, "minAmountVnd");
+        BigDecimal maxAmt = decimalArg(args, "maxAmountVnd");
+        LocalDate startD = parseDateArg(args, "startDate");
+        LocalDate endD = parseDateArg(args, "endDate");
         int limit = intArg(args, "limit", 10);
         LocalDateTime now = LocalDateTime.now();
 
         List<Invoice> all = invoiceRepository.findAll().stream()
                 .sorted(Comparator.comparing(Invoice::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
+
+        Map<Long, TenantInfo> tenantById = tenantInfoRepository.findAll().stream()
+                .collect(Collectors.toMap(TenantInfo::getId, t -> t, (a, b) -> a));
+
+        Map<String, Long> countsByStatus = new LinkedHashMap<>();
+        for (Invoice inv : all) {
+            String st = inv.getStatus() != null ? inv.getStatus().toUpperCase() : "UNKNOWN";
+            if ("PENDING".equals(st) && inv.getDueDate() != null && inv.getDueDate().isBefore(now)) {
+                countsByStatus.merge("OVERDUE", 1L, Long::sum);
+            } else {
+                countsByStatus.merge(st, 1L, Long::sum);
+            }
+        }
 
         List<Invoice> filtered = all.stream().filter(inv -> {
             if (status != null && !status.isBlank()) {
@@ -411,13 +568,33 @@ public class MasterAssistantTools {
                     return false;
                 }
             }
-            return matchesQuery(search, inv.getInvoiceNumber(), inv.getBillingLegalName(), inv.getBillingTaxCode(), inv.getPaymentGateway());
+            BigDecimal amt = inv.getAmount() != null ? inv.getAmount() : BigDecimal.ZERO;
+            if (minAmt != null && amt.compareTo(minAmt) < 0) return false;
+            if (maxAmt != null && amt.compareTo(maxAmt) > 0) return false;
+            LocalDateTime refTime = inv.getPaidAt() != null ? inv.getPaidAt() : inv.getCreatedAt();
+            if (startD != null && (refTime == null || refTime.toLocalDate().isBefore(startD))) return false;
+            if (endD != null && (refTime == null || refTime.toLocalDate().isAfter(endD))) return false;
+            TenantInfo t = tenantById.get(inv.getTenantId());
+            return matchesQuery(search,
+                    inv.getInvoiceNumber(),
+                    inv.getBillingLegalName(),
+                    inv.getBillingTaxCode(),
+                    inv.getPaymentGateway(),
+                    t != null ? t.getName() : null,
+                    t != null ? t.getSubdomain() : null);
         }).toList();
 
+        BigDecimal totalMatchingAmount = filtered.stream()
+                .map(inv -> inv.getAmount() != null ? inv.getAmount() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
         List<Map<String, Object>> items = filtered.stream().limit(limit).map(inv -> {
+            TenantInfo t = tenantById.get(inv.getTenantId());
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("invoiceNumber", inv.getInvoiceNumber());
             m.put("tenantId", inv.getTenantId());
+            m.put("tenantName", t != null ? t.getName() : null);
+            m.put("tenantSubdomain", t != null ? t.getSubdomain() : null);
             m.put("billingLegalName", inv.getBillingLegalName());
             m.put("amount", inv.getAmount());
             m.put("currency", inv.getCurrency());
@@ -430,6 +607,9 @@ public class MasterAssistantTools {
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("totalMatching", filtered.size());
+        data.put("totalInvoices", all.size());
+        data.put("countsByStatus", countsByStatus);
+        data.put("totalMatchingAmountVnd", totalMatchingAmount);
         data.put("invoices", items);
         return new ToolExecutionResult(data, List.of(
                 new AssistantActionLink("Mở Quản lý Hóa đơn", "/admin/invoices")
@@ -438,6 +618,7 @@ public class MasterAssistantTools {
 
     private ToolExecutionResult executeListSalesLeads(JsonNode args) {
         String status = textArg(args, "status", null);
+        String requestType = textArg(args, "requestType", null);
         String search = textArg(args, "search", null);
         int limit = intArg(args, "limit", 10);
 
@@ -448,7 +629,10 @@ public class MasterAssistantTools {
         List<ConsultationRequest> filtered = all.stream()
                 .filter(l -> status == null || status.isBlank()
                         || (l.getStatus() != null && l.getStatus().equalsIgnoreCase(status.trim())))
-                .filter(l -> matchesQuery(search, l.getCompanyName(), l.getContactName(), l.getWorkEmail(), l.getPlanTier()))
+                .filter(l -> requestType == null || requestType.isBlank()
+                        || (l.getRequestType() != null && l.getRequestType().equalsIgnoreCase(requestType.trim())))
+                .filter(l -> matchesQuery(search, l.getCompanyName(), l.getContactName(), l.getWorkEmail(),
+                        l.getPlanTier(), l.getPrimaryNeed(), l.getNotes()))
                 .toList();
 
         List<Map<String, Object>> items = filtered.stream().limit(limit).map(l -> {
@@ -456,17 +640,28 @@ public class MasterAssistantTools {
             m.put("id", l.getId());
             m.put("companyName", l.getCompanyName());
             m.put("contactName", l.getContactName());
+            m.put("jobTitle", l.getJobTitle());
             m.put("workEmail", l.getWorkEmail());
+            m.put("phoneNumber", l.getPhoneNumber());
+            m.put("companySize", l.getCompanySize());
             m.put("requestType", l.getRequestType());
             m.put("planTier", l.getPlanTier());
+            m.put("primaryNeed", truncate(l.getPrimaryNeed(), 220));
+            m.put("notes", truncate(l.getNotes(), 220));
             m.put("status", l.getStatus());
             m.put("createdAt", l.getCreatedAt() != null ? l.getCreatedAt().toString() : null);
             return m;
         }).toList();
 
+        Map<String, Long> leadsByStatus = new LinkedHashMap<>();
+        for (ConsultationRequest l : all) {
+            leadsByStatus.merge(l.getStatus() != null ? l.getStatus() : "UNKNOWN", 1L, Long::sum);
+        }
+
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("totalMatching", filtered.size());
         data.put("totalLeads", all.size());
+        data.put("countsByStatus", leadsByStatus);
         data.put("leads", items);
         return new ToolExecutionResult(data, List.of(
                 new AssistantActionLink("Mở Sales Leads", "/admin/leads")
@@ -475,8 +670,10 @@ public class MasterAssistantTools {
 
     private ToolExecutionResult executeListContracts(JsonNode args) {
         String status = textArg(args, "status", null);
+        Integer expiringWithinDays = nullablePositiveIntArg(args, "expiringWithinDays", 365);
         String search = textArg(args, "search", null);
         int limit = intArg(args, "limit", 10);
+        LocalDate today = LocalDate.now();
 
         List<Contract> all = contractRepository.findAll().stream()
                 .sorted(Comparator.comparing(Contract::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
@@ -485,6 +682,12 @@ public class MasterAssistantTools {
         List<Contract> filtered = all.stream()
                 .filter(c -> status == null || status.isBlank()
                         || (c.getStatus() != null && c.getStatus().equalsIgnoreCase(status.trim())))
+                .filter(c -> {
+                    if (expiringWithinDays == null) return true;
+                    if (c.getEndDate() == null) return false;
+                    LocalDate horizon = today.plusDays(expiringWithinDays);
+                    return !c.getEndDate().isBefore(today) && !c.getEndDate().isAfter(horizon);
+                })
                 .filter(c -> matchesQuery(search, c.getContractNumber(), c.getTitle(), c.getPartyBName(), c.getPartyBTaxCode()))
                 .toList();
 
@@ -496,14 +699,25 @@ public class MasterAssistantTools {
             m.put("contractValue", c.getContractValue());
             m.put("currency", c.getCurrency());
             m.put("status", c.getStatus());
+            m.put("signMethod", c.getSignMethod());
+            m.put("esignProvider", c.getEsignProvider());
+            m.put("signedAt", c.getSignedAt() != null ? c.getSignedAt().toString() : null);
             m.put("startDate", c.getStartDate() != null ? c.getStartDate().toString() : null);
             m.put("endDate", c.getEndDate() != null ? c.getEndDate().toString() : null);
+            m.put("notes", truncate(c.getNotes(), 200));
+            m.put("termsSummary", truncate(c.getTermsAndConditions(), 260));
             return m;
         }).toList();
+
+        Map<String, Long> contractsByStatus = new LinkedHashMap<>();
+        for (Contract c : all) {
+            contractsByStatus.merge(c.getStatus() != null ? c.getStatus() : "UNKNOWN", 1L, Long::sum);
+        }
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("totalMatching", filtered.size());
         data.put("totalContracts", all.size());
+        data.put("countsByStatus", contractsByStatus);
         data.put("contracts", items);
         return new ToolExecutionResult(data, List.of(
                 new AssistantActionLink("Mở Hợp đồng B2B", "/admin/contracts")
@@ -511,13 +725,65 @@ public class MasterAssistantTools {
     }
 
     private ToolExecutionResult executeAiUsage(JsonNode args) {
-        int days = Math.max(1, Math.min(365, intArg(args, "days", 30)));
+        int days = boundedIntArg(args, "days", 30, 1, 365);
         LocalDate end = LocalDate.now();
         LocalDate start = end.minusDays(days);
         AiQuotaUsageResponse u = analyticsService.getAiQuotaUsage(start, end);
 
+        // Also include 6-month (current month + 5 prior months) totals to match /admin/analytics/ai
+        LocalDate sixMonthStart = java.time.YearMonth.now().minusMonths(5).atDay(1);
+        AiQuotaUsageResponse sixMonthSummary = analyticsService.getAiQuotaUsage(sixMonthStart, end);
+
+        List<TenantAiUsageDaily> aiRows = tenantAiUsageDailyRepository.findAll().stream()
+                .filter(r -> r.getUsageDate() != null && !r.getUsageDate().isBefore(start) && !r.getUsageDate().isAfter(end))
+                .toList();
+
+        Map<Long, String> tenantNames = tenantInfoRepository.findAll().stream()
+                .collect(Collectors.toMap(TenantInfo::getId,
+                        t -> t.getName() + " (" + t.getSubdomain() + ")",
+                        (a, b) -> a));
+
+        Map<Long, Long> tokensByTenant = new HashMap<>();
+        Map<Long, BigDecimal> costByTenant = new HashMap<>();
+        Map<String, Long> tokensByTask = new LinkedHashMap<>();
+
+        for (TenantAiUsageDaily row : aiRows) {
+            long tokens = (row.getTotalPromptTokens() != null ? row.getTotalPromptTokens() : 0L)
+                    + (row.getTotalCompletionTokens() != null ? row.getTotalCompletionTokens() : 0L);
+            BigDecimal cost = row.getEstimatedCostUsd() != null ? row.getEstimatedCostUsd() : BigDecimal.ZERO;
+            if (row.getTenantId() != null) {
+                tokensByTenant.merge(row.getTenantId(), tokens, Long::sum);
+                costByTenant.merge(row.getTenantId(), cost, BigDecimal::add);
+            }
+            String task = row.getTaskType() != null ? row.getTaskType() : "OTHER";
+            tokensByTask.merge(task, tokens, Long::sum);
+        }
+
+        List<Map<String, Object>> topTenants = tokensByTenant.entrySet().stream()
+                .sorted(Map.Entry.<Long, Long>comparingByValue().reversed())
+                .limit(5)
+                .map(e -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("tenantId", e.getKey());
+                    m.put("tenant", tenantNames.getOrDefault(e.getKey(), "Tenant #" + e.getKey()));
+                    m.put("tokens", e.getValue());
+                    m.put("estimatedCostUsd", costByTenant.getOrDefault(e.getKey(), BigDecimal.ZERO).setScale(4, RoundingMode.HALF_UP));
+                    return m;
+                })
+                .toList();
+
+        Map<String, Object> sixMonthMap = new LinkedHashMap<>();
+        sixMonthMap.put("startDate", sixMonthStart.toString());
+        sixMonthMap.put("endDate", end.toString());
+        sixMonthMap.put("totalCvParsesUsed", sixMonthSummary.getTotalCvParsesUsed());
+        sixMonthMap.put("totalVoiceHoursUsed", sixMonthSummary.getTotalVoiceHoursUsed());
+        sixMonthMap.put("totalTokensConsumed", sixMonthSummary.getTotalTokensConsumed());
+        sixMonthMap.put("estimatedAiCostVnd", sixMonthSummary.getEstimatedAiCostVnd());
+
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("windowDays", days);
+        data.put("startDate", start.toString());
+        data.put("endDate", end.toString());
         data.put("totalTokensConsumed", u.getTotalTokensConsumed());
         data.put("estimatedAiCostVnd", u.getEstimatedAiCostVnd());
         data.put("totalCvParsesUsed", u.getTotalCvParsesUsed());
@@ -529,21 +795,151 @@ public class MasterAssistantTools {
         data.put("averageLatencyMs", u.getAverageLatencyMs());
         data.put("systemHealth", u.getSystemHealth());
         data.put("activeModels", u.getActiveModels());
+        data.put("last6MonthsTotals", sixMonthMap);
+        data.put("topTenantsByTokens", topTenants);
+        data.put("tokensByTaskType", tokensByTask);
         return new ToolExecutionResult(data, List.of(
                 new AssistantActionLink("Mở Giám sát AI Usage", "/admin/system/ai-usage")
+        ));
+    }
+
+    private ToolExecutionResult executeAiEngineConfig() {
+        List<AiProviderKey> allKeys = aiProviderKeyRepository.findAll().stream()
+                .sorted(Comparator.comparing(AiProviderKey::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
+
+        long activeCount = 0;
+        long inactiveOrErrorCount = 0;
+        List<Map<String, Object>> keyList = new ArrayList<>();
+        for (AiProviderKey k : allKeys) {
+            boolean isAct = "ACTIVE".equalsIgnoreCase(k.getStatus());
+            if (isAct) activeCount++;
+            else inactiveOrErrorCount++;
+
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", k.getId());
+            m.put("provider", k.getProvider());
+            m.put("keyAlias", k.getKeyAlias());
+            m.put("status", k.getStatus());
+            m.put("isDefault", Boolean.TRUE.equals(k.getIsDefault()));
+            m.put("hasCustomEndpoint", k.getEndpointUrl() != null && !k.getEndpointUrl().isBlank());
+            m.put("lastTestedAt", k.getLastTestedAt() != null ? k.getLastTestedAt().toString() : null);
+            keyList.add(m);
+        }
+
+        List<Map<String, Object>> taskRoutes = aiModelConfigRepository.findAll().stream()
+                .sorted(Comparator.comparing(AiModelConfig::getTaskType, Comparator.nullsLast(Comparator.naturalOrder())))
+                .map(c -> {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("taskType", c.getTaskType());
+                    m.put("provider", c.getProvider());
+                    m.put("modelName", c.getModelName());
+                    m.put("isActive", !Boolean.FALSE.equals(c.getIsActive()));
+                    m.put("failoverProvider", c.getFailoverProvider());
+                    m.put("failoverModel", c.getFailoverModel());
+                    return m;
+                })
+                .toList();
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("totalProviderKeys", allKeys.size());
+        data.put("activeKeysCount", activeCount);
+        data.put("inactiveOrRevokedKeysCount", inactiveOrErrorCount);
+        data.put("providerKeys", keyList);
+        data.put("modelRoutes", taskRoutes);
+
+        return new ToolExecutionResult(data, List.of(
+                new AssistantActionLink("Mở Cấu hình AI Engine", "/admin/system/ai-config")
+        ));
+    }
+
+    private ToolExecutionResult executeListSubscriptionPlans(JsonNode args) {
+        boolean includeArchived = args == null || !args.has("includeArchived") || args.get("includeArchived").asBoolean(true);
+
+        List<SubscriptionPlan> plans = subscriptionPlanRepository.findAll().stream()
+                .filter(p -> !p.isDeleted())
+                .filter(p -> includeArchived || (!p.isArchived() && "ACTIVE".equalsIgnoreCase(p.getStatus())))
+                .sorted(Comparator.comparing(SubscriptionPlan::isCustom)
+                        .thenComparing(SubscriptionPlan::getPriceYearly, Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
+
+        Map<Long, Long> activeSubsByPlanId = new HashMap<>();
+        for (TenantSubscription sub : tenantSubscriptionRepository.findAll()) {
+            if ("ACTIVE".equalsIgnoreCase(sub.getStatus()) && sub.getPlanId() != null) {
+                activeSubsByPlanId.merge(sub.getPlanId(), 1L, Long::sum);
+            }
+        }
+
+        List<Map<String, Object>> items = plans.stream().map(p -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", p.getId());
+            m.put("code", p.getCode());
+            m.put("name", p.getName());
+            m.put("priceYearlyVnd", p.getPriceYearly());
+            m.put("status", p.getStatus());
+            m.put("isCustom", p.isCustom());
+            m.put("isArchived", p.isArchived());
+            m.put("maxJobs", p.getMaxJobs());
+            m.put("maxCvParses", p.getMaxCvParses());
+            m.put("maxAiInterviewHours", p.getMaxAiInterviewHours());
+            m.put("maxStorageGb", p.getMaxStorageGb());
+            m.put("activeTenantsOnPlan", activeSubsByPlanId.getOrDefault(p.getId(), 0L));
+            return m;
+        }).toList();
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("totalPlans", items.size());
+        data.put("plans", items);
+        return new ToolExecutionResult(data, List.of(
+                new AssistantActionLink("Mở Gói dịch vụ & Quotas", "/admin/subscriptions")
+        ));
+    }
+
+    private ToolExecutionResult executeListPlatformAdmins() {
+        List<PlatformUser> admins = platformUserRepository.findAll().stream()
+                .sorted(Comparator.comparing(PlatformUser::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
+
+        List<Map<String, Object>> items = admins.stream().map(u -> {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", u.getId());
+            m.put("fullName", u.getFullName());
+            m.put("email", u.getEmail());
+            m.put("role", u.getRole());
+            m.put("status", u.getStatus());
+            m.put("createdAt", u.getCreatedAt() != null ? u.getCreatedAt().toString() : null);
+            return m;
+        }).toList();
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("totalAdmins", items.size());
+        data.put("admins", items);
+        return new ToolExecutionResult(data, List.of(
+                new AssistantActionLink("Mở Tài khoản Admin", "/admin/account")
         ));
     }
 
     private ToolExecutionResult executeAuditLogs(JsonNode args) {
         String tenantCode = textArg(args, "tenantCode", null);
         String level = textArg(args, "level", null);
+        String keyword = textArg(args, "keyword", null);
         int limit = intArg(args, "limit", 10);
 
         List<Map<String, Object>> logs = analyticsService.getSystemAuditLogs(tenantCode, level);
-        List<Map<String, Object>> limited = logs.stream().limit(limit).toList();
+        List<Map<String, Object>> filtered = logs.stream()
+                .filter(entry -> {
+                    if (keyword == null || keyword.isBlank()) return true;
+                    String joined = entry.values().stream()
+                            .filter(Objects::nonNull)
+                            .map(Object::toString)
+                            .collect(Collectors.joining(" "));
+                    return matchesQuery(keyword, joined);
+                })
+                .toList();
+        List<Map<String, Object>> limited = filtered.stream().limit(limit).toList();
 
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("totalMatching", logs.size());
+        data.put("totalMatching", filtered.size());
         data.put("logs", limited);
         return new ToolExecutionResult(data, List.of(
                 new AssistantActionLink("Mở Audit Logs", "/admin/system/audit-logs")
@@ -723,8 +1119,45 @@ public class MasterAssistantTools {
     }
 
     private static int intArg(JsonNode args, String field, int fallback) {
+        return boundedIntArg(args, field, fallback, 1, MAX_LIST_LIMIT);
+    }
+
+    private static int boundedIntArg(JsonNode args, String field, int fallback, int min, int max) {
         if (args == null || !args.has(field) || args.get(field).isNull()) return fallback;
         int val = args.get(field).asInt(fallback);
-        return Math.max(1, Math.min(MAX_LIST_LIMIT, val));
+        return Math.max(min, Math.min(max, val));
+    }
+
+    private static Integer nullablePositiveIntArg(JsonNode args, String field, int max) {
+        if (args == null || !args.has(field) || args.get(field).isNull()) return null;
+        int val = args.get(field).asInt(-1);
+        if (val <= 0) return null;
+        return Math.min(max, val);
+    }
+
+    private static BigDecimal decimalArg(JsonNode args, String field) {
+        if (args == null || !args.has(field) || args.get(field).isNull()) return null;
+        try {
+            String raw = args.get(field).asText("").trim();
+            return raw.isEmpty() ? null : new BigDecimal(raw);
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private static LocalDate parseDateArg(JsonNode args, String field) {
+        String raw = textArg(args, field, null);
+        if (raw == null) return null;
+        try {
+            return LocalDate.parse(raw.length() >= 10 ? raw.substring(0, 10) : raw);
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private static String truncate(String text, int maxLen) {
+        if (text == null || text.isBlank()) return null;
+        String clean = text.trim().replaceAll("\\s+", " ");
+        return clean.length() <= maxLen ? clean : clean.substring(0, maxLen) + "...";
     }
 }

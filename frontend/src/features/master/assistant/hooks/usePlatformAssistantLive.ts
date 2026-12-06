@@ -24,6 +24,9 @@ const TOOL_LABELS_VI: Record<string, string> = {
   list_sales_leads: "Đang xem danh sách Sales Leads...",
   list_b2b_contracts: "Đang kiểm tra hợp đồng B2B...",
   get_ai_usage_and_quotas: "Đang đo lượng token & chi phí AI...",
+  get_ai_engine_config: "Đang kiểm tra kho API Key & AI Engine...",
+  list_subscription_plans: "Đang kiểm tra danh sách gói cước...",
+  list_platform_admins: "Đang xem tài khoản quản trị nền tảng...",
   get_recent_audit_logs: "Đang đọc Audit Logs hệ thống...",
 };
 
@@ -88,13 +91,15 @@ export function usePlatformAssistantLive(pagePath: string, locale: string) {
     audioBuffer.copyToChannel(float32, 0);
 
     const source = ctx.createBufferSource();
+    const playbackRate = 1.08;
     source.buffer = audioBuffer;
+    source.playbackRate.value = playbackRate;
     source.connect(ctx.destination);
 
     const now = ctx.currentTime;
     const startAt = Math.max(now + 0.02, nextPlayTimeRef.current);
     source.start(startAt);
-    nextPlayTimeRef.current = startAt + audioBuffer.duration;
+    nextPlayTimeRef.current = startAt + audioBuffer.duration / playbackRate;
 
     activeSourcesRef.current.add(source);
     lastActivityRef.current = Date.now();
@@ -385,11 +390,11 @@ export function usePlatformAssistantLive(pagePath: string, locale: string) {
     }
   }, [pagePath, state]);
 
-  // Auto-disconnect after 6s of silence while listening to save tokens & return to Wake Word standby
+  // Auto-disconnect after 15s of silence while listening to save tokens
   useEffect(() => {
     if (state !== "listening") return;
     const timer = window.setInterval(() => {
-      if (Date.now() - lastActivityRef.current >= 6_000) {
+      if (Date.now() - lastActivityRef.current >= 15_000) {
         cleanupResources();
       }
     }, 1_000);
