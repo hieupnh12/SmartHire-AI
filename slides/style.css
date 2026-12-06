@@ -1,0 +1,156 @@
+/* SmartHire-AI "Luminous Professional" Theme (aligned with DESIGN.md) */
+:root {
+  --sh-surface: #f9f9ff;
+  --sh-surface-card: #ffffff;
+  --sh-surface-low: #f2f3fd;
+  --sh-primary: #0058be;
+  --sh-primary-bright: #3b82f6;
+  --sh-primary-soft: rgba(59, 130, 246, 0.1);
+  --sh-text: #191b23;
+  --sh-text-muted: #424754;
+  --sh-border: #e2e8f0;
+  --sh-accent-amber: #b75b00;
+  --sh-accent-emerald: #15803d;
+  --sh-accent-red: #ba1a1a;
+  --slidev-theme-primary: #0058be;
+}
+
+.slidev-layout {
+  background-color: var(--sh-surface);
+  color: var(--sh-text);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  padding: 0.9rem 2.25rem 2rem !important;
+}
+
+.slidev-layout h1 {
+  color: var(--sh-text);
+  font-size: 1.45rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  margin-top: 0 !important;
+  margin-bottom: 0.5rem !important;
+}
+
+.sh-section-slide h1 {
+  font-size: 2.6rem;
+  line-height: 1.15;
+}
+
+.slidev-layout h2 {
+  color: var(--sh-primary);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.slidev-layout code {
+  font-family: 'IBM Plex Mono', monospace;
+}
+
+/* Luminous glass cards */
+.sh-card {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--sh-border);
+  border-radius: 14px;
+  padding: 0.9rem 1.1rem;
+  box-shadow: 0 12px 24px -8px rgba(0, 88, 190, 0.06);
+}
+
+.sh-card-blue {
+  background: linear-gradient(135deg, rgba(0, 88, 190, 0.06), rgba(59, 130, 246, 0.03));
+  border: 1px solid rgba(59, 130, 246, 0.25);
+  border-radius: 14px;
+  padding: 0.9rem 1.1rem;
+}
+
+.sh-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 9999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: rgba(59, 130, 246, 0.12);
+  color: var(--sh-primary);
+}
+
+.sh-section-slide {
+  background: linear-gradient(135deg, #003c87 0%, #0058be 55%, #2170e4 100%) !important;
+  color: #ffffff !important;
+}
+
+.sh-section-slide h1,
+.sh-section-slide h2,
+.sh-section-slide p {
+  color: #ffffff !important;
+}
+
+.sh-cover-slide {
+  background-color: #f8faff !important;
+  background-image:
+    radial-gradient(circle at 88% 12%, rgba(33, 112, 228, 0.16) 0%, transparent 44%),
+    radial-gradient(circle at 12% 88%, rgba(0, 88, 190, 0.11) 0%, transparent 46%) !important;
+}
+
+.sh-title-gradient {
+  background: linear-gradient(125deg, #0f172a 0%, #0058be 55%, #2563eb 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.sh-hero-panel {
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(59, 130, 246, 0.2);
+  border-radius: 20px;
+  box-shadow: 0 24px 48px -16px rgba(0, 88, 190, 0.14), 0 4px 12px -2px rgba(15, 23, 42, 0.04);
+}
+
+.sh-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+}
+
+.sh-table th {
+  background: #f2f3fd;
+  color: var(--sh-primary);
+  font-weight: 600;
+  text-align: left;
+  padding: 0.45rem 0.65rem;
+  border-bottom: 1.5px solid #cbd5e1;
+}
+
+.sh-table td {
+  padding: 0.4rem 0.65rem;
+  border-bottom: 1px solid #e2e8f0;
+  color: var(--sh-text-muted);
+}
+
+.sh-kpi {
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: var(--sh-primary);
+  line-height: 1.1;
+}
+
+.sh-footer {
+  position: absolute;
+  bottom: 0.75rem;
+  left: 2.75rem;
+  right: 2.75rem;
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.68rem;
+  color: #64748b;
+}
+
+/* Make mermaid diagrams fit nicely */
+.mermaid {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}

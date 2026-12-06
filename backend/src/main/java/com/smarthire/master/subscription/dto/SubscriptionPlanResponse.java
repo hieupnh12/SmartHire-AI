@@ -30,6 +30,7 @@ public class SubscriptionPlanResponse {
     boolean custom;
     Long targetTenantId;
     boolean archived;
+    boolean superseded;
     Long subscriberCount;
     LocalDateTime createdAt;
     LocalDateTime updatedAt;

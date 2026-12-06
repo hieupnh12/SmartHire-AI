@@ -1,6 +1,7 @@
 package com.smarthire.tenant.interview.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smarthire.common.exception.BusinessException;
+import com.smarthire.common.redis.RedisService;
 import com.smarthire.common.storage.FileStorageService;
 import com.smarthire.domain.enums.*;
 import com.smarthire.domain.tenant.entity.*;
@@ -46,6 +47,9 @@ public class InterviewService {
     private final ApplicantService applicants;
     private final ObjectProvider<TenantPublicUrlService> publicUrls;
     private final FileStorageService storage;
+    @Autowired(required = false)
+    private RedisService roomRedis;
+    private final java.util.concurrent.ConcurrentHashMap<String, RoomPeerView> localRoomPeers = new java.util.concurrent.ConcurrentHashMap<>();
 
     public InterviewService(
             InterviewRepository interviews,
@@ -527,6 +531,99 @@ public class InterviewService {
                     HttpStatus.CONFLICT,
                     "ASSESSMENT_NOT_PASSED");
         }
+    }
+
+    /** Registers or refreshes a live PeerJS room participant in Redis (25s TTL) without locking the interview row. */
+    @Transactional(readOnly = true)
+    public List<RoomPeerView> registerRoomPeer(long id, RoomPeerRequest request) {
+        var auth = access.auth();
+        var i = interviews.findById(id).orElseThrow(() -> missing("Interview"));
+        if (!i.getInterviewType().startsWith(PREFIX)) throw missing("Interview");
+        if (access.candidate()) {
+            if (!i.getApplication().getCandidate().getId().equals(access.candidateActor().getId())) throw missing("Interview");
+            if (schedule(i).getStatus() == ScheduleStatus.DRAFT) throw missing("Interview");
+        } else {
+            requireJob(i.getApplication().getJob().getId(), false);
+        }
+
+        String tenant = Optional.ofNullable(TenantContext.getCurrentTenant())
+                .map(s -> s.replaceAll("[^a-zA-Z0-9_-]", ""))
+                .filter(s -> !s.isBlank())
+                .orElse("default");
+        String actorKey = (access.candidate() ? "cand:" : "staff:") + auth.getName().trim().toLowerCase(Locale.ROOT);
+        String displayName = (request.name() == null || request.name().isBlank()) ? auth.getName() : request.name().trim();
+        Instant now = Instant.now();
+        RoomPeerView current = new RoomPeerView(request.peerId(), actorKey, displayName, request.micOn(), request.camOn(), now);
+        String keyPrefix = "smarthire:meet:" + tenant + ":" + id + ":peer:";
+        String peerKey = keyPrefix + request.peerId();
+        Duration ttl = Duration.ofSeconds(25);
+
+        if (roomRedis != null) {
+            try {
+                // Evict stale peerIds from the same actor (e.g., immediate tab refresh)
+                roomRedis.deleteMatchingValues(keyPrefix + "*", raw -> {
+                    try {
+                        RoomPeerView existing = json.readValue(raw, RoomPeerView.class);
+                        return actorKey.equals(existing.actorKey()) && !request.peerId().equals(existing.peerId());
+                    } catch (Exception ex) {
+                        return false;
+                    }
+                });
+                roomRedis.set(peerKey, json.writeValueAsString(current), ttl);
+                List<RoomPeerView> active = new ArrayList<>();
+                for (String raw : roomRedis.listValuesByPattern(keyPrefix + "*")) {
+                    try {
+                        RoomPeerView item = json.readValue(raw, RoomPeerView.class);
+                        if (item.updatedAt() != null && item.updatedAt().plusSeconds(30).isAfter(now)) {
+                            active.add(item);
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+                active.sort(Comparator.comparing(RoomPeerView::updatedAt));
+                return active;
+            } catch (Exception ex) {
+                // Fall through to in-memory room fallback if Redis serialization/connection fails
+            }
+        }
+
+        Instant cutoff = now.minus(ttl);
+        localRoomPeers.entrySet().removeIf(entry ->
+                entry.getKey().startsWith(keyPrefix) &&
+                (entry.getValue().updatedAt().isBefore(cutoff) ||
+                 (actorKey.equals(entry.getValue().actorKey()) && !request.peerId().equals(entry.getValue().peerId()))));
+        localRoomPeers.put(peerKey, current);
+        return localRoomPeers.entrySet().stream()
+                .filter(entry -> entry.getKey().startsWith(keyPrefix))
+                .map(Map.Entry::getValue)
+                .sorted(Comparator.comparing(RoomPeerView::updatedAt))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public void removeRoomPeer(long id, String peerId) {
+        if (peerId == null || !peerId.matches("^[a-zA-Z0-9_-]{1,80}$")) return;
+        access.auth();
+        var i = interviews.findById(id).orElseThrow(() -> missing("Interview"));
+        if (!i.getInterviewType().startsWith(PREFIX)) throw missing("Interview");
+        if (access.candidate()) {
+            if (!i.getApplication().getCandidate().getId().equals(access.candidateActor().getId())) throw missing("Interview");
+        } else {
+            requireJob(i.getApplication().getJob().getId(), false);
+        }
+
+        String tenant = Optional.ofNullable(TenantContext.getCurrentTenant())
+                .map(s -> s.replaceAll("[^a-zA-Z0-9_-]", ""))
+                .filter(s -> !s.isBlank())
+                .orElse("default");
+        String peerKey = "smarthire:meet:" + tenant + ":" + id + ":peer:" + peerId;
+        if (roomRedis != null) {
+            try {
+                roomRedis.delete(peerKey);
+            } catch (Exception ignored) {
+            }
+        }
+        localRoomPeers.remove(peerKey);
     }
 
     /** In-app Jitsi room link hosted on the tenant SPA (`/meet/human/{id}`). */

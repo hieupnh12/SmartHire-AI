@@ -31,6 +31,10 @@ actor "Candidate" as candidate
 actor "Recruiter /\nTenant Admin" as tenantUser
 actor "Workspace\nAdmin" as platformAdmin
 
+node "Mobile Device\n(Android / iOS)" as mobileNode {
+  rectangle "Mobile App (smarthire-app)\nFlutter 3 · Dart · BLoC\nDio · QR Scanner · Google Sign-In" as mobileApp
+}
+
 cloud "Internet / DNS" as internet
 
 node "Google Cloud VPS" as gcp {
@@ -45,7 +49,7 @@ node "Google Cloud VPS" as gcp {
       component "REST API + WebSocket" as api
       component "JWT / RBAC / Validation" as security
       component "Master Domain\nTenant · Subscription · Admin · Analytics" as master
-      component "Tenant Domain\nAuth · Job · Applicant · CV · Matching\nAssessment · Interview · Practice\nWorkflow · Schedule · Notification · Dashboard" as tenant
+      component "Tenant Domain\nAuth · Job · Applicant · CV · Matching\nAssessment · Interview · Practice\nWorkflow · Schedule · Notification · Dashboard · Mobile" as tenant
       component "Multi-Tenant Core\nTenantWebInterceptor · TenantContext\nTenant Registry · Dynamic HikariCP Pools" as mt
       component "Messaging Workers\nTenant-aware publisher / executor" as workers
     }
@@ -65,11 +69,14 @@ cloud "External / planned integrations" as external {
   component "Google OAuth" as oauth <<external>>
 }
 
-candidate --> internet : HTTPS
+candidate --> internet : Web HTTPS
+candidate --> mobileApp : Mobile App
+mobileApp --> internet : REST /api/v1 (HTTPS)\nJWT + X-Tenant-ID
 tenantUser --> internet : HTTPS
 platformAdmin --> internet : HTTPS
 internet --> hostNginx : TLS :443
-hostNginx --> frontend : reverse proxy
+hostNginx --> frontend : reverse proxy (Web)
+hostNginx --> api : reverse proxy /api/v1 (Mobile)
 frontend --> api : REST /api/v1\nAuthorization + X-Tenant-ID
 api --> frontend : WebSocket notifications
 

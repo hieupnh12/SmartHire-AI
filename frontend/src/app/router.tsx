@@ -103,6 +103,7 @@ import { AiInterviewsPage as RecruiterAiInterviewsPage } from "@/features/tenant
 import { AiInterviewDetailPage as RecruiterAiInterviewDetailPage } from "@/features/tenant/recruiter/interviews/pages/AiInterviewDetailPage";
 import { SchedulesPage as RecruiterSchedulesPage } from "@/features/tenant/recruiter/schedules/pages/SchedulesPage";
 import { NotificationsPage as RecruiterNotificationsPage } from "@/features/tenant/recruiter/notifications/pages/NotificationsPage";
+import { RecruiterAccountPage } from "@/features/tenant/recruiter/account/pages/RecruiterAccountPage";
 import { RecruiterAnalyticsPage } from "@/features/tenant/recruiter/analytics/pages/RecruiterAnalyticsPage";
 import { RolesPage } from "@/features/tenant/admin/roles/pages/RolesPage";
 import { AssignmentsPage } from "@/features/tenant/admin/assignments/pages/AssignmentsPage";
@@ -298,6 +299,7 @@ export function AppRouter() {
             <Route path="jobs/:id/notifications" element={<RecruiterNotificationsPage />} />
             <Route path="notifications" element={<RecruiterNotificationsPage />} />
           </Route>
+          <Route path="account" element={<RecruiterAccountPage />} />
         </Route>
       </Route>
 

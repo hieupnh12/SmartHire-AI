@@ -1,4 +1,4 @@
-import { Bell, ChevronDown, Home, LogOut } from "lucide-react";
+import { Bell, ChevronDown, Home, KeyRound, LogOut } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useT } from "@/i18n";
@@ -105,6 +105,17 @@ export function HeaderActionsMenu({
             </Link>
           )}
 
+          {accountPath && (
+            <Link
+              to={variant === "icon" ? `${accountPath}?section=security` : accountPath}
+              role="menuitem"
+              className="flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 text-xs font-medium text-[var(--color-on-surface)] hover:bg-[var(--color-primary-subtle)] hover:text-brand-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary"
+              onClick={() => setOpen(false)}
+            >
+              <KeyRound className="size-4" aria-hidden="true" />
+              {t("nav.accountSettings")}
+            </Link>
+          )}
           {notificationsPath && (
             <Link
               to={notificationsPath}
