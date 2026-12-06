@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smarthire.common.exception.BusinessException;
 import com.smarthire.config.ai.DynamicAiConfigProvider;
+import com.smarthire.domain.master.entity.AiProviderKey;
 import com.smarthire.domain.master.entity.Invoice;
 import com.smarthire.domain.master.entity.TenantInfo;
 import com.smarthire.domain.master.entity.TenantSubscription;
@@ -47,6 +48,16 @@ class MasterAssistantLiveConfigAndToolsTest {
     private ConsultationRequestRepository consultationRequestRepository;
     @Mock
     private ContractRepository contractRepository;
+    @Mock
+    private TenantAiUsageDailyRepository tenantAiUsageDailyRepository;
+    @Mock
+    private TenantUsageDailyRepository tenantUsageDailyRepository;
+    @Mock
+    private AiProviderKeyRepository aiProviderKeyRepository;
+    @Mock
+    private SubscriptionPlanRepository subscriptionPlanRepository;
+    @Mock
+    private PlatformUserRepository platformUserRepository;
 
     private MasterAssistantLiveConfigService liveConfigService;
     private MasterAssistantTools tools;
@@ -67,7 +78,13 @@ class MasterAssistantLiveConfigAndToolsTest {
                 tenantSubscriptionRepository,
                 invoiceRepository,
                 consultationRequestRepository,
-                contractRepository
+                contractRepository,
+                tenantAiUsageDailyRepository,
+                tenantUsageDailyRepository,
+                aiProviderKeyRepository,
+                modelConfigRepository,
+                subscriptionPlanRepository,
+                platformUserRepository
         );
     }
 
@@ -202,5 +219,24 @@ class MasterAssistantLiveConfigAndToolsTest {
         var closest = (List<Map<String, Object>>) missWithHint.data().get("closestMatches");
         assertThat(closest).isNotEmpty();
         assertThat(closest.get(0)).containsEntry("subdomain", "novatech-vn");
+    }
+
+    @Test
+    void executeAiEngineConfig_listsAllProviderKeysWithoutSecrets() throws Exception {
+        AiProviderKey activeKey = AiProviderKey.builder()
+                .id(1L).provider("GEMINI").keyAlias("Gemini API Key")
+                .apiKeyEncrypted("ENC_SECRET_1").status("ACTIVE").isDefault(true).build();
+        AiProviderKey revokedKey = AiProviderKey.builder()
+                .id(13L).provider("ANTHROPIC").keyAlias("Claude GWAI")
+                .apiKeyEncrypted("ENC_SECRET_2").status("INVALID_OR_REVOKED").isDefault(true).build();
+        when(aiProviderKeyRepository.findAll()).thenReturn(List.of(activeKey, revokedKey));
+        when(modelConfigRepository.findAll()).thenReturn(List.of());
+
+        var result = tools.execute("get_ai_engine_config", mapper.readTree("{}"));
+
+        assertThat(result.data()).containsEntry("totalProviderKeys", 2);
+        assertThat(result.data()).containsEntry("activeKeysCount", 1L);
+        assertThat(result.data()).containsEntry("inactiveOrRevokedKeysCount", 1L);
+        assertThat(result.data().toString()).doesNotContain("ENC_SECRET");
     }
 }
