@@ -280,10 +280,11 @@ public class MasterNotificationService {
         BigDecimal discount = request.getDiscount() != null ? request.getDiscount() : BigDecimal.ZERO;
         BigDecimal totalQuote = request.getTotalQuote() != null ? request.getTotalQuote() : BigDecimal.ZERO;
 
+        String recipientEmail = request.getRecipientEmail().trim();
         Map<String, Object> vars = new HashMap<>();
         vars.put("companyName", request.getCompanyName());
         vars.put("contactName", request.getContactName());
-        vars.put("recipientEmail", request.getRecipientEmail());
+        vars.put("recipientEmail", recipientEmail);
         vars.put("phoneNumber", request.getPhoneNumber());
 
         vars.put("planName", plan != null && StringUtils.hasText(plan.getName()) ? plan.getName() : "Gói Doanh Nghiệp Tùy Chỉnh (Enterprise Custom)");
@@ -307,7 +308,7 @@ public class MasterNotificationService {
 
         MasterEmailPayload payload = MasterEmailPayload.builder()
                 .tenantCode("PLATFORM")
-                .toEmail(request.getRecipientEmail())
+                .toEmail(recipientEmail)
                 .subject("SmartHire-AI - Bảng Báo Giá Thương Mại B2B [" + request.getCompanyName() + "]")
                 .templateName("quotation-proposal")
                 .templateVariables(vars)
@@ -315,7 +316,7 @@ public class MasterNotificationService {
                 .build();
 
         publisher.publishEmail(payload);
-        log.info("Queued commercial quotation email for company {} to {}", request.getCompanyName(), request.getRecipientEmail());
+        log.info("Queued commercial quotation email for company {} to {}", request.getCompanyName(), recipientEmail);
     }
 
     public void sendConsultationReceived(ConsultationRequest request) {
