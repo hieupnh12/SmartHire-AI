@@ -10,7 +10,6 @@ import com.smarthire.domain.master.entity.TenantInfo;
 import com.smarthire.domain.master.entity.TenantSubscription;
 import com.smarthire.domain.master.repository.*;
 import com.smarthire.master.billing.service.MasterBillingService;
-import com.smarthire.master.notification.messaging.MasterNotificationPublisher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -50,8 +49,6 @@ class DropboxSignContractServiceTest {
     private TenantSystemLogRepository auditLogRepository;
     @Mock
     private MasterBillingService masterBillingService;
-    @Mock
-    private MasterNotificationPublisher notificationPublisher;
 
     private ContractPdfGeneratorService pdfGeneratorService;
     private DropboxSignClient dropboxSignClient;
@@ -74,7 +71,6 @@ class DropboxSignContractServiceTest {
                 consultationRequestRepository,
                 auditLogRepository,
                 masterBillingService,
-                notificationPublisher,
                 pdfGeneratorService,
                 dropboxSignClient,
                 objectMapper

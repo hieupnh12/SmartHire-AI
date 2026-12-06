@@ -2,48 +2,116 @@
 <html xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
-    <title>Hóa đơn mới</title>
+    <title>Thông Báo Phát Hành Hóa Đơn B2B - SmartHire-AI</title>
     <style>
-        body { font-family: Arial, sans-serif; background-color: #f4f4f5; padding: 20px; }
-        .container { background-color: #ffffff; padding: 30px; border-radius: 8px; max-width: 600px; margin: 0 auto; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
-        h2 { color: #111827; }
-        .details { margin: 20px 0; padding: 15px; background-color: #f9fafb; border-radius: 6px; }
-        .details table { width: 100%; }
-        .details td { padding: 8px 0; }
-        .details td:nth-child(2) { font-weight: bold; text-align: right; }
-        .btn { display: inline-block; padding: 12px 24px; background-color: #2563eb; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: bold; margin-top: 20px; }
-        .footer { margin-top: 30px; font-size: 12px; color: #6b7280; text-align: center; }
+        body { font-family: 'Segoe UI', Arial, sans-serif; line-height: 1.6; color: #1e293b; background-color: #f8fafc; margin: 0; padding: 20px; }
+        .wrapper { max-width: 640px; margin: 0 auto; background-color: #ffffff; border-radius: 12px; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08); overflow: hidden; border: 1px solid #e2e8f0; }
+        .header { background: linear-gradient(135deg, #1e40af, #2563eb); color: #ffffff; padding: 28px 24px; text-align: center; }
+        .header h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
+        .header p { margin: 6px 0 0; font-size: 13px; opacity: 0.9; }
+        .content { padding: 28px; }
+        .section-title { font-size: 14px; font-weight: 700; color: #0f172a; margin: 20px 0 10px; border-bottom: 2px solid #e2e8f0; padding-bottom: 6px; text-transform: uppercase; letter-spacing: 0.3px; }
+        .details { background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 18px; margin: 16px 0 22px; }
+        .details table { width: 100%; border-collapse: collapse; }
+        .details td { padding: 7px 0; font-size: 13px; border-bottom: 1px solid #e2e8f0; }
+        .details tr:last-child td { border-bottom: none; }
+        .details td.label { color: #64748b; }
+        .details td.val { font-weight: 700; color: #0f172a; text-align: right; }
+        .details td.amount { font-size: 16px; font-weight: 800; color: #1e40af; text-align: right; }
+        .payment-box { background-color: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10px; padding: 18px; margin: 16px 0 22px; }
+        .qr-wrap { text-align: center; margin: 12px 0 16px; }
+        .qr-wrap img { width: 220px; height: auto; border-radius: 8px; border: 1px solid #cbd5e1; background: #ffffff; padding: 6px; }
+        .bank-table { width: 100%; border-collapse: collapse; }
+        .bank-table td { padding: 6px 0; font-size: 13px; }
+        .bank-table td.label { color: #475569; width: 42%; }
+        .bank-table td.val { font-weight: 700; color: #0f172a; text-align: right; }
+        .syntax { display: inline-block; background-color: #dbeafe; color: #1e3a8a; font-family: 'Consolas', monospace; font-weight: 700; padding: 3px 10px; border-radius: 6px; }
+        .note-box { background-color: #fefce8; border: 1px solid #fef08a; border-radius: 8px; padding: 12px 16px; font-size: 12px; color: #854d0e; margin-top: 16px; }
+        .note-box ul { margin: 6px 0 0 16px; padding: 0; }
+        .footer { background-color: #f8fafc; border-top: 1px solid #e2e8f0; padding: 18px 20px; text-align: center; font-size: 12px; color: #64748b; }
+        .footer p { margin: 4px 0; }
     </style>
 </head>
 <body>
-<div class="container">
-    <h2>SmartHire Platform</h2>
-    <p>Xin chào <span th:text="${tenantName}">Khách hàng</span>,</p>
-    <p>Hệ thống SmartHire vừa tạo một hóa đơn mới cho kỳ sử dụng của bạn. Vui lòng thanh toán trước hạn để không bị gián đoạn dịch vụ.</p>
-    
-    <div class="details">
-        <table>
-            <tr>
-                <td>Mã hóa đơn:</td>
-                <td th:text="'#' + ${invoiceCode}">#12345</td>
-            </tr>
-            <tr>
-                <td>Tổng tiền:</td>
-                <td th:text="${amount} + ' VND'">1,000,000 VND</td>
-            </tr>
-            <tr>
-                <td>Hạn thanh toán:</td>
-                <td th:text="${dueDate}">2026-10-01</td>
-            </tr>
-        </table>
+<div class="wrapper">
+    <div class="header">
+        <h1>THÔNG BÁO PHÁT HÀNH HÓA ĐƠN B2B</h1>
+        <p>SmartHire-AI — Nền Tảng Tuyển Dụng AI Chuẩn Doanh Nghiệp</p>
     </div>
-    
-    <div style="text-align: center;">
-        <a href="https://smarthire.top/admin/billing" class="btn">Xem chi tiết hóa đơn</a>
+
+    <div class="content">
+        <p>Kính gửi <strong><span th:text="${tenantName}">Quý Doanh nghiệp</span></strong>,</p>
+        <p>Hệ thống <strong>SmartHire-AI</strong> đã phát hành hóa đơn dịch vụ cho hợp đồng/gói cước của Quý Doanh nghiệp. <span th:if="${hasAttachment}">File PDF hóa đơn chi tiết được đính kèm ngay trong email này.</span></p>
+
+        <div class="section-title">1. Thông tin hóa đơn</div>
+        <div class="details">
+            <table>
+                <tr>
+                    <td class="label">Mã hóa đơn:</td>
+                    <td class="val" th:text="'#' + ${invoiceCode}">#INV-202612-0001</td>
+                </tr>
+                <tr th:if="${taxCode}">
+                    <td class="label">Mã số thuế:</td>
+                    <td class="val" th:text="${taxCode}">0109876543</td>
+                </tr>
+                <tr>
+                    <td class="label">Gói dịch vụ:</td>
+                    <td class="val" th:text="${planName}">Gói dịch vụ B2B SmartHire-AI</td>
+                </tr>
+                <tr>
+                    <td class="label">Hạn thanh toán:</td>
+                    <td class="val" th:text="${dueDate}">20/12/2026</td>
+                </tr>
+                <tr>
+                    <td class="label">Tổng số tiền thanh toán:</td>
+                    <td class="amount" th:text="${amount} + ' ₫'">36.000.000 ₫</td>
+                </tr>
+            </table>
+        </div>
+
+        <div class="section-title">2. Hướng dẫn thanh toán chuyển khoản / VietQR</div>
+        <div class="payment-box">
+            <div class="qr-wrap" th:if="${qrUrl}">
+                <img th:src="${qrUrl}" alt="Mã VietQR thanh toán hóa đơn" />
+                <div style="font-size: 11px; color: #475569; margin-top: 6px;">Quét mã VietQR bằng ứng dụng ngân hàng để điền sẵn số tiền &amp; nội dung chuyển khoản</div>
+            </div>
+            <table class="bank-table">
+                <tr>
+                    <td class="label">Ngân hàng thụ hưởng:</td>
+                    <td class="val" th:text="${bankName} ?: 'Ngân hàng TMCP Tiên Phong (TPBank)'">Ngân hàng TMCP Tiên Phong (TPBank)</td>
+                </tr>
+                <tr th:if="${bankBranch}">
+                    <td class="label">Chi nhánh:</td>
+                    <td class="val" th:text="${bankBranch}">Chi nhánh Đà Nẵng</td>
+                </tr>
+                <tr>
+                    <td class="label">Số tài khoản:</td>
+                    <td class="val" th:text="${accountNumber} ?: '07744348801'">07744348801</td>
+                </tr>
+                <tr>
+                    <td class="label">Chủ tài khoản:</td>
+                    <td class="val" th:text="${accountName} ?: 'NGUYEN NHAT SINH'">NGUYEN NHAT SINH</td>
+                </tr>
+                <tr>
+                    <td class="label">Nội dung chuyển khoản:</td>
+                    <td class="val"><span class="syntax" th:text="${transferSyntax} ?: ('SH ' + ${invoiceCode})">SH INV-202612-0001</span></td>
+                </tr>
+            </table>
+        </div>
+
+        <div class="note-box">
+            <strong>Lưu ý kích hoạt không gian làm việc (Workspace):</strong>
+            <ul>
+                <li>Vui lòng giữ đúng nội dung chuyển khoản <strong th:text="${transferSyntax} ?: ('SH ' + ${invoiceCode})">SH INV-202612-0001</strong> để hệ thống tự động đối soát và kích hoạt Workspace ngay sau khi nhận tiền.</li>
+                <li>Trường hợp thanh toán bằng Ủy nhiệm chi (UNC) của doanh nghiệp, Quý khách có thể phản hồi email này kèm chứng từ để bộ phận kế toán đối soát và kích hoạt nhanh.</li>
+            </ul>
+        </div>
     </div>
-    
+
     <div class="footer">
-        <p>Email này được gửi tự động từ hệ thống SmartHire-AI. Vui lòng không trả lời trực tiếp email này (no-reply).</p>
+        <p><strong th:text="${platformCompanyName} ?: 'CÔNG TY CỔ PHẦN CÔNG NGHỆ SMARTHIRE VIỆT NAM'">CÔNG TY CỔ PHẦN CÔNG NGHỆ SMARTHIRE VIỆT NAM</strong></p>
+        <p th:text="${platformAddress} ?: 'Tầng 13, Tòa nhà FPT, Trường Đại học FPT Đà Nẵng, Khu đô thị Công nghệ FPT, Phường Hòa Hải, Quận Ngũ Hành Sơn, TP. Đà Nẵng'">Tầng 13, Tòa nhà FPT, Trường Đại học FPT Đà Nẵng</p>
+        <p>Hotline: <strong th:text="${supportHotline} ?: '0988.888.888'">0988.888.888</strong> | Email: <strong th:text="${supportEmail} ?: 'support@smarthire.top'">support@smarthire.top</strong></p>
     </div>
 </div>
 </body>
