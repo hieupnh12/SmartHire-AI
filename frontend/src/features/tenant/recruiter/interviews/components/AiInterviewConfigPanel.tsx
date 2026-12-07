@@ -1,6 +1,6 @@
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, Sliders, SlidersHorizontal, Users } from "lucide-react";
+import { ChevronRight, Sliders, SlidersHorizontal } from "lucide-react";
 import { aiInterviewApi } from "@/api/tenant/aiInterviewApi";
 import { jobApi } from "@/api/tenant/jobApi";
 import { SkeletonCard } from "@/components/ux/Skeleton";
@@ -8,21 +8,20 @@ import { AssessmentError } from "@/components/ux/assessmentUi";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { InterviewConfigurationTabs } from "./InterviewConfigurationTabs";
-import { AiInterviewCandidateAssigner } from "./AiInterviewCandidateAssigner";
 
-export type ConfigSection = "general" | "exercise" | "assign";
+export type ConfigSection = "general" | "exercise";
 
 type Props = {
   jobId: number;
   onOpenDetail?: (interviewId: number) => void;
 };
 
-export function AiInterviewConfigPanel({ jobId, onOpenDetail }: Props) {
+export function AiInterviewConfigPanel({ jobId }: Props) {
   const t = useT();
   const [searchParams, setSearchParams] = useSearchParams();
   const sectionParam = searchParams.get("section") as ConfigSection | null;
   const activeSection: ConfigSection =
-    sectionParam && ["general", "exercise", "assign"].includes(sectionParam)
+    sectionParam && ["general", "exercise"].includes(sectionParam)
       ? sectionParam
       : "general";
 
@@ -40,17 +39,6 @@ export function AiInterviewConfigPanel({ jobId, onOpenDetail }: Props) {
           id: "exercise" as const,
           title: t("recruiter.interviews.ai.configPanel.exercise"),
           icon: SlidersHorizontal,
-        },
-      ],
-    },
-    {
-      id: "candidate",
-      groupTitle: t("recruiter.interviews.ai.configPanel.groupCandidate"),
-      items: [
-        {
-          id: "assign" as const,
-          title: t("recruiter.interviews.ai.configPanel.assign"),
-          icon: Users,
         },
       ],
     },
@@ -144,7 +132,7 @@ export function AiInterviewConfigPanel({ jobId, onOpenDetail }: Props) {
         )}
 
         {/* Cấu hình chung & Cấu hình bài tập */}
-        <div className={cn(activeSection !== "general" && activeSection !== "exercise" && "hidden")}>
+        <div>
           {config.data && (
             <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
               <InterviewConfigurationTabs
@@ -159,11 +147,6 @@ export function AiInterviewConfigPanel({ jobId, onOpenDetail }: Props) {
             </div>
           )}
         </div>
-
-        {/* Giao đề cho ứng viên */}
-        {activeSection === "assign" && (
-          <AiInterviewCandidateAssigner jobId={jobId} onOpenDetail={onOpenDetail} />
-        )}
       </main>
     </div>
   );

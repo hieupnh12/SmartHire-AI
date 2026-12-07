@@ -77,7 +77,7 @@ export function AiInterviewReportView({
           <div className="flex items-center gap-2">
             {report.ragSemanticEvaluation && (
               <span className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
-                RAG Match: <strong className="text-sm font-extrabold">{report.ragSemanticEvaluation.semanticMatchPercentage}%</strong>
+                Khớp Tiêu chí RAG: <strong className="text-sm font-extrabold">{report.ragSemanticEvaluation.semanticMatchPercentage}%</strong>
               </span>
             )}
             <span className="rounded-full border border-[var(--color-primary)]/25 bg-[var(--color-primary-soft)] px-3 py-1 text-xs font-semibold text-[var(--color-primary-hover)]">
@@ -98,17 +98,17 @@ export function AiInterviewReportView({
               </span>
               <div>
                 <h4 className="text-xs font-bold uppercase tracking-wider text-indigo-950 dark:text-indigo-200">
-                  Đối soát Ngữ nghĩa RAG & Vector DB
+                  Đối soát Ngữ nghĩa Tiêu chí &amp; Tri thức nội bộ (RAG)
                 </h4>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  So khớp vector embedding câu trả lời ứng viên với Key Points mẫu (Ngưỡng tương đồng: {report.ragSemanticEvaluation.threshold})
+                  So khớp vector embedding câu trả lời ứng viên với tiêu chuẩn tri thức nội bộ &amp; keypoints (Ngưỡng tương đồng: {report.ragSemanticEvaluation.threshold})
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-2 text-xs">
               <span className="inline-flex items-center gap-1 rounded-md bg-white border border-indigo-200 px-2 py-0.5 font-medium text-indigo-700 dark:bg-slate-800 dark:border-indigo-800 dark:text-indigo-300">
                 <Sparkles className="size-3 text-indigo-500" />
-                Hybrid Score: 40% Vector + 60% LLM
+                Hybrid Score: {report.vectorWeight ?? report.ragSemanticEvaluation.vectorWeight ?? 40}% Vector + {report.llmWeight ?? report.ragSemanticEvaluation.llmWeight ?? 60}% LLM
               </span>
             </div>
           </div>
@@ -133,7 +133,9 @@ export function AiInterviewReportView({
             </div>
 
             <div className="rounded-lg border border-slate-200/70 bg-white p-3 dark:border-slate-800 dark:bg-slate-900 shadow-2xs">
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 block mb-0.5">Điểm Vector / RAG (40%)</span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 block mb-0.5">
+                Điểm Đối soát Ngữ nghĩa ({report.vectorWeight ?? report.ragSemanticEvaluation.vectorWeight ?? 40}%)
+              </span>
               <span className="text-lg font-bold text-slate-800 dark:text-slate-100">
                 {report.ragScore ?? report.ragSemanticEvaluation.semanticMatchPercentage}
                 <span className="text-xs font-normal text-slate-400"> /100</span>
@@ -142,7 +144,9 @@ export function AiInterviewReportView({
             </div>
 
             <div className="rounded-lg border border-slate-200/70 bg-white p-3 dark:border-slate-800 dark:bg-slate-900 shadow-2xs">
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 block mb-0.5">Điểm Đánh giá LLM (60%)</span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 block mb-0.5">
+                Điểm Đánh giá LLM ({report.llmWeight ?? report.ragSemanticEvaluation.llmWeight ?? 60}%)
+              </span>
               <span className="text-lg font-bold text-slate-800 dark:text-slate-100">
                 {report.llmScore ?? report.overallScore}
                 <span className="text-xs font-normal text-slate-400"> /100</span>
@@ -153,33 +157,81 @@ export function AiInterviewReportView({
 
           {/* Details per question if available */}
           {report.ragSemanticEvaluation.details && report.ragSemanticEvaluation.details.length > 0 && (
-            <div className="space-y-2 pt-2">
-              <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wide">
-                Chi tiết so khớp Key Points từng câu:
-              </span>
-              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-                {report.ragSemanticEvaluation.details.map((detail, dIdx) => (
-                  <div key={dIdx} className="rounded-lg border border-slate-200/60 bg-white/80 p-2.5 text-xs dark:border-slate-800 dark:bg-slate-900/80">
-                    <div className="flex items-center justify-between font-medium text-slate-800 dark:text-slate-200 mb-1">
-                      <span className="truncate pr-2">Câu {dIdx + 1}: {detail.questionText}</span>
-                      <span className="shrink-0 font-bold text-indigo-600">{detail.matchPercentage}% đạt</span>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {detail.matchedKeyPoints.map((kp, kpIdx) => (
-                        <span key={kpIdx} className="inline-flex items-center gap-1 rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] text-emerald-800 dark:bg-emerald-950 dark:border-emerald-800 dark:text-emerald-200">
-                          <CheckCircle2 className="size-3 text-emerald-600" />
-                          {kp}
+            <div className="space-y-2.5 pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide">
+                  Chi tiết so khớp Key Points từng câu:
+                </span>
+                <div className="flex items-center gap-3 text-[11px] font-semibold">
+                  <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300">
+                    <CheckCircle2 className="size-3.5 text-emerald-600" />
+                    Đã đạt
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-rose-700 dark:text-rose-300">
+                    <XCircle className="size-3.5 text-rose-600" />
+                    Còn thiếu
+                  </span>
+                </div>
+              </div>
+              <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+                {report.ragSemanticEvaluation.details.map((detail, dIdx) => {
+                  const pct = detail.matchPercentage ?? 0;
+                  const good = pct >= 50;
+                  return (
+                    <div key={dIdx} className="rounded-xl border border-slate-200/80 bg-white p-3 text-xs dark:border-slate-800 dark:bg-slate-900/90 shadow-2xs space-y-2">
+                      <div className="flex items-center justify-between gap-2 font-semibold text-slate-900 dark:text-slate-100">
+                        <span className="truncate">Câu {dIdx + 1}: {detail.questionText}</span>
+                        <span
+                          className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                            good
+                              ? "border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
+                              : "border-rose-300 bg-rose-100 text-rose-800 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200"
+                          }`}
+                        >
+                          {pct}% đạt
                         </span>
-                      ))}
-                      {detail.missingKeyPoints.map((kp, kpIdx) => (
-                        <span key={kpIdx} className="inline-flex items-center gap-1 rounded bg-slate-50 border border-slate-200 px-1.5 py-0.5 text-[10px] text-slate-600 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300">
-                          <XCircle className="size-3 text-slate-400" />
-                          {kp}
-                        </span>
-                      ))}
+                      </div>
+
+                      {detail.matchedKeyPoints.length > 0 && (
+                        <div className="space-y-1">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                            Đã đạt ({detail.matchedKeyPoints.length}):
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {detail.matchedKeyPoints.map((kp, kpIdx) => (
+                              <span
+                                key={kpIdx}
+                                className="inline-flex items-center gap-1 rounded-md border border-emerald-400 bg-emerald-100/90 px-2 py-0.5 text-[11px] font-semibold text-emerald-900 dark:border-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-200"
+                              >
+                                <CheckCircle2 className="size-3 shrink-0 text-emerald-700 dark:text-emerald-300" />
+                                {kp}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {detail.missingKeyPoints.length > 0 && (
+                        <div className="space-y-1">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300">
+                            Còn thiếu ({detail.missingKeyPoints.length}):
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {detail.missingKeyPoints.map((kp, kpIdx) => (
+                              <span
+                                key={kpIdx}
+                                className="inline-flex items-center gap-1 rounded-md border border-rose-300 bg-rose-100/90 px-2 py-0.5 text-[11px] font-semibold text-rose-900 dark:border-rose-800 dark:bg-rose-950/80 dark:text-rose-200"
+                              >
+                                <XCircle className="size-3 shrink-0 text-rose-600 dark:text-rose-400" />
+                                {kp}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

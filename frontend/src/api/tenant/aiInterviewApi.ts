@@ -23,6 +23,8 @@ export const aiInterviewApi = {
   approveProctorSetup: (id: number) => api.post<ApiResponse<AiInterview>>(`/ai-interviews/${id}/proctor/approve`).then(r => r.data.data),
   unapproveProctorSetup: (id: number) => api.post<ApiResponse<AiInterview>>(`/ai-interviews/${id}/proctor/unapprove`).then(r => r.data.data),
   updateProctorMeetLink: (id: number, meetUrl: string) => api.post<ApiResponse<AiInterview>>(`/ai-interviews/${id}/proctor/meet-link`, { meetUrl }).then(r => r.data.data),
+  proctorViewerToken: (id: number) => api.get<ApiResponse<{ interviewId: number; token: string }>>(`/ai-interviews/${id}/proctor/viewer-token`).then(r => r.data.data),
+  proctorCameraToken: (id: number) => api.get<ApiResponse<{ interviewId: number; token: string }>>(`/ai-interviews/${id}/proctor/camera-token`).then(r => r.data.data),
   terminateByProctor: (id: number, reason: string) => api.post<ApiResponse<AiInterview>>(`/ai-interviews/${id}/proctor/terminate`, { reason }).then(r => r.data.data),
   retryScore: (id: number) => api.post<ApiResponse<AiInterview>>(`/ai-interviews/${id}/score`).then(r => r.data.data),
   logs: (id: number) => api.get<ApiResponse<AiInterviewLog[]>>(`/ai-interviews/${id}/logs`).then(r => r.data.data),

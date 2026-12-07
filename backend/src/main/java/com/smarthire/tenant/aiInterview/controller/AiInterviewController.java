@@ -234,6 +234,20 @@ public class AiInterviewController {
         return ApiResponse.ok(aiInterviewService.saveScreenRecording(id, body));
     }
 
+    @GetMapping("/{id}/proctor/camera-token")
+    @Operation(summary = "Get signed WebRTC proctor camera token for QR phone page (candidate/staff)")
+    public ApiResponse<java.util.Map<String, Object>> proctorCameraToken(@PathVariable long id) {
+        String token = aiInterviewService.issueProctorCameraToken(id);
+        return ApiResponse.ok(java.util.Map.of("interviewId", id, "token", token));
+    }
+
+    @GetMapping("/{id}/proctor/viewer-token")
+    @Operation(summary = "Get signed WebRTC proctor viewer token (staff)")
+    public ApiResponse<java.util.Map<String, Object>> proctorViewerToken(@PathVariable long id) {
+        String token = aiInterviewService.issueProctorViewerToken(id);
+        return ApiResponse.ok(java.util.Map.of("interviewId", id, "token", token));
+    }
+
     @PutMapping("/{id}")
     @Operation(summary = "Update AI interview session (staff)")
     public ApiResponse<AiInterviewResponse> update(

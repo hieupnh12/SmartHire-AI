@@ -1,6 +1,7 @@
 import { useRecruitmentJob } from "../../jobs/components/JobRecruitmentWorkspace";
+import { JobKnowledgeSection } from "../../jobs/components/JobKnowledgeSection";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
@@ -13,6 +14,7 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
+  Clock,
   Copy,
   Download,
   Eye,
@@ -30,6 +32,7 @@ import {
   Type,
   Upload,
   Verified,
+  Video,
   X,
 } from "lucide-react";
 import { aiInterviewApi } from "@/api/tenant/aiInterviewApi";
@@ -56,9 +59,112 @@ import { useJobAiInterviews, type AiInterviewRow } from "../hooks/useJobAiInterv
 
 type QuickTab = "ALL" | "QUESTIONS_READY" | "IN_PROGRESS" | "SCORING" | "SCORED";
 type TimeRange = "all" | "7" | "30" | "90";
+type TrackingDayFilter = "today" | "yesterday";
+type TrackingStatusFilter = "all" | "waiting" | "in_progress" | "completed";
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const;
 const DAY_MS = 86_400_000;
+
+function getLocalDayBounds(offsetDays = 0, now = new Date()) {
+  const target = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offsetDays);
+  const start = new Date(target.getFullYear(), target.getMonth(), target.getDate(), 0, 0, 0, 0).getTime();
+  const end = new Date(target.getFullYear(), target.getMonth(), target.getDate(), 23, 59, 59, 999).getTime();
+  return { dayStartMs: start, dayEndMs: end };
+}
+
+function isWithinRange(iso: string | null | undefined, startMs: number, endMs: number): boolean {
+  if (!iso) return false;
+  const ms = Date.parse(iso);
+  return !Number.isNaN(ms) && ms >= startMs && ms <= endMs;
+}
+
+function isTodayInterviewSession(row: AiInterviewRow, dayStartMs: number, dayEndMs: number): boolean {
+  if (isWithinRange(row.startedAt, dayStartMs, dayEndMs) || isWithinRange(row.completedAt, dayStartMs, dayEndMs)) {
+    return true;
+  }
+  if (row.status === "IN_PROGRESS" || row.status === "SCORING") {
+    return true;
+  }
+  const isFinished =
+    row.status === "SCORED" ||
+    row.status === "PASSED" ||
+    row.status === "FAILED" ||
+    row.status === "ERROR" ||
+    row.completedAt != null;
+  if (isFinished) {
+    return false;
+  }
+
+  const startMs = row.availableFrom ? Date.parse(row.availableFrom) : null;
+  const endIso = row.availableUntil ?? row.expiresAt;
+  const endMs = endIso ? Date.parse(endIso) : null;
+  const hasStart = startMs != null && !Number.isNaN(startMs);
+  const hasEnd = endMs != null && !Number.isNaN(endMs);
+
+  if (hasStart && hasEnd) {
+    return startMs <= dayEndMs && endMs >= dayStartMs;
+  }
+  if (hasStart) {
+    return startMs <= dayEndMs;
+  }
+  if (hasEnd) {
+    return endMs >= dayStartMs;
+  }
+  return isWithinRange(row.createdAt, dayStartMs, dayEndMs);
+}
+
+function isYesterdayInterviewSession(row: AiInterviewRow, dayStartMs: number, dayEndMs: number): boolean {
+  return isWithinRange(row.startedAt, dayStartMs, dayEndMs) || isWithinRange(row.completedAt, dayStartMs, dayEndMs);
+}
+
+function getTrackingBucket(status: AiInterviewStatus): Exclude<TrackingStatusFilter, "all"> {
+  if (status === "IN_PROGRESS" || status === "SCORING") return "in_progress";
+  if (status === "SCORED" || status === "PASSED" || status === "FAILED" || status === "ERROR") return "completed";
+  return "waiting";
+}
+
+function getTrackingPriority(row: AiInterviewRow): number {
+  if (row.status === "IN_PROGRESS" || row.status === "SCORING") return 0;
+  if (row.proctorCandidateReady && !row.proctorApproved) return 1;
+  if (getTrackingBucket(row.status) === "waiting") return 2;
+  return 3;
+}
+
+function formatTrackingTimeHint(row: AiInterviewRow, t: TranslateFn, locale: Locale): string {
+  if (row.status === "IN_PROGRESS" && row.startedAt) {
+    return t("recruiter.interviews.ai.sessions.trackingStartedAt", {
+      time: formatDateTime(row.startedAt, locale),
+    });
+  }
+  if (row.status === "SCORING") {
+    return t("recruiter.interviews.ai.sessions.trackingScoringHint");
+  }
+  if (row.completedAt) {
+    return t("recruiter.interviews.ai.sessions.completedAtLabel", {
+      time: formatDateTime(row.completedAt, locale),
+    });
+  }
+  const endIso = row.availableUntil ?? row.expiresAt;
+  if (row.availableFrom && endIso) {
+    return t("recruiter.interviews.ai.sessions.trackingWindowRange", {
+      from: formatDateTime(row.availableFrom, locale),
+      until: formatDateTime(endIso, locale),
+    });
+  }
+  if (row.availableFrom) {
+    return t("recruiter.interviews.ai.sessions.trackingWindowOpenFrom", {
+      from: formatDateTime(row.availableFrom, locale),
+    });
+  }
+  if (endIso) {
+    return t("recruiter.interviews.ai.sessions.trackingWindowUntil", {
+      until: formatDateTime(endIso, locale),
+    });
+  }
+  return t("recruiter.interviews.ai.sessions.trackingAssignedAt", {
+    time: formatDateTime(row.createdAt, locale),
+  });
+}
 
 function getPaginationItems(current: number, total: number): (number | "ellipsis-start" | "ellipsis-end")[] {
   if (total <= 7) {
@@ -295,6 +401,8 @@ export function AiInterviewsPage() {
   const [selected, setSelected] = useState<number[]>([]);
   const [activeDropdown, setActiveDropdown] = useState<"status" | "time" | "export" | null>(null);
   const [trackingSearch, setTrackingSearch] = useState("");
+  const [trackingDayFilter, setTrackingDayFilter] = useState<TrackingDayFilter>("today");
+  const [trackingStatusFilter, setTrackingStatusFilter] = useState<TrackingStatusFilter>("all");
   const [expandedCandidates, setExpandedCandidates] = useState<Record<string, boolean>>({});
 
   const toggleExpandCandidate = (key: string) => {
@@ -408,18 +516,17 @@ export function AiInterviewsPage() {
   );
   const pageItems = useMemo(() => getPaginationItems(currentPage, totalPages), [currentPage, totalPages]);
 
-  const candidateCompletedGroups = useMemo(() => {
-    const completedRows = rows.filter(
-      (r) =>
-        r.status === "SCORED" ||
-        r.status === "PASSED" ||
-        r.status === "FAILED" ||
-        r.overallScore != null ||
-        r.status === "SCORING"
+  const todayCandidateGroups = useMemo(() => {
+    const isYesterday = trackingDayFilter === "yesterday";
+    const { dayStartMs, dayEndMs } = getLocalDayBounds(isYesterday ? -1 : 0);
+    const matchedRows = rows.filter((r) =>
+      isYesterday
+        ? isYesterdayInterviewSession(r, dayStartMs, dayEndMs)
+        : isTodayInterviewSession(r, dayStartMs, dayEndMs)
     );
 
     const map = new Map<string, AiInterviewRow[]>();
-    for (const row of completedRows) {
+    for (const row of matchedRows) {
       const key = String(row.applicationId || (row.candidateId ? `c-${row.candidateId}` : `int-${row.id}`));
       const list = map.get(key) || [];
       list.push(row);
@@ -438,9 +545,13 @@ export function AiInterviewsPage() {
 
     for (const [key, groupRows] of map.entries()) {
       groupRows.sort((a, b) => {
-        const timeA = a.completedAt ? new Date(a.completedAt).getTime() : a.id;
-        const timeB = b.completedAt ? new Date(b.completedAt).getTime() : b.id;
-        return timeB - timeA;
+        const prioDiff = getTrackingPriority(a) - getTrackingPriority(b);
+        if (prioDiff !== 0) return prioDiff;
+        const timeA = a.startedAt ?? a.completedAt ?? a.availableFrom ?? a.createdAt;
+        const timeB = b.startedAt ?? b.completedAt ?? b.availableFrom ?? b.createdAt;
+        const msA = timeA ? Date.parse(timeA) : a.id;
+        const msB = timeB ? Date.parse(timeB) : b.id;
+        return msB - msA;
       });
 
       const latest = groupRows[0];
@@ -456,24 +567,51 @@ export function AiInterviewsPage() {
     }
 
     groups.sort((a, b) => {
-      const timeA = a.latestAttempt.completedAt ? new Date(a.latestAttempt.completedAt).getTime() : a.latestAttempt.id;
-      const timeB = b.latestAttempt.completedAt ? new Date(b.latestAttempt.completedAt).getTime() : b.latestAttempt.id;
-      return timeB - timeA;
+      const prioDiff = getTrackingPriority(a.latestAttempt) - getTrackingPriority(b.latestAttempt);
+      if (prioDiff !== 0) return prioDiff;
+      const timeA = a.latestAttempt.startedAt ?? a.latestAttempt.availableFrom ?? a.latestAttempt.completedAt ?? a.latestAttempt.createdAt;
+      const timeB = b.latestAttempt.startedAt ?? b.latestAttempt.availableFrom ?? b.latestAttempt.completedAt ?? b.latestAttempt.createdAt;
+      const msA = timeA ? Date.parse(timeA) : a.latestAttempt.id;
+      const msB = timeB ? Date.parse(timeB) : b.latestAttempt.id;
+      return getTrackingBucket(a.latestAttempt.status) === "waiting" ? msA - msB : msB - msA;
     });
 
     return groups;
-  }, [rows, t]);
+  }, [rows, t, trackingDayFilter]);
+
+  const trackingCounts = useMemo(() => {
+    let waiting = 0;
+    let inProgress = 0;
+    let completed = 0;
+    for (const g of todayCandidateGroups) {
+      const bucket = getTrackingBucket(g.latestAttempt.status);
+      if (bucket === "waiting") waiting += 1;
+      else if (bucket === "in_progress") inProgress += 1;
+      else completed += 1;
+    }
+    return {
+      all: todayCandidateGroups.length,
+      waiting,
+      inProgress,
+      completed,
+    };
+  }, [todayCandidateGroups]);
 
   const filteredTrackingGroups = useMemo(() => {
-    if (!trackingSearch.trim()) return candidateCompletedGroups;
     const q = trackingSearch.toLowerCase().trim();
-    return candidateCompletedGroups.filter(
-      (g) =>
+    return todayCandidateGroups.filter((g) => {
+      if (trackingStatusFilter !== "all" && getTrackingBucket(g.latestAttempt.status) !== trackingStatusFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
         g.candidateName.toLowerCase().includes(q) ||
         g.candidateEmail.toLowerCase().includes(q) ||
-        String(g.applicationId).includes(q)
-    );
-  }, [candidateCompletedGroups, trackingSearch]);
+        String(g.applicationId).includes(q) ||
+        `ai-${g.latestAttempt.id}`.includes(q.replace("#", ""))
+      );
+    });
+  }, [todayCandidateGroups, trackingStatusFilter, trackingSearch]);
   const triggerTableTransition = (action: () => void) => {
     setIsTableTransitioning(true);
     action();
@@ -596,7 +734,16 @@ export function AiInterviewsPage() {
         </div>
       )}
 
-      {/* TAB CONTENT: THEO DÕI KẾT QUẢ / NỘP BÀI (TRACKING) */}
+      {/* TAB CONTENT: TÀI LIỆU RAG & TRI THỨC NỘI BỘ (KNOWLEDGE) */}
+      {activeSubNavTab === "knowledge" && (
+        <div key="knowledge" className={subNavDir === "left" ? "animate-nav-panel-left" : "animate-nav-panel-right"}>
+          <AiInterviewErrorBoundary fallbackTitle="Không thể hiển thị kho tri thức RAG">
+            <JobKnowledgeSection jobId={job.id} canEdit={true} />
+          </AiInterviewErrorBoundary>
+        </div>
+      )}
+
+      {/* TAB CONTENT: THEO DÕI LÀM BÀI HÔM NAY (TRACKING) */}
       {activeSubNavTab === "tracking" && (
         <div key="tracking" className={cn("flex flex-col gap-4", subNavDir === "left" ? "animate-nav-panel-left" : "animate-nav-panel-right")}>
           {/* Subscription Usage Card if available */}
@@ -641,83 +788,150 @@ export function AiInterviewsPage() {
             </div>
           )}
 
-          {/* Scored / Completed Interviews Overview */}
+          {/* Today's AI Interview Tracking */}
           <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xs dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800/80 p-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                    {t("recruiter.interviews.ai.sessions.trackingTitle")}
-                  </h3>
-                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
-                    {t("recruiter.interviews.ai.sessions.trackingCandidatesCount", { count: candidateCompletedGroups.length })}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  {t("recruiter.interviews.ai.sessions.trackingSubtitle")}
-                </p>
-              </div>
-              <div className="flex items-center gap-3">
-                {candidateCompletedGroups.length > 3 && (
-                  <div className="relative">
-                    <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-slate-400" />
-                    <input
-                      type="text"
-                      value={trackingSearch}
-                      onChange={(e) => setTrackingSearch(e.target.value)}
-                      placeholder={t("recruiter.interviews.ai.sessions.trackingSearchPlaceholder")}
-                      className="h-8 w-44 sm:w-56 rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[var(--color-primary)] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                    />
-                    {trackingSearch && (
-                      <button
-                        type="button"
-                        aria-label={t("recruiter.interviews.ai.sessions.clearSearchAria")}
-                        onClick={() => setTrackingSearch("")}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                      >
-                        <X className="size-3" />
-                      </button>
-                    )}
+            <div className="flex flex-col gap-3 border-b border-slate-100 dark:border-slate-800/80 p-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                      {trackingDayFilter === "yesterday"
+                        ? t("recruiter.interviews.ai.sessions.trackingTitleYesterday")
+                        : t("recruiter.interviews.ai.sessions.trackingTitle")}
+                    </h3>
+                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                      {t("recruiter.interviews.ai.sessions.trackingCandidatesCount", { count: todayCandidateGroups.length })}
+                    </span>
                   </div>
-                )}
-                <button
-                  type="button"
-                  onClick={() => handleSubNavChange("sessions")}
-                  className="text-xs font-semibold text-[var(--color-primary)] hover:underline cursor-pointer shrink-0"
-                >
-                  {t("recruiter.interviews.ai.sessions.viewAllSessions")}
-                </button>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    {trackingDayFilter === "yesterday"
+                      ? t("recruiter.interviews.ai.sessions.trackingSubtitleYesterday")
+                      : t("recruiter.interviews.ai.sessions.trackingSubtitle")}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {todayCandidateGroups.length > 0 && (
+                    <div className="relative">
+                      <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-slate-400" />
+                      <input
+                        type="text"
+                        value={trackingSearch}
+                        onChange={(e) => setTrackingSearch(e.target.value)}
+                        placeholder={t("recruiter.interviews.ai.sessions.trackingSearchPlaceholder")}
+                        className="h-8 w-44 sm:w-52 rounded-xl border border-slate-200 bg-slate-50 pl-8 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[var(--color-primary)] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                      />
+                      {trackingSearch && (
+                        <button
+                          type="button"
+                          aria-label={t("recruiter.interviews.ai.sessions.clearSearchAria")}
+                          onClick={() => setTrackingSearch("")}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                        >
+                          <X className="size-3" />
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  <div className="inline-flex items-center rounded-xl bg-slate-100 p-1 dark:bg-slate-800" role="group">
+                    {(
+                      [
+                        { key: "today", label: t("recruiter.interviews.ai.sessions.trackingDayToday") },
+                        { key: "yesterday", label: t("recruiter.interviews.ai.sessions.trackingDayYesterday") },
+                      ] as const
+                    ).map((option) => (
+                      <button
+                        key={option.key}
+                        type="button"
+                        onClick={() => {
+                          setTrackingDayFilter(option.key);
+                          setTrackingStatusFilter("all");
+                        }}
+                        className={cn(
+                          "rounded-lg px-2.5 py-1 text-xs font-semibold transition-all cursor-pointer whitespace-nowrap",
+                          trackingDayFilter === option.key
+                            ? "bg-white text-[var(--color-primary-hover)] shadow-2xs dark:bg-slate-900 dark:text-[var(--color-primary)]"
+                            : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+                        )}
+                      >
+                        {option.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
+
+              {todayCandidateGroups.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { key: "all", label: t("recruiter.interviews.ai.sessions.trackingFilterAll", { count: trackingCounts.all }) },
+                      { key: "waiting", label: t("recruiter.interviews.ai.sessions.trackingFilterWaiting", { count: trackingCounts.waiting }) },
+                      { key: "in_progress", label: t("recruiter.interviews.ai.sessions.trackingFilterInProgress", { count: trackingCounts.inProgress }) },
+                      { key: "completed", label: t("recruiter.interviews.ai.sessions.trackingFilterCompleted", { count: trackingCounts.completed }) },
+                    ] as const
+                  ).map((pill) => (
+                    <button
+                      key={pill.key}
+                      type="button"
+                      onClick={() => setTrackingStatusFilter(pill.key)}
+                      className={cn(
+                        "inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer",
+                        trackingStatusFilter === pill.key
+                          ? "bg-[var(--color-primary-soft)] text-[var(--color-primary-hover)] border border-[var(--color-primary)]/30"
+                          : "bg-slate-100 text-slate-600 hover:bg-slate-200/70 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+                      )}
+                    >
+                      {pill.label}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
-              {candidateCompletedGroups.length === 0 ? (
+              {todayCandidateGroups.length === 0 ? (
                 <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
-                  {t("recruiter.interviews.ai.sessions.trackingEmpty")}
+                  {trackingDayFilter === "yesterday"
+                    ? t("recruiter.interviews.ai.sessions.trackingEmptyYesterday")
+                    : t("recruiter.interviews.ai.sessions.trackingEmpty")}
                 </div>
               ) : filteredTrackingGroups.length === 0 ? (
                 <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
-                  {t("recruiter.interviews.ai.sessions.trackingSearchEmpty", { query: trackingSearch })}
+                  {trackingSearch.trim()
+                    ? t("recruiter.interviews.ai.sessions.trackingSearchEmpty", { query: trackingSearch })
+                    : t("recruiter.interviews.ai.sessions.trackingFilterEmpty")}
                 </div>
               ) : (
                 filteredTrackingGroups.map((group) => {
                   const hasMultipleAttempts = group.attempts.length > 1;
                   const isExpanded = !!expandedCandidates[group.key];
                   const latest = group.latestAttempt;
+                  const bucket = getTrackingBucket(latest.status);
+                  const isLive = latest.status === "IN_PROGRESS";
+                  const isFinished = bucket === "completed" || latest.status === "SCORING";
 
                   return (
                     <div key={group.key} className="flex flex-col transition-colors">
                       <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors">
                         {/* Candidate Info */}
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-primary-soft)] text-xs font-bold text-[var(--color-primary-hover)] border border-[var(--color-primary)]/25">
+                          <div className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-primary-soft)] text-xs font-bold text-[var(--color-primary-hover)] border border-[var(--color-primary)]/25">
                             {initials(group.candidateName)}
+                            {isLive && (
+                              <span
+                                className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900 animate-pulse"
+                                aria-hidden="true"
+                              />
+                            )}
                           </div>
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
                               <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
                                 {group.candidateName}
                               </p>
+                              <span className="font-mono text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                                #AI-{latest.id}
+                              </span>
                               {hasMultipleAttempts && (
                                 <button
                                   type="button"
@@ -733,25 +947,48 @@ export function AiInterviewsPage() {
                             <p className="text-[11px] text-slate-400 dark:text-slate-500 truncate">
                               {group.candidateEmail} • {t("recruiter.interviews.ai.sessions.applicationTag", { id: group.applicationId })}
                             </p>
+                            <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+                              <Clock className="size-3 shrink-0 text-slate-400" aria-hidden="true" />
+                              <span>{formatTrackingTimeHint(latest, t, locale)}</span>
+                            </p>
                           </div>
                         </div>
 
-                        {/* Scores & Actions */}
-                        <div className="flex items-center gap-4">
-                          <div
-                            className={cn(
-                              "flex flex-col items-end",
-                              hasMultipleAttempts && "cursor-pointer group/score"
+                        {/* Status, Progress/Score & Actions */}
+                        <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+                          <div className="flex flex-col items-end gap-1">
+                            <div className="flex flex-wrap items-center justify-end gap-1.5">
+                              <AiStatusBadge status={latest.status} />
+                              {!latest.startedAt && !latest.completedAt && latest.proctorCandidateReady && !latest.proctorApproved && (
+                                <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 border border-amber-300 animate-pulse">
+                                  {t("recruiter.interviews.ai.sessions.trackingProctorWaiting")}
+                                </span>
+                              )}
+                              {!latest.startedAt && !latest.completedAt && latest.proctorApproved && (
+                                <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 border border-emerald-300">
+                                  {t("recruiter.interviews.ai.sessions.trackingProctorApproved")}
+                                </span>
+                              )}
+                              {latest.proctorTerminated && (
+                                <span
+                                  className="inline-flex items-center rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-800 border border-rose-300"
+                                  title={latest.proctorTerminationReason ?? undefined}
+                                >
+                                  {t("recruiter.interviews.ai.sessions.trackingProctorTerminated")}
+                                </span>
+                              )}
+                            </div>
+
+                            {isFinished ? (
+                              <ScoreCell row={latest} />
+                            ) : (
+                              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                                {t("recruiter.interviews.ai.sessions.trackingMetaQuestionsDuration", {
+                                  questions: latest.questionCount,
+                                  minutes: latest.durationMinutes ?? 30,
+                                })}
+                              </span>
                             )}
-                            onClick={() => hasMultipleAttempts && toggleExpandCandidate(group.key)}
-                            title={hasMultipleAttempts ? t("recruiter.interviews.ai.sessions.expandAttemptsTitle") : undefined}
-                          >
-                            <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-0.5">
-                              {hasMultipleAttempts
-                                ? t("recruiter.interviews.ai.sessions.latestScoreLabel")
-                                : t("recruiter.interviews.ai.sessions.interviewScoreLabel")}
-                            </span>
-                            <ScoreCell row={latest} />
                           </div>
 
                           <div className="flex items-center gap-2">
@@ -780,9 +1017,9 @@ export function AiInterviewsPage() {
                             >
                               <Eye className="size-3.5 text-[var(--color-primary)]" />
                               <span>
-                                {hasMultipleAttempts
-                                  ? t("recruiter.interviews.ai.sessions.latestReportBtn")
-                                  : t("recruiter.interviews.ai.sessions.viewReportBtn")}
+                                {isFinished
+                                  ? t("recruiter.interviews.ai.sessions.viewReportBtn")
+                                  : t("recruiter.interviews.ai.sessions.trackingOpenSessionBtn")}
                               </span>
                             </button>
                           </div>
@@ -810,6 +1047,7 @@ export function AiInterviewsPage() {
                           <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-white dark:divide-slate-800/80 dark:border-slate-800 dark:bg-slate-900 overflow-hidden shadow-2xs">
                             {group.attempts.map((attempt, index) => {
                               const isLatest = index === 0;
+                              const attemptFinished = getTrackingBucket(attempt.status) === "completed" || attempt.status === "SCORING";
                               return (
                                 <div
                                   key={attempt.id}
@@ -832,24 +1070,33 @@ export function AiInterviewsPage() {
                                         <AiStatusBadge status={attempt.status} />
                                       </div>
                                       <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
-                                        {t("recruiter.interviews.ai.sessions.completedAtLabel", {
-                                          time: attempt.completedAt
-                                            ? formatDateTime(attempt.completedAt, locale)
-                                            : formatDateTime(attempt.createdAt, locale),
-                                        })}
+                                        {formatTrackingTimeHint(attempt, t, locale)}
                                       </p>
                                     </div>
                                   </div>
 
                                   <div className="flex items-center gap-4">
-                                    <ScoreCell row={attempt} />
+                                    {attemptFinished ? (
+                                      <ScoreCell row={attempt} />
+                                    ) : (
+                                      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                                        {t("recruiter.interviews.ai.sessions.trackingMetaQuestionsDuration", {
+                                          questions: attempt.questionCount,
+                                          minutes: attempt.durationMinutes ?? 30,
+                                        })}
+                                      </span>
+                                    )}
                                     <button
                                       type="button"
                                       onClick={() => openSessionDetail(attempt.id, "overview")}
                                       className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:border-[var(--color-primary)]/40 hover:bg-[var(--color-primary-subtle)] transition-all cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                                     >
                                       <Eye className="size-3 text-[var(--color-primary)]" />
-                                      <span>{t("recruiter.interviews.ai.sessions.viewReportBtn")}</span>
+                                      <span>
+                                        {attemptFinished
+                                          ? t("recruiter.interviews.ai.sessions.viewReportBtn")
+                                          : t("recruiter.interviews.ai.sessions.trackingOpenSessionBtn")}
+                                      </span>
                                     </button>
                                   </div>
                                 </div>
@@ -1212,6 +1459,14 @@ export function AiInterviewsPage() {
                     </div>
                   )}
                 </div>
+
+                <Link
+                  to={`/recruiter/jobs/${job.id}/ai-interviews/proctor-hub`}
+                  className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/80 px-3 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition-colors"
+                >
+                  <Video className="size-3.5" aria-hidden="true" />
+                  <span>Phòng giám sát tập trung</span>
+                </Link>
 
                 {/* Primary Action Button: Tạo phỏng vấn mới (matching Assessment) */}
                 <button

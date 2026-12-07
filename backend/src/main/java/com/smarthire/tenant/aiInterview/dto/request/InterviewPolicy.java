@@ -20,16 +20,45 @@ public record InterviewPolicy(
         Review review,
         Voice voice,
         List<@Valid Process> processes,
-        @Valid Availability availability) {
+        @Valid Availability availability,
+        @Valid HybridScoring hybridScoring) {
     public InterviewPolicy(int durationMinutes, int maxAttempts, boolean miniAssessmentEnabled, int miniQuestionCount,
             int miniWeight, int miniAfterStage, Map<String, Integer> weights, List<String> selectedSkills, List<Stage> stages,
             Integer schemaVersion, String interviewMode, Review review, Voice voice, List<Process> processes) {
         this(durationMinutes, maxAttempts, miniAssessmentEnabled, miniQuestionCount, miniWeight, miniAfterStage,
-                weights, selectedSkills, stages, schemaVersion, interviewMode, review, voice, processes, null);
+                weights, selectedSkills, stages, schemaVersion, interviewMode, review, voice, processes, null, null);
+    }
+    public InterviewPolicy(int durationMinutes, int maxAttempts, boolean miniAssessmentEnabled, int miniQuestionCount,
+            int miniWeight, int miniAfterStage, Map<String, Integer> weights, List<String> selectedSkills, List<Stage> stages,
+            Integer schemaVersion, String interviewMode, Review review, Voice voice, List<Process> processes,
+            Availability availability) {
+        this(durationMinutes, maxAttempts, miniAssessmentEnabled, miniQuestionCount, miniWeight, miniAfterStage,
+                weights, selectedSkills, stages, schemaVersion, interviewMode, review, voice, processes, availability, null);
     }
     public InterviewPolicy withAvailability(Availability value) {
         return new InterviewPolicy(durationMinutes, maxAttempts, miniAssessmentEnabled, miniQuestionCount, miniWeight,
-                miniAfterStage, weights, selectedSkills, stages, schemaVersion, interviewMode, review, voice, processes, value);
+                miniAfterStage, weights, selectedSkills, stages, schemaVersion, interviewMode, review, voice, processes, value, hybridScoring);
+    }
+    public HybridScoring resolvedHybridScoring() {
+        if (hybridScoring == null || hybridScoring.vectorWeight() == null || hybridScoring.llmWeight() == null) {
+            return new HybridScoring(40, 60, 0.65);
+        }
+        return hybridScoring;
+    }
+    public record HybridScoring(
+            @NotNull @Min(0) @Max(100) Integer vectorWeight,
+            @NotNull @Min(0) @Max(100) Integer llmWeight,
+            @DecimalMin("0.10") @DecimalMax("0.95") Double similarityThreshold) {
+        public HybridScoring(Integer vectorWeight, Integer llmWeight) {
+            this(vectorWeight, llmWeight, 0.65);
+        }
+        public double resolvedThreshold() {
+            return similarityThreshold != null ? similarityThreshold : 0.65;
+        }
+        @AssertTrue(message = "Tỷ lệ Vector RAG và LLM phải có tổng bằng 100%")
+        public boolean isSumValid() {
+            return vectorWeight != null && llmWeight != null && (vectorWeight + llmWeight == 100);
+        }
     }
     public record Availability(@NotNull @Pattern(regexp = "RELATIVE|ABSOLUTE") String mode,
                                @Min(0) @Max(8760) Integer startDelayHours,

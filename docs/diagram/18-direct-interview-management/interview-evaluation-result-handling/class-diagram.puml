@@ -2,60 +2,79 @@
 !include ../class-style.puml
 
 package "Controller Layer" {
-  class DirectInterviewEvaluationController <<Controller>> {
-    - evaluationService: DirectInterviewEvaluationService
-    + submitEvaluation(interviewId: Long, request: SubmitEvaluationRequest): ApiResponse<EvaluationResultResponse>
-    + getEvaluationResult(interviewId: Long): ApiResponse<EvaluationResultResponse>
+  class InterviewController <<Controller>> {
+    - interviewService: InterviewService
+    + evaluate(id: long, body: EvaluationRequest): ApiResponse<InterviewView>
+    + get(id: long): ApiResponse<InterviewView>
   }
 }
 
-package "DTO Layer" {
-  class SubmitEvaluationRequest <<Request>> {
-    + criterionScores: List<CriterionScoreInput>
-    + overallComment: String [0..1]
-    + recommendation: HireRecommendation
+package "DTO Layer (HumanInterviewModels)" {
+  class EvaluationRequest <<Request>> {
+    + technicalScore: BigDecimal
+    + communicationScore: BigDecimal
+    + cultureScore: BigDecimal
+    + comments: String
+    + recommendation: String
+    + finalizeDecision: Boolean
   }
-  class CriterionScoreInput <<DTO>> {
-    + criterionCode: String
-    + score: Decimal
-    + comment: String [0..1]
+
+  class InterviewView <<Response>> {
+    + id: long
+    + applicationId: long
+    + jobId: long
+    + jobTitle: String
+    + candidateId: long
+    + candidateName: String
+    + round: String
+    + mode: String
+    + status: String
+    + start: Instant
+    + end: Instant
+    + participants: List<ParticipantView>
+    + evaluations: List<EvaluationView>
   }
-  class EvaluationResultResponse <<Response>> {
-    + interviewId: Long
-    + evaluationId: Long
-    + overallScore: Decimal
-    + recommendation: HireRecommendation
-    + status: InterviewStatus
-    + criterionScores: List<CriterionScoreView>
-    + overallComment: String [0..1]
-    + evaluatedAt: Instant
+
+  class EvaluationView <<DTO>> {
+    + id: long
+    + evaluatorId: long
+    + evaluatorName: String
+    + technicalScore: BigDecimal
+    + communicationScore: BigDecimal
+    + cultureScore: BigDecimal
+    + overallScore: BigDecimal
+    + comments: String
+    + recommendation: String
+    + createdAt: Instant
   }
-  class CriterionScoreView <<DTO>> {
-    + criterionCode: String
-    + criterionName: String
-    + weight: Decimal
-    + score: Decimal
-    + comment: String [0..1]
+
+  class ParticipantView <<DTO>> {
+    + userId: long
+    + name: String
+    + email: String
+    + role: String
   }
 }
 
 package "Service Layer" {
-  interface DirectInterviewEvaluationService <<Service>> {
-    + submitEvaluation(interviewId: Long, request: SubmitEvaluationRequest, principal: Principal): EvaluationResultResponse
-    + getEvaluationResult(interviewId: Long, principal: Principal): EvaluationResultResponse
+  class InterviewService <<Service>> {
+    - interviews: InterviewRepository
+    - schedules: InterviewScheduleRepository
+    - participants: InterviewParticipantRepository
+    - evaluations: InterviewEvaluationRepository
+    - applications: ApplicationRepository
+    - applicants: ApplicantService
+    - mapper: HumanInterviewMapper
+    + evaluate(id: long, r: EvaluationRequest): InterviewView
+    + get(id: long): InterviewView
   }
-  class DirectInterviewEvaluationServiceImpl <<Service>> {
-    - interviewRepository: InterviewRepository
-    - participantRepository: InterviewParticipantRepository
-    - criteriaRepository: EvaluationCriteriaRepository
-    - evaluationRepository: InterviewEvaluationRepository
-    - criterionScoreRepository: EvaluationCriterionScoreRepository
-    - tenantContext: TenantContext
-    + submitEvaluation(interviewId: Long, request: SubmitEvaluationRequest, principal: Principal): EvaluationResultResponse
-    + getEvaluationResult(interviewId: Long, principal: Principal): EvaluationResultResponse
+
+  class ApplicantService <<Service>> {
+    + changeStatus(applicationId: Long, newStatus: String, reason: String): void
   }
-  class EvaluationAggregationPolicy <<Service>> {
-    + computeOverall(scores: List<EvaluationCriterionScore>, criteria: List<EvaluationCriterion>): Decimal
+
+  class HumanInterviewMapper <<Service>> {
+    + toView(interview: Interview, schedule: InterviewSchedule, ...): InterviewView
   }
 }
 
@@ -64,80 +83,104 @@ package "Repository Layer" {
     + findById(id: Long): Optional<Interview>
     + save(interview: Interview): Interview
   }
-  interface InterviewParticipantRepository <<Repository>> {
-    + findByInterviewIdAndUserId(interviewId: Long, userId: Long): Optional<InterviewParticipant>
+  interface InterviewScheduleRepository <<Repository>> {
+    + findByInterview_Id(interviewId: Long): Optional<InterviewSchedule>
+    + save(schedule: InterviewSchedule): InterviewSchedule
   }
-  interface EvaluationCriteriaRepository <<Repository>> {
-    + findActiveByInterviewType(type: DirectInterviewType): List<EvaluationCriterion>
+  interface InterviewParticipantRepository <<Repository>> {
+    + findByInterviewIdOrderByUserId(interviewId: Long): List<InterviewParticipant>
   }
   interface InterviewEvaluationRepository <<Repository>> {
-    + save(evaluation: InterviewEvaluation): InterviewEvaluation
-    + findByInterviewId(interviewId: Long): Optional<InterviewEvaluation>
+    + findFirstByInterview_IdAndEvaluator_Id(interviewId: Long, evaluatorId: Long): Optional<InterviewEvaluation>
+    + saveAndFlush(evaluation: InterviewEvaluation): InterviewEvaluation
+    + findByInterview_IdOrderById(interviewId: Long): List<InterviewEvaluation>
   }
-  interface EvaluationCriterionScoreRepository <<Repository>> {
-    + saveAll(scores: List<EvaluationCriterionScore>): List<EvaluationCriterionScore>
+  interface ApplicationRepository <<Repository>> {
+    + findById(id: Long): Optional<Application>
+    + save(application: Application): Application
   }
 }
 
 package "Domain Entity Layer" {
   class Interview <<Entity>> {
     - id: Long
-    - mode: InterviewMode
-    - interviewType: DirectInterviewType
+    - interviewType: String
+    - mode: String
     - status: InterviewStatus
+    - configurationJson: String
+    - application: Application
   }
-  class EvaluationCriterion <<Entity>> {
+
+  class InterviewSchedule <<Entity>> {
     - id: Long
-    - code: String
-    - name: String
-    - weight: Decimal
-    - interviewType: DirectInterviewType
-    - active: boolean
-  }
-  class InterviewEvaluation <<Entity>> {
-    - id: Long
+    - scheduledStart: Instant
+    - scheduledEnd: Instant
+    - location: String
+    - meetingUrl: String
+    - status: ScheduleStatus
     - interview: Interview
-    - evaluator: User
-    - overallScore: Decimal
-    - overallComment: String [0..1]
-    - recommendation: HireRecommendation
-    - evaluatedAt: Instant
   }
-  class EvaluationCriterionScore <<Entity>> {
-    - id: Long
-    - evaluation: InterviewEvaluation
-    - criterion: EvaluationCriterion
-    - score: Decimal
-    - comment: String [0..1]
-  }
+
   class InterviewParticipant <<Entity>> {
-    - id: Long
+    - interviewId: Long
+    - userId: Long
+    - participantRole: String
+    - joinedAt: Instant
     - interview: Interview
     - user: User
-    - role: ParticipantRole
   }
+
+  class InterviewEvaluation <<Entity>> {
+    - id: Long
+    - technicalScore: BigDecimal
+    - communicationScore: BigDecimal
+    - cultureScore: BigDecimal
+    - overallScore: BigDecimal
+    - comments: String
+    - recommendation: String
+    - createdAt: Instant
+    - evaluator: User
+    - interview: Interview
+  }
+
+  class Application <<Entity>> {
+    - id: Long
+    - status: ApplicationStatus
+    - candidate: Candidate
+    - job: Job
+  }
+
   class User <<Entity>> {
     - id: Long
+    - fullName: String
+    - email: String
   }
-  enum HireRecommendation <<Enum>> {
-    STRONG_HIRE
-    HIRE
-    HOLD
-    NO_HIRE
-  }
+
   enum InterviewStatus <<Enum>> {
+    CREATED
     SCHEDULED
-    IN_PROGRESS
+    COMPLETED
     EVALUATED
+    CANCELLED
   }
-  enum InterviewMode <<Enum>> {
-    DIRECT
+
+  enum ScheduleStatus <<Enum>> {
+    DRAFT
+    PROPOSED
+    CONFIRMED
+    RESCHEDULE_REQUESTED
+    DONE
+    CANCELLED
   }
-  enum DirectInterviewType <<Enum>> {
-    TECHNICAL
-    HR
-    BEHAVIORAL
-    FINAL
+
+  enum ApplicationStatus <<Enum>> {
+    APPLIED
+    SCREENING
+    ASSESSMENT
+    INTERVIEW
+    OFFER
+    REJECTED
+    HIRED
   }
 }
 
@@ -145,10 +188,10 @@ package "Infrastructure & Persistence" {
   class TenantMySQL <<Database>> {
     .. Dedicated Tenant DB ..
     + interviews
-    + evaluation_criteria
-    + interview_evaluations
-    + evaluation_criterion_scores
+    + interview_schedules
     + interview_participants
+    + interview_evaluations
+    + applications
   }
   class TenantContext <<DataSource>> {
     + {static} getCurrentTenant(): String
@@ -157,38 +200,46 @@ package "Infrastructure & Persistence" {
   }
 }
 
-DirectInterviewEvaluationController ..> SubmitEvaluationRequest : consumes >
-DirectInterviewEvaluationController ..> EvaluationResultResponse : returns >
-DirectInterviewEvaluationController --> DirectInterviewEvaluationService : delegates >
+InterviewController ..> EvaluationRequest : consumes >
+InterviewController ..> InterviewView : returns >
+InterviewController --> InterviewService : delegates >
 
-DirectInterviewEvaluationService <|.. DirectInterviewEvaluationServiceImpl : implements
-DirectInterviewEvaluationServiceImpl ..> SubmitEvaluationRequest : processes >
-DirectInterviewEvaluationServiceImpl ..> EvaluationResultResponse : creates >
-DirectInterviewEvaluationServiceImpl --> InterviewRepository : manages >
-DirectInterviewEvaluationServiceImpl --> InterviewParticipantRepository : queries >
-DirectInterviewEvaluationServiceImpl --> EvaluationCriteriaRepository : queries >
-DirectInterviewEvaluationServiceImpl --> InterviewEvaluationRepository : persists through >
-DirectInterviewEvaluationServiceImpl --> EvaluationCriterionScoreRepository : persists through >
-DirectInterviewEvaluationServiceImpl --> EvaluationAggregationPolicy : uses >
-DirectInterviewEvaluationServiceImpl --> TenantContext : caches / evicts >
+InterviewService --> ApplicantService : triggers status change >
+InterviewService --> HumanInterviewMapper : uses >
+InterviewService --> InterviewRepository : manages >
+InterviewService --> InterviewScheduleRepository : manages >
+InterviewService --> InterviewParticipantRepository : queries >
+InterviewService --> InterviewEvaluationRepository : persists through >
+InterviewService --> ApplicationRepository : queries >
+InterviewService --> TenantContext : scoped by >
 
+InterviewRepository --> Interview : manages >
+InterviewScheduleRepository --> InterviewSchedule : manages >
+InterviewParticipantRepository --> InterviewParticipant : manages >
 InterviewEvaluationRepository --> InterviewEvaluation : manages >
-EvaluationCriterionScoreRepository --> EvaluationCriterionScore : manages >
-EvaluationCriteriaRepository --> EvaluationCriterion : manages >
+ApplicationRepository --> Application : manages >
+
+InterviewRepository --> TenantMySQL : persists to >
+InterviewScheduleRepository --> TenantMySQL : persists to >
+InterviewParticipantRepository --> TenantMySQL : persists to >
 InterviewEvaluationRepository --> TenantMySQL : persists to >
-EvaluationCriterionScoreRepository --> TenantMySQL : persists to >
+ApplicationRepository --> TenantMySQL : persists to >
 
-InterviewEvaluation "0..1" --> "1" Interview
-InterviewEvaluation "0..*" --> "1" User
-EvaluationCriterionScore "0..*" --> "1" InterviewEvaluation
-EvaluationCriterionScore "0..*" --> "1" EvaluationCriterion
-InterviewEvaluation ..> HireRecommendation : typed by >
+Interview "1" *-- "0..*" InterviewSchedule : schedules >
+Interview "1" *-- "1..*" InterviewParticipant : participates >
+Interview "1" *-- "0..*" InterviewEvaluation : scores >
+Interview "0..*" --> "1" Application : applies to >
+InterviewEvaluation "0..*" --> "1" User : evaluated by >
+InterviewParticipant "0..*" --> "1" User : assigned to >
+
 Interview ..> InterviewStatus : typed by >
-Interview ..> InterviewMode : typed by >
+InterviewSchedule ..> ScheduleStatus : typed by >
+Application ..> ApplicationStatus : typed by >
 
-note right of DirectInterviewEvaluationServiceImpl
-  Human evaluation only — does NOT write AI interview_scores.
-  Result is available for WF-03 hiring decision.
+note right of InterviewService
+  Live scoring enabled once interview start time arrives.
+  Only assigned panel (non-NOTE_TAKER) can evaluate.
+  Only LEAD interviewer can finalize decision (OFFER / REJECTED).
 end note
 
 @enduml

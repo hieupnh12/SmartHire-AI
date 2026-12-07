@@ -10,7 +10,8 @@ import java.util.*;
 final class InterviewProcessQuestions {
     static final String INSTRUCTION = "Generate exactly one job-related exercise per supplied slot, preserving slot.index, "
             + "slot.kind, slot.questionType, slot.difficulty and slot.skills. Use commonConfiguration and configuration, "
-            + "jobDescription, responsibilities, requirements, jobSkills and candidateEvidence when provided. "
+            + "jobDescription, responsibilities, requirements, jobSkills, candidateEvidence and companyKnowledgeContext when provided. "
+            + "When companyKnowledgeContext (internal company tech guidelines, competency framework, engineering standards) is provided, you MUST ground the questions, practical scenarios, reference answers and keyPoints strictly on these internal company standards rather than generic textbook trivia. "
             + "Resolve adaptive difficulty to exactly easy, medium or hard based on minimumYearsExperience and job level; never return adaptive as difficulty. Use the requested language. "
             + "Honor enabled requirement flags (solution/explanation/real example/role/challenges/result/reflection/justification/alternatives/trade-offs). "
             + "For coding/debugging/code review provide concrete code and the requested task inside questionText. "
