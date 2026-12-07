@@ -33,6 +33,8 @@ public class SubmissionGradingDetailService {
     private com.smarthire.tenant.notification.email.TenantEmailRenderer emailRenderer;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.smarthire.multitenancy.service.TenantPublicUrlService publicUrls;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.beans.factory.ObjectProvider<com.smarthire.tenant.applicant.service.ApplicantService> applicants;
 
     public SubmissionGradingDetailService(SubmissionRepository submissions, QuestionRepository questions,
             AnswerRepository answers, EmailOutboxRepository emails, ProctorEventRepository proctorEvents,
@@ -131,6 +133,7 @@ public class SubmissionGradingDetailService {
         var existing = emails.findFirstByPurposeAndReferenceKeyOrderByIdDesc("ASSESSMENT_RESULT", reference)
                 .or(() -> emails.findFirstByPurposeAndToEmailAndSubjectAndBodyOrderByIdDesc("ASSESSMENT_RESULT", candidate.getEmail(), subject, emailBody))
                 .or(() -> emails.findFirstByPurposeAndToEmailAndSubjectAndBodyOrderByIdDesc("ASSESSMENT_RESULT", candidate.getEmail(), subject, body));
+        EmailReceipt receipt;
         if (existing.isPresent()) {
             var email = existing.get();
             if (email.getReferenceKey() == null) email.setReferenceKey(reference);
@@ -144,11 +147,17 @@ public class SubmissionGradingDetailService {
                     email.setStatus(NotificationStatus.PENDING);
                 }
             }
-            return new EmailReceipt(email.getId(), email.getStatus());
+            receipt = new EmailReceipt(email.getId(), email.getStatus());
+        } else {
+            var email = emails.save(EmailOutbox.builder().purpose("ASSESSMENT_RESULT").referenceKey(reference)
+                    .toEmail(candidate.getEmail()).subject(subject).body(emailBody).build());
+            receipt = new EmailReceipt(email.getId(), email.getStatus());
         }
-        var email = emails.save(EmailOutbox.builder().purpose("ASSESSMENT_RESULT").referenceKey(reference)
-                .toEmail(candidate.getEmail()).subject(subject).body(emailBody).build());
-        return new EmailReceipt(email.getId(), email.getStatus());
+        var applicantService = applicants == null ? null : applicants.getIfAvailable();
+        if (applicantService != null) {
+            applicantService.settleAfterAssessment(submission.getApplication().getId());
+        }
+        return receipt;
     }
 
     @Transactional
