@@ -212,6 +212,8 @@ export function SubmissionGradingDetail({
   const email = useMutation({
     mutationFn: () => assessmentApi.sendResultEmail(id),
     onSuccess: (result) => {
+      void client.invalidateQueries({ queryKey: ["applicants"] });
+      void client.invalidateQueries({ queryKey: ["ai-interviews"] });
       if (result.status === "SENT") {
         toast.info(t("recruiter.assessments.grading.emailAlreadySentInfo"));
       } else if (result.status === "PENDING") {

@@ -78,9 +78,10 @@ function isVirtualCameraLabel(label: string): boolean {
 
 export async function prepareProctorDevices(enableCamera = false, capture: CaptureKind = "none"): Promise<ProctorSession> {
   if (!window.isSecureContext) throw new Error(globalT("candidate.assess.proctorDevices.secureContextRequired"));
-  if ((window.screen as Screen & { isExtended?: boolean }).isExtended) {
-    throw new Error("Phát hiện đang kết nối nhiều màn hình. Vui lòng ngắt kết nối màn hình phụ trước khi vào phòng phỏng vấn.");
-  }
+  // Temporarily disabled multi-display hard block so projector demos work smoothly.
+  // if ((window.screen as Screen & { isExtended?: boolean }).isExtended) {
+  //   throw new Error("Phát hiện đang kết nối nhiều màn hình. Vui lòng ngắt kết nối màn hình phụ trước khi vào phòng phỏng vấn.");
+  // }
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error(globalT("candidate.assess.proctorDevices.mediaUnsupported"));
   }
