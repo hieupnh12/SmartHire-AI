@@ -487,7 +487,7 @@ public class SubmissionService {
                 : (needsReview || flaggedForProctorReview) ? TestSubmissionStatus.SUBMITTED : TestSubmissionStatus.GRADED);
         submissions.save(submission);
         var applicantService = applicants.getIfAvailable();
-        if (applicantService != null && !flaggedForProctorReview) {
+        if (applicantService != null && !flaggedForProctorReview && submission.getTest().isAutoGradingEnabled()) {
             applicantService.settleAfterAssessment(submission.getApplication().getId());
         }
         if (!needsReview && !flaggedForProctorReview && submission.getTest().isAutoGradingEnabled() && !expired && gradingDetailService != null) {
