@@ -62,6 +62,7 @@ class CandidateEvaluationServiceTest {
     @Test
     void ownerSeesRoundReasonsWithAttemptsNewestFirst() {
         when(access.candidateActor()).thenReturn(candidate);
+        application.setCvScreeningStatus(CvScreeningStatus.PASSED);
         MatchScore match = new MatchScore();
         match.setScore(new BigDecimal("55.00"));
         match.setBreakdownJson("""
@@ -87,7 +88,7 @@ class CandidateEvaluationServiceTest {
 
         CandidateEvaluationView view = service.evaluation(4L);
 
-        assertThat(view.cv().passed()).isFalse();
+        assertThat(view.cv().passed()).isTrue();
         assertThat(view.cv().threshold()).isEqualByComparingTo("70");
         assertThat(view.cv().explanation()).isEqualTo("Thiếu kỹ năng bắt buộc");
         assertThat(view.cv().candidateAdvice()).isEqualTo("Bạn nên bổ sung ví dụ đã dùng Kafka.");
@@ -119,6 +120,16 @@ class CandidateEvaluationServiceTest {
 
         assertThat(view.cv().passed()).isTrue();
         assertThat(view.cv().score()).isEqualByComparingTo("52");
+    }
+
+    @Test
+    void hidesCvEvaluationUntilRecruiterPassesCandidate() {
+        when(access.candidateActor()).thenReturn(candidate);
+        application.setCvScreeningStatus(CvScreeningStatus.PENDING);
+
+        CandidateEvaluationView view = service.evaluation(4L);
+
+        assertThat(view.cv()).isNull();
     }
 
     @Test
