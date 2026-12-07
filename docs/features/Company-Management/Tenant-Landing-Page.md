@@ -40,8 +40,8 @@ Cho phép **Tenant Admin** và nhân sự doanh nghiệp (HR) tùy biến chuyê
 ## Business Rules
 
 - Dữ liệu Landing Page thuộc sở hữu riêng của từng tenant và được lưu trữ hoàn toàn trong **Tenant DB** (bảng `landing_page_settings`), đảm bảo tính cô lập dữ liệu tuyệt đối (Data Isolation).
-- Ảnh upload (banner, văn hóa, avatar) được validate định dạng (JPG, PNG, WEBP, GIF, SVG) và dung lượng tối đa 5MB, lưu trữ tại thư mục riêng của tenant (`storage/landing/{tenantCode}/`).
-- Endpoint public ảnh `/api/v1/public/landing/images/{tenantCode}/{fileName}` được cấp quyền truy cập công khai và gắn header `Cache-Control` (7 ngày) để tối ưu CDN/Browser cache.
+- Ảnh upload (banner, văn hóa, avatar) được validate định dạng (JPG, PNG, WEBP, GIF, SVG) và dung lượng tối đa 5MB, lưu trữ trên **Cloudinary** (public_id `landing_{tenantCode}_{uuid}`), API trả về `secure_url` tuyệt đối. Không ghi đĩa local vì container backend chạy user non-root và không có volume bền vững.
+- (Legacy, chỉ đọc) Endpoint public ảnh `/api/v1/public/landing/images/{tenantCode}/{fileName}` vẫn phục vụ ảnh cũ đã lưu local trước khi chuyển sang Cloudinary; được cấp quyền truy cập công khai và gắn header `Cache-Control` (7 ngày) để tối ưu CDN/Browser cache.
 - Fallback an toàn: Nếu tenant chưa cấu hình hoặc cấu hình trống, hệ thống tự động sinh cấu hình mặc định chuẩn IT Enterprise, không bao giờ bị lỗi giao diện.
 - Chỉ người dùng có vai trò `TENANT_ADMIN`, `ADMIN`, `HR` mới có quyền truy cập API quản trị và chỉnh sửa `/api/v1/tenant/landing-page/**`.
 

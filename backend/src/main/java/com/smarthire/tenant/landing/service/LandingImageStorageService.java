@@ -1,14 +1,13 @@
 package com.smarthire.tenant.landing.service;
 
 import com.smarthire.common.exception.BusinessException;
+import com.smarthire.common.storage.FileStorageService;
 import com.smarthire.tenant.landing.dto.UploadImageResponse;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.Locale;
 import java.util.Set;
-import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
@@ -27,10 +26,15 @@ public class LandingImageStorageService {
             "image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml"
     );
 
+    // Legacy local directory, kept read-only so images uploaded before the Cloudinary switch still load.
     private final Path root;
+    private final FileStorageService fileStorageService;
 
-    public LandingImageStorageService(@Value("${app.landing.storage-dir:./storage/landing}") String storageDir) {
+    public LandingImageStorageService(
+            @Value("${app.landing.storage-dir:./storage/landing}") String storageDir,
+            FileStorageService fileStorageService) {
         this.root = Path.of(storageDir).toAbsolutePath().normalize();
+        this.fileStorageService = fileStorageService;
     }
 
     public UploadImageResponse upload(String tenantCode, MultipartFile file) {
@@ -47,26 +51,15 @@ public class LandingImageStorageService {
         }
 
         String safeTenant = safeSegment(tenantCode.toLowerCase(Locale.ROOT));
-        String originalName = file.getOriginalFilename() != null ? file.getOriginalFilename() : "image.png";
-        String extension = extractExtension(originalName);
-        String generatedFilename = UUID.randomUUID().toString().replace("-", "") + extension;
 
+        // Stored on Cloudinary: the backend container runs as a non-root user without a writable,
+        // persistent local directory, so local disk writes fail (and would be lost on redeploy).
         try {
-            Path tenantDir = root.resolve(safeTenant).normalize();
-            Files.createDirectories(tenantDir);
-
-            Path targetFile = tenantDir.resolve(generatedFilename).normalize();
-            if (!targetFile.startsWith(root)) {
-                throw new BusinessException("Invalid file path resolution", HttpStatus.BAD_REQUEST, "INVALID_PATH");
-            }
-
-            Files.write(targetFile, file.getBytes(), StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-            log.info("Stored landing image for tenant '{}' at '{}'", safeTenant, targetFile);
-
-            String publicUrl = "/api/v1/public/landing/images/" + safeTenant + "/" + generatedFilename;
+            String publicUrl = fileStorageService.storePublicImage("landing", safeTenant, file.getBytes());
+            log.info("Stored landing image for tenant '{}' on Cloudinary", safeTenant);
             return UploadImageResponse.builder()
                     .url(publicUrl)
-                    .filename(generatedFilename)
+                    .filename(publicUrl.substring(publicUrl.lastIndexOf('/') + 1))
                     .size(file.getSize())
                     .contentType(contentType)
                     .build();

@@ -69,6 +69,7 @@ import { TakeAssessmentPage } from "@/features/tenant/candidate/assessments/page
 import { CandidateAssessmentSamplePage } from "@/features/tenant/candidate/assessments/pages/CandidateAssessmentSamplePage";
 import { InterviewsPage as CandidateInterviewsPage } from "@/features/tenant/candidate/interviews/pages/InterviewsPage";
 import { AiInterviewRoomPage } from "@/features/tenant/candidate/interviews/pages/AiInterviewRoomPage";
+import { ProctorCameraPage } from "@/features/tenant/candidate/interviews/pages/ProctorCameraPage";
 import { HumanInterviewRoomPage } from "@/features/tenant/shared/humanInterview/HumanInterviewRoomPage";
 import { SchedulesPage as CandidateSchedulesPage } from "@/features/tenant/candidate/schedules/pages/SchedulesPage";
 import { InterviewSchedulesPage as CandidateInterviewSchedulesPage } from "@/features/tenant/candidate/schedules/pages/InterviewSchedulesPage";
@@ -101,6 +102,7 @@ import { InterviewSchedulePage } from "@/features/tenant/recruiter/interviews/pa
 import { InterviewEvaluationPage } from "@/features/tenant/recruiter/interviews/pages/InterviewEvaluationPage";
 import { AiInterviewsPage as RecruiterAiInterviewsPage } from "@/features/tenant/recruiter/interviews/pages/AiInterviewsPage";
 import { AiInterviewDetailPage as RecruiterAiInterviewDetailPage } from "@/features/tenant/recruiter/interviews/pages/AiInterviewDetailPage";
+import { ProctorHubPage } from "@/features/tenant/recruiter/interviews/pages/ProctorHubPage";
 import { SchedulesPage as RecruiterSchedulesPage } from "@/features/tenant/recruiter/schedules/pages/SchedulesPage";
 import { NotificationsPage as RecruiterNotificationsPage } from "@/features/tenant/recruiter/notifications/pages/NotificationsPage";
 import { RecruiterAccountPage } from "@/features/tenant/recruiter/account/pages/RecruiterAccountPage";
@@ -184,6 +186,7 @@ export function AppRouter() {
       <Route path="/login" element={<CandidateLoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/invite/accept" element={<AcceptInvitationPage />} />
+      <Route path="/proctor-camera/:id" element={<ProctorCameraPage />} />
 
       <Route element={<RoleRoute workspaces={["CANDIDATE"]} authRequired />}>
         <Route element={<CareerNavigationLayout />}>
@@ -281,6 +284,7 @@ export function AppRouter() {
           </Route>
           <Route element={<FeatureRoute feature="AI_INTERVIEWS" />}>
             <Route path="jobs/:id/ai-interviews" element={<JobRecruitmentWorkspace><RecruiterAiInterviewsPage /></JobRecruitmentWorkspace>} />
+            <Route path="jobs/:id/ai-interviews/proctor-hub" element={<JobRecruitmentWorkspace><ProctorHubPage /></JobRecruitmentWorkspace>} />
             <Route path="jobs/:id/ai-interviews/:interviewId" element={<JobRecruitmentWorkspace><RecruiterAiInterviewDetailPage /></JobRecruitmentWorkspace>} />
             <Route path="ai-interviews" element={<RecruiterJobScopedFallbackRoute subpath="ai-interviews" />} />
           </Route>

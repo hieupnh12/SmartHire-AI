@@ -28,6 +28,7 @@ class SubmissionScreenRecordingTest {
     OptionRepository options = mock(OptionRepository.class);
     CvAccess access = mock(CvAccess.class);
     SubmissionService service;
+    FileStorageService storage;
     Candidate candidate;
     Submission submission;
 
@@ -40,7 +41,7 @@ class SubmissionScreenRecordingTest {
                 questions, options, answers, mock(CodingProblemRepository.class),
                 access, mock(AssessmentMapper.class), mock(AiInterviewRepository.class),
                 mock(JobRepository.class), applicants);
-        FileStorageService storage = new FileStorageService("mycloud", "123", "secret");
+        storage = spy(new FileStorageService("mycloud", "123", "secret"));
         ReflectionTestUtils.setField(service, "storage", storage);
 
         candidate = new Candidate();
@@ -68,6 +69,7 @@ class SubmissionScreenRecordingTest {
         TenantContext.setCurrentTenant("acme");
         when(access.candidate()).thenReturn(true);
         when(access.candidateActor()).thenReturn(candidate);
+        when(submissions.findOwned(7L, 55L)).thenReturn(Optional.of(submission));
         when(submissions.findOwnedLocked(7L, 55L)).thenReturn(Optional.of(submission));
         when(questions.findByTest_IdOrderByQuestionOrderAscIdAsc(10L)).thenReturn(List.of());
         when(answers.findBySubmission_IdOrderByQuestion_QuestionOrderAscQuestion_IdAsc(7L)).thenReturn(List.of());
@@ -84,12 +86,34 @@ class SubmissionScreenRecordingTest {
         var signed = service.createScreenRecordingUploadSignature(7L);
         assertThat(signed.folder()).isEqualTo("smarthire/acme/assessments");
         assertThat(signed.publicId()).startsWith("assessments_7_");
+        verify(submissions).findOwned(7L, 55L);
+        verify(submissions, never()).findOwnedLocked(7L, 55L);
 
         String url = "https://res.cloudinary.com/mycloud/video/upload/v1/smarthire/acme/assessments/assessments_7_1.webm";
         var saved = service.saveScreenRecording(7L, new SaveScreenRecordingRequest(url, "smarthire/acme/assessments/assessments_7_1", 125));
         assertThat(saved.screenRecordingUrl()).isEqualTo(url);
         assertThat(saved.screenRecordingDurationSeconds()).isEqualTo(125);
         assertThat(saved.screenRecordingUploadedAt()).isNotNull();
+    }
+
+    @Test
+    void rejectsScreenRecordingForDemoPaper() {
+        submission.getTest().setTitle("[Thi thử] Java Assessment");
+
+        assertThatThrownBy(() -> service.createScreenRecordingUploadSignature(7L))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getCode())
+                .isEqualTo("SCREEN_RECORDING_DISABLED_FOR_DEMO");
+
+        String url = "https://res.cloudinary.com/mycloud/video/upload/v1/smarthire/acme/assessments/assessments_7_1.webm";
+        assertThatThrownBy(() -> service.saveScreenRecording(
+                7L, new SaveScreenRecordingRequest(url, "smarthire/acme/assessments/assessments_7_1", 30)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getCode())
+                .isEqualTo("SCREEN_RECORDING_DISABLED_FOR_DEMO");
+
+        verifyNoInteractions(storage);
+        verify(submissions, never()).save(any());
     }
 
     @Test

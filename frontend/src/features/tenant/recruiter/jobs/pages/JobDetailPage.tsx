@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  BriefcaseBusiness, Building2, CalendarDays, ChevronRight, ClipboardCheck, Copy,
+  BrainCircuit, BriefcaseBusiness, Building2, CalendarDays, ChevronRight, ClipboardCheck, Copy,
   Crown, FileSearch, GraduationCap, MapPin, Pause, Pencil, Play, RotateCcw,
   Settings2, Shield, ShieldCheck, Sparkles, Trash2, UserCheck, Users, XCircle, type LucideIcon,
 } from "lucide-react";
@@ -9,6 +9,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import type { ApiResponse } from "@/types/api";
 import type { JobDetail } from "@/api/types/job";
 import { JobPermissionsModal } from "../components/JobPermissionsModal";
+import { JobKnowledgeSection } from "../components/JobKnowledgeSection";
 import { jobApi } from "@/api/tenant/jobApi";
 import { Button } from "@/components/ux/Button";
 import { StatusPill } from "@/components/ux/StatusPill";
@@ -245,6 +246,9 @@ export function JobDetailPage() {
             )}
           </div>}
 
+          {/* RAG Knowledge Base Section */}
+          <JobKnowledgeSection jobId={job.id} canEdit={canEdit} />
+
         </main>
 
         <aside className="recruiter-job-detail-sidebar space-y-5">
@@ -297,6 +301,7 @@ export function JobDetailPage() {
               <Tool to={`/recruiter/jobs/${job.id}/applicants?view=board`} icon={ClipboardCheck}>{t("recruiter.ops.jobs.detail.toolPipeline")}</Tool>
               <Tool to={`/recruiter/jobs/${job.id}/rank`} icon={Sparkles}>{t("recruiter.ops.jobs.detail.toolRanking")}</Tool>
               <Tool to={`/recruiter/jobs/${job.id}/cvs`} icon={FileSearch}>{t("recruiter.ops.jobs.detail.toolCvScreening")}</Tool>
+              <Tool to={`/recruiter/jobs/${job.id}/ai-interviews?tab=knowledge`} icon={BrainCircuit}>Tài liệu định hướng (RAG)</Tool>
             </nav>
           </div>
 

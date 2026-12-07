@@ -10,14 +10,20 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.http.client.reactive.JdkClientHttpConnector;
 import java.net.http.HttpClient;
+import java.util.concurrent.ThreadPoolExecutor;
 
 @Configuration
 public class InterviewConversationConfig {
     @Bean("interviewConversationExecutor")
     public ThreadPoolTaskExecutor interviewConversationExecutor() {
         var executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(3); executor.setMaxPoolSize(10); executor.setQueueCapacity(30);
+        executor.setCorePoolSize(3);
+        executor.setMaxPoolSize(10);
+        executor.setQueueCapacity(30);
         executor.setThreadNamePrefix("interview-dialogue-");
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(30);
         return executor;
     }
     @Bean("interviewConversationHttp")

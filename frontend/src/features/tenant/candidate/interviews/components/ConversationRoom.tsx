@@ -11,6 +11,7 @@ import { getApiErrorMessage } from "@/lib/axios";
 import { useConversationVoice } from "../hooks/useConversationVoice";
 import { useCandidateInterviewScope } from "../hooks/useCandidateInterviews";
 import { getBrowserVoices, resolveBestVoice, prepareCleanSpeechText } from "../utils/speechVoiceUtils";
+import { toast } from "@/stores/toastStore";
 
 function createTurnSchema(t: TranslateFn) {
   return z
@@ -32,8 +33,23 @@ export function ConversationRoom({ id, active, disabled, voiceEnabled, recording
   const scope = useCandidateInterviewScope(); const key = [...scope, id, "conversation"];
   const client = useQueryClient();
   const session = useQuery({ queryKey: key, queryFn: () => interviewConversationApi.get(id), enabled: !!scope[2] });
-  const { watch, setValue, reset, handleSubmit, formState: { errors } } = useForm<{ content: string }>({ defaultValues: { content: "" } });
+  const draftStorageKey = `smarthire_conv_draft_${id}`;
+  const { watch, setValue, reset, handleSubmit, formState: { errors } } = useForm<{ content: string }>({
+    defaultValues: {
+      content: (() => {
+        try { return sessionStorage.getItem(draftStorageKey) ?? ""; } catch { return ""; }
+      })(),
+    },
+  });
   const draft = watch("content"); const [partial, setPartial] = useState("");
+  useEffect(() => {
+    try {
+      if (draft) sessionStorage.setItem(draftStorageKey, draft);
+      else sessionStorage.removeItem(draftStorageKey);
+    } catch {
+      // Ignore storage quota/access errors
+    }
+  }, [draft, draftStorageKey]);
   const [error, setError] = useState<string | null>(null); const [speaking, setSpeaking] = useState<number | null>(null);
   const [browserSpeech, setBrowserSpeech] = useState(false);
   const [pendingRecording, setPendingRecording] = useState<{ messageId: number; audio: Blob } | null>(null);
@@ -110,7 +126,10 @@ export function ConversationRoom({ id, active, disabled, voiceEnabled, recording
 
   const upload = useMutation({
     mutationFn: ({ messageId, audio: recording }: { messageId: number; audio: Blob }) => interviewConversationApi.attach(id, messageId, recording),
-    onSuccess: () => { setPendingRecording(null); voice.clear(); void client.invalidateQueries({ queryKey: key }); }
+    onSuccess: () => { setPendingRecording(null); voice.clear(); void client.invalidateQueries({ queryKey: key }); },
+    onError: failure => {
+      toast.error(failure instanceof Error ? failure.message : getApiErrorMessage(failure));
+    },
   });
 
   const send = useMutation({
@@ -120,14 +139,20 @@ export function ConversationRoom({ id, active, disabled, voiceEnabled, recording
       return interviewConversationApi.turn(id, request.requestId, content, abort.current.signal, text => setPartial(previous => previous + text));
     },
     onSuccess: (value: Conversation) => {
-      client.setQueryData(key, value); reset(); setPartial(""); setError(null);
+      client.setQueryData(key, value); reset({ content: "" }); setPartial(""); setError(null);
+      try { sessionStorage.removeItem(draftStorageKey); } catch {}
       if (recordingEnabled && voice.blob) {
         const message = value.messages.find(item => item.requestId === pendingRequest.current?.requestId);
         if (message) { const recording = { messageId: message.id, audio: voice.blob }; setPendingRecording(recording); upload.mutate(recording); }
       } else voice.clear();
       pendingRequest.current = null;
     },
-    onError: failure => { setPartial(""); setError(failure instanceof Error ? failure.message : getApiErrorMessage(failure)); },
+    onError: failure => {
+      setPartial("");
+      const msg = failure instanceof Error ? failure.message : getApiErrorMessage(failure);
+      setError(msg);
+      toast.error(msg);
+    },
   });
 
   const busy = send.isPending || upload.isPending || voice.status !== "idle";
@@ -243,7 +268,7 @@ export function ConversationRoom({ id, active, disabled, voiceEnabled, recording
       if (textToSubmit && !send.isPending && voice.status === "recording") {
         handleSendVoiceAnswer();
       }
-    }, 3500);
+    }, 5500);
 
     return () => {
       if (silenceTimer.current) clearTimeout(silenceTimer.current);
@@ -251,13 +276,16 @@ export function ConversationRoom({ id, active, disabled, voiceEnabled, recording
   }, [draft, liveTranscript, voice.status, send.isPending]);
 
   // Hands-Free Zero-Touch Voice Automation: Auto-start listening after AI finishes speaking
+  const lastAutoStartedMsgRef = useRef<number | null>(null);
   useEffect(() => {
     const lastMessage = session.data?.messages.at(-1);
-    if (!active || disabled || !voiceEnabled || speaking !== null || busy || send.isPending) return;
+    if (!active || disabled || !voiceEnabled || speaking !== null || busy || send.isPending || voice.error) return;
     if (!lastMessage || lastMessage.role !== "ASSISTANT" || session.data?.dialogueComplete) return;
+    if (lastAutoStartedMsgRef.current === lastMessage.id) return;
     if (voice.status === "idle" && !draft.trim()) {
       const autoStartTimer = setTimeout(() => {
         if (speaking === null && voice.status === "idle" && !send.isPending) {
+          lastAutoStartedMsgRef.current = lastMessage.id;
           submitRecording.current = false;
           baseDraftRef.current = "";
           void voice.start();
@@ -265,7 +293,7 @@ export function ConversationRoom({ id, active, disabled, voiceEnabled, recording
       }, 700);
       return () => clearTimeout(autoStartTimer);
     }
-  }, [active, disabled, voiceEnabled, speaking, busy, send.isPending, session.data, voice.status, draft]);
+  }, [active, disabled, voiceEnabled, speaking, busy, send.isPending, session.data, voice.status, voice.error, draft]);
 
   async function playViaBrowser(message: ConversationMessage, request: number): Promise<boolean> {
     if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
@@ -344,6 +372,8 @@ export function ConversationRoom({ id, active, disabled, voiceEnabled, recording
     player.onerror = () => {
       if (request === playbackRequest.current) {
         setSpeaking(null);
+        URL.revokeObjectURL(url);
+        audioUrl.current = null;
         setError(t("candidate.assess.interviews.conversation.playbackAudioError"));
       }
     };
@@ -752,7 +782,7 @@ export function ConversationRoom({ id, active, disabled, voiceEnabled, recording
 
           {/* Text Fallback Form (Hidden by default, used when mic hardware fails) */}
           {showTextFallback && !session.data?.dialogueComplete && (
-            <form onSubmit={handleSubmit(submit)} className="space-y-3 rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-card)] p-4 shadow-sm">
+            <form data-proctor-allowed="true" onSubmit={handleSubmit(submit)} className="space-y-3 rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-card)] p-4 shadow-sm">
               <label htmlFor={`conversation-draft-${id}`} className="block text-sm font-medium">
                 {t("candidate.assess.interviews.conversation.fallbackLabel")}
               </label>

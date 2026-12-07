@@ -46,6 +46,7 @@ function SubmissionRoom({ id }: { id: number }) {
   const [proctor, setProctor] = useState<ProctorSession | null>(() => getAssessmentProctor(id));
   const [fullscreen, setFullscreen] = useState(examIsFullscreen);
   const submission = room.query.data;
+  const isDemo = isDemoAssessmentTitle(submission?.title);
   const quiz = submission?.questions.filter((q) => isQuiz(q.questionType)) ?? [];
   const coding = submission?.questions.filter((q) => q.questionType === "CODING") ?? [];
   const inCoding = quiz.length === 0 || !!submission?.objectiveCompletedAt;
@@ -115,7 +116,7 @@ function SubmissionRoom({ id }: { id: number }) {
 
   const uploadCapturedScreen = useCallback(
     async (capture: CapturedScreenVideo | null) => {
-      if (!capture || recordingUploadedRef.current) return;
+      if (isDemo || !capture || recordingUploadedRef.current) return;
       recordingUploadedRef.current = true;
       const ok = await screenRecorder.uploadRecording({
         capture,
@@ -129,13 +130,13 @@ function SubmissionRoom({ id }: { id: number }) {
         void room.query.refetch();
       }
     },
-    [id, room.query, screenRecorder],
+    [id, isDemo, room.query, screenRecorder],
   );
 
   useEffect(() => {
-    if (!active || !proctor?.screen) return;
+    if (!active || !proctor?.screen || isDemo) return;
     screenRecorder.startRecording(proctor.screen, proctor.camera.getAudioTracks());
-  }, [active, proctor, screenRecorder.startRecording]);
+  }, [active, isDemo, proctor, screenRecorder.startRecording]);
 
   // Handle timer auto-submit or external termination cleanly without losing the recorded video.
   useEffect(() => {
@@ -416,7 +417,7 @@ function SubmissionRoom({ id }: { id: number }) {
                     onChange={room.choose}
                     locked={locked}
                     number={safeIndex + 1}
-                    isDemo={isDemoAssessmentTitle(submission?.title)}
+                    isDemo={isDemo}
                     onSubmitExam={confirmSubmit}
                     submittingExam={room.submitting}
                     submitExamLabel={

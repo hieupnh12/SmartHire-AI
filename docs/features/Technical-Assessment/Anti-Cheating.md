@@ -27,14 +27,15 @@ Ghi nhận tín hiệu gian lận (tab blur, paste, multi-focus) và gắn risk 
 - Risk score = tổng trọng số, chặn trần 100 (`ProctorRisk`): `MULTI_FACE` 25; `SCREEN_SHARE_STOPPED`, `CAMERA_LOST` 20; `LOST_FACE`, `PAGE_HIDDEN` 15; `MICROPHONE_LOST`, `FULLSCREEN_EXIT`, `PASTE_ATTEMPT` 10; `WINDOW_BLUR`, `COPY_ATTEMPT` 5; `BLOCKED_SHORTCUT` 3; `CONTEXT_MENU` 2.
 - Mức: `LOW` < 30 ≤ `MEDIUM` < 60 ≤ `HIGH`.
 - Risk chỉ để recruiter tham khảo, không auto-fail (chưa có policy bật auto-fail). Tự nộp sau 3 vi phạm vẫn do frontend xử lý.
+- Bài thi thử (`[Thi thử]` / `[Demo UI]`) **không quay, không upload và không lưu** video màn hình để tiết kiệm dung lượng; nếu gọi API screen-recording cho bài thi thử → 409 `SCREEN_RECORDING_DISABLED_FOR_DEMO`.
 
 ## API liên quan
 
 | Method | Path | Ghi chú |
 |---|---|---|
 | POST | `/api/v1/submissions/{id}/proctor-events` | Candidate, submission `IN_PROGRESS` |
-| POST | `/api/v1/submissions/{id}/screen-recording/upload-signature` | Candidate owner, tạo chữ ký upload trực tiếp lên Cloudinary theo tenant |
-| POST | `/api/v1/submissions/{id}/screen-recording` | Candidate owner, lưu URL video quay màn hình vào `submissions` |
+| POST | `/api/v1/submissions/{id}/screen-recording/upload-signature` | Candidate owner, tạo chữ ký upload trực tiếp lên Cloudinary theo tenant (409 `SCREEN_RECORDING_DISABLED_FOR_DEMO` nếu là bài thi thử) |
+| POST | `/api/v1/submissions/{id}/screen-recording` | Candidate owner, lưu URL video quay màn hình vào `submissions` (409 `SCREEN_RECORDING_DISABLED_FOR_DEMO` nếu là bài thi thử) |
 | GET | `/api/v1/submissions/{id}/grading_detail` | Staff; `integrity.*` và `screenRecordingUrl` |
 
 ## Database liên quan
