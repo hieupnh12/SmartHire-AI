@@ -31,9 +31,13 @@ final class InterviewChatEndpoint {
         return "CURSOR".equalsIgnoreCase(provider);
     }
 
+    static boolean anthropic(String provider) {
+        return "ANTHROPIC".equalsIgnoreCase(provider);
+    }
+
     static void requireSupported(String provider) {
         String normalized = provider == null ? "" : provider.toUpperCase(Locale.ROOT);
-        if (!gemini(provider) && !DEFAULT_BASE_URLS.containsKey(normalized) && !CUSTOM.equals(normalized)) {
+        if (!gemini(provider) && !anthropic(provider) && !DEFAULT_BASE_URLS.containsKey(normalized) && !CUSTOM.equals(normalized)) {
             throw new IllegalStateException("AI interview requires a Gemini, OpenAI, DeepSeek, Groq, OpenRouter, "
                     + "Mistral, Perplexity, xAI, Ollama, Cursor or Custom (OpenAI-compatible) provider");
         }

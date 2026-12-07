@@ -342,7 +342,7 @@ public class MasterAiConfigService {
 
         String model = request.getModelName() != null && !request.getModelName().isBlank()
                 ? request.getModelName().trim()
-                : defaultModel;
+                : resolveDefaultTestModel(provider, defaultModel);
 
         if ("GROQ".equalsIgnoreCase(provider) && ("llama-3.3-70b-versatile".equalsIgnoreCase(model) || "llama-3.1-8b-instant".equalsIgnoreCase(model))) {
             model = "qwen/qwen3.8-27b";
@@ -504,24 +504,49 @@ public class MasterAiConfigService {
                         .build();
 
             } else if (AnthropicMessagesClient.isAnthropic(provider)) {
-                AnthropicMessagesClient.complete(
-                        restClient,
-                        mapper,
-                        endpointUrl,
-                        apiKey,
-                        model,
-                        null,
-                        java.util.List.of(new AnthropicMessagesClient.ChatMessage("user", "ping")),
-                        null,
-                        10);
+                String testedModel = model;
+                boolean explicitModel = request.getModelName() != null && !request.getModelName().isBlank();
+                if (explicitModel) {
+                    AnthropicMessagesClient.complete(
+                            restClient, mapper, endpointUrl, apiKey, testedModel, null,
+                            java.util.List.of(new AnthropicMessagesClient.ChatMessage("user", "ping")), null, 10);
+                } else {
+                    var candidates = new java.util.LinkedHashSet<String>();
+                    candidates.add(testedModel);
+                    candidates.add("claude-haiku-5-5");
+                    candidates.add("claude-sonnet-5-5");
+                    candidates.add("claude-3-5-haiku-20241022");
+                    candidates.add("claude-3-5-sonnet-20241022");
+                    Exception lastEx = null;
+                    boolean ok = false;
+                    for (String candidate : candidates) {
+                        try {
+                            testedModel = candidate;
+                            AnthropicMessagesClient.complete(
+                                    restClient, mapper, endpointUrl, apiKey, candidate, null,
+                                    java.util.List.of(new AnthropicMessagesClient.ChatMessage("user", "ping")), null, 10);
+                            ok = true;
+                            break;
+                        } catch (org.springframework.web.client.RestClientResponseException rre) {
+                            lastEx = rre;
+                            int code = rre.getStatusCode().value();
+                            if (code != 403 && code != 404 && code != 400) {
+                                throw rre;
+                            }
+                        }
+                    }
+                    if (!ok && lastEx != null) {
+                        throw lastEx;
+                    }
+                }
 
                 long latency = System.currentTimeMillis() - start;
-                updateKeyLastTested(request.getKeyId(), true, 200, provider, model);
+                updateKeyLastTested(effectiveKeyId, true, 200, provider, testedModel, null);
                 return AiTestConnectionResponse.builder()
                         .success(true)
-                        .message("Kết nối thành công đến Anthropic Claude!")
+                        .message("Kết nối thành công đến Anthropic Claude! (Model: " + testedModel + ")")
                         .latencyMs(latency)
-                        .modelVersion("anthropic:" + model)
+                        .modelVersion("anthropic:" + testedModel)
                         .build();
 
             } else {
@@ -579,7 +604,7 @@ public class MasterAiConfigService {
             } else if (ex instanceof java.net.SocketTimeoutException) {
                 errorMsg = "Hết thời gian chờ phản hồi từ máy chủ AI (Timeout). Máy chủ đang quá tải hoặc mạng chập chờn.";
             }
-            updateKeyLastTested(request.getKeyId(), false, statusCode, provider, model);
+            updateKeyLastTested(effectiveKeyId, false, statusCode, provider, model, errorMsg);
 
             return AiTestConnectionResponse.builder()
                     .success(false)
@@ -664,12 +689,32 @@ public class MasterAiConfigService {
         return prefix + ": " + detail;
     }
 
+    private String resolveDefaultTestModel(String provider, String fallback) {
+        if (AnthropicMessagesClient.isAnthropic(provider) && modelPricingRepository != null) {
+            var configured = modelPricingRepository.findByIsActiveTrueOrderByProviderAscModelNameAsc().stream()
+                    .filter(p -> provider.equalsIgnoreCase(p.getProvider()))
+                    .map(p -> p.getModelName())
+                    .filter(name -> name != null && !name.isBlank())
+                    .findFirst();
+            if (configured.isPresent()) {
+                return configured.get().trim();
+            }
+        }
+        return fallback;
+    }
+
     private void updateKeyLastTested(Long keyId, boolean success, Integer statusCode, String provider, String model) {
+        updateKeyLastTested(keyId, success, statusCode, provider, model, null);
+    }
+
+    private void updateKeyLastTested(Long keyId, boolean success, Integer statusCode, String provider, String model, String errorMsg) {
+        boolean isModelRestriction = statusCode != null && statusCode == 403
+                && errorMsg != null && errorMsg.toLowerCase(java.util.Locale.ROOT).contains("model");
         if (keyId != null) {
             providerKeyRepository.findById(keyId).ifPresent(key -> {
                 key.setLastTestedAt(LocalDateTime.now());
                 if (!success) {
-                    if (statusCode != null && (statusCode == 401 || statusCode == 403)) {
+                    if (statusCode != null && (statusCode == 401 || (statusCode == 403 && !isModelRestriction))) {
                         key.setStatus("INVALID_OR_REVOKED");
                     } else if (statusCode != null && statusCode == 429) {
                         // Rate limit is transient per (provider, model), do NOT mark whole key invalid in DB!

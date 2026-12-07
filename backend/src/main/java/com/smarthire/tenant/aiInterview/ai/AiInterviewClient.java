@@ -258,7 +258,9 @@ public class AiInterviewClient {
         String provider = resolved.provider() == null || resolved.provider().isBlank()
                 ? "GEMINI"
                 : resolved.provider().trim().toUpperCase();
-        String baseUrl = InterviewChatEndpoint.baseUrl(provider, resolved.endpointUrl());
+        String baseUrl = AnthropicMessagesClient.isAnthropic(provider) || InterviewChatEndpoint.cursor(provider)
+                ? ""
+                : InterviewChatEndpoint.baseUrl(provider, resolved.endpointUrl());
         String effectiveModel = resolved.modelName();
         long startNs = System.nanoTime();
         boolean success = false;
@@ -365,7 +367,9 @@ public class AiInterviewClient {
         String provider = resolved.provider() == null || resolved.provider().isBlank()
                 ? "GEMINI"
                 : resolved.provider().trim().toUpperCase();
-        String baseUrl = InterviewChatEndpoint.baseUrl(provider, resolved.endpointUrl());
+        String baseUrl = AnthropicMessagesClient.isAnthropic(provider) || InterviewChatEndpoint.cursor(provider)
+                ? ""
+                : InterviewChatEndpoint.baseUrl(provider, resolved.endpointUrl());
         String effectiveModel = resolved.modelName();
         long startNs = System.nanoTime();
         boolean success = false;
