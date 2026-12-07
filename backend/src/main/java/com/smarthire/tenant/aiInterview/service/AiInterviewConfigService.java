@@ -3,30 +3,52 @@ package com.smarthire.tenant.aiInterview.service;
 import com.smarthire.common.exception.BusinessException;
 import com.smarthire.domain.enums.ApplicationStatus;
 import com.smarthire.domain.enums.CvScreeningStatus;
+import com.smarthire.domain.tenant.entity.Application;
 import com.smarthire.domain.tenant.entity.Job;
 import com.smarthire.domain.tenant.repository.JobRepository;
 import com.smarthire.domain.tenant.repository.ApplicationRepository;
+import com.smarthire.messaging.TenantJobExecutor;
+import com.smarthire.multitenancy.context.TenantContext;
 import com.smarthire.tenant.aiInterview.dto.request.AiInterviewConfigRequest;
 import com.smarthire.tenant.cv.service.CvAccess;
 import java.time.Instant;
+import java.util.List;
+import java.util.concurrent.Executor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class AiInterviewConfigService {
+    private static final Logger log = LoggerFactory.getLogger(AiInterviewConfigService.class);
     private final JobRepository jobs;
     private final ApplicationRepository applications;
     private final CvAccess access;
     private final AiInterviewInvitationService invitations;
     private final com.smarthire.domain.tenant.repository.JobSkillRepository skills;
-    @SuppressWarnings("unused")
-    private final com.smarthire.tenant.aiInterview.ai.AiInterviewClient ai;
+    private Executor inviteExecutor;
+    private TenantJobExecutor tenantExecutor;
+
     public AiInterviewConfigService(JobRepository jobs, ApplicationRepository applications, CvAccess access,
-                                     AiInterviewInvitationService invitations, com.smarthire.domain.tenant.repository.JobSkillRepository skills,
-                                     com.smarthire.tenant.aiInterview.ai.AiInterviewClient ai) {
-        this.skills = skills; this.ai = ai;
+                                     AiInterviewInvitationService invitations, com.smarthire.domain.tenant.repository.JobSkillRepository skills) {
+        this.skills = skills;
         this.jobs = jobs; this.applications = applications; this.access = access; this.invitations = invitations;
+    }
+
+    @Autowired(required = false)
+    public void setInviteExecutor(@Qualifier("interviewConversationExecutor") Executor inviteExecutor) {
+        this.inviteExecutor = inviteExecutor;
+    }
+
+    @Autowired(required = false)
+    public void setTenantExecutor(TenantJobExecutor tenantExecutor) {
+        this.tenantExecutor = tenantExecutor;
     }
     @Transactional(readOnly = true)
     public AiInterviewConfigRequest get(long id) { return view(job(id)); }
@@ -54,10 +76,12 @@ public class AiInterviewConfigService {
         job.setAiInterviewAvailableFrom(relative ? null : request.availableFrom());
         job.setAiInterviewAvailableUntil(relative ? null : request.availableUntil());
         if (request.enabled()) {
-            applications.findByJob_IdOrderByIdDesc(id).stream()
+            List<Long> eligibleAppIds = applications.findByJob_IdOrderByIdDesc(id).stream()
                     .filter(a -> a.getStatus() == ApplicationStatus.INTERVIEW && a.getCvScreeningStatus() == CvScreeningStatus.PASSED
                             && a.getArchivedAt() == null && a.getWithdrawnAt() == null)
-                    .forEach(a -> invitations.invite(a.getId(), null));
+                    .map(Application::getId)
+                    .toList();
+            dispatchPendingInvitations(eligibleAppIds);
         }
         return view(job);
     }
@@ -65,6 +89,30 @@ public class AiInterviewConfigService {
         job(id);
         throw new BusinessException("Lộ trình nhiều quy trình sẽ được phát triển trong tương lai. Hãy cấu hình Communication.", HttpStatus.CONFLICT, "AI_INTERVIEW_PROCESS_UNAVAILABLE");
     }
+    private void dispatchPendingInvitations(List<Long> applicationIds) {
+        if (applicationIds.isEmpty()) return;
+        String tenant = TenantContext.getCurrentTenant();
+        if (inviteExecutor != null && tenantExecutor != null && tenant != null
+                && TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    inviteExecutor.execute(() -> tenantExecutor.execute(tenant, () -> {
+                        for (Long appId : applicationIds) {
+                            try {
+                                invitations.invite(appId, null);
+                            } catch (Exception ex) {
+                                log.warn("Async AI interview invitation failed for application {}: {}", appId, ex.getMessage());
+                            }
+                        }
+                    }));
+                }
+            });
+            return;
+        }
+        applicationIds.forEach(appId -> invitations.invite(appId, null));
+    }
+
     private java.util.Set<String> jobSkills(long id) {
         return skills.findByJob_IdOrderByIdAsc(id).stream().map(s -> s.getSkill().getName()).collect(java.util.stream.Collectors.toSet());
     }

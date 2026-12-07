@@ -53,6 +53,28 @@ export function getBrowserVoices(): Promise<SpeechSynthesisVoice[]> {
   });
 }
 
+function pickVoiceByPriority(
+  voices: SpeechSynthesisVoice[],
+  matchesLang: (normalizedLangCode: string) => boolean,
+  preferredNames: string[]
+): SpeechSynthesisVoice | null {
+  const candidates = voices.filter((v) =>
+    matchesLang(v.lang.toLowerCase().replace("_", "-"))
+  );
+  if (candidates.length === 0) return null;
+
+  for (const preferred of preferredNames) {
+    const hit = candidates.find((v) => v.name.toLowerCase().includes(preferred));
+    if (hit) return hit;
+  }
+
+  const neuralFallback = candidates.find((v) => {
+    const name = v.name.toLowerCase();
+    return name.includes("natural") || name.includes("online") || name.includes("google");
+  });
+  return neuralFallback ?? candidates[0];
+}
+
 /**
  * Smart voice matching for Vietnamese, Japanese, and English.
  * Prioritizes high quality Natural / Neural / Cloud voices from Chrome and Edge.
@@ -62,26 +84,24 @@ export function resolveBestVoice(
   voices?: SpeechSynthesisVoice[]
 ): ResolvedVoiceInfo {
   const list = voices && voices.length > 0 ? voices : cachedVoices;
-  const langLower = (language || "vietnamese").toLowerCase();
+  const langLower = (language || "vietnamese").trim().toLowerCase();
 
   // --- 1. JAPANESE (ja-JP) ---
-  if (langLower.includes("japan") || langLower === "ja") {
-    const preferredNames = ["nanami", "keita", "google 日本語", "kyoko", "otoya", "ayumi", "haruka", "ichiro"];
-    let matched = list.find((v) => {
-      const name = v.name.toLowerCase();
-      const code = v.lang.toLowerCase().replace("_", "-");
-      return (code.startsWith("ja") || code.includes("jp")) && preferredNames.some((p) => name.includes(p));
-    });
-
-    if (!matched) {
-      matched = list.find((v) => {
-        const code = v.lang.toLowerCase().replace("_", "-");
-        return code.startsWith("ja") || code.includes("jp");
-      });
-    }
+  if (
+    langLower.includes("japan") ||
+    langLower === "ja" ||
+    langLower.startsWith("ja-") ||
+    langLower.includes("nhật") ||
+    langLower.includes("日本語")
+  ) {
+    const matched = pickVoiceByPriority(
+      list,
+      (code) => code.startsWith("ja") || code.includes("jp"),
+      ["nanami", "keita", "google 日本語", "kyoko", "otoya", "ayumi", "haruka", "ichiro"]
+    );
 
     return {
-      voice: matched ?? null,
+      voice: matched,
       lang: "ja-JP",
       rate: 1.0,
       isNativeMatch: !!matched,
@@ -89,23 +109,20 @@ export function resolveBestVoice(
   }
 
   // --- 2. ENGLISH (en-US) ---
-  if (langLower.includes("eng") || langLower === "en") {
-    const preferredNames = ["natural", "jenny", "guy", "google us english", "google uk", "samantha", "aria"];
-    let matched = list.find((v) => {
-      const name = v.name.toLowerCase();
-      const code = v.lang.toLowerCase().replace("_", "-");
-      return code.startsWith("en") && preferredNames.some((p) => name.includes(p));
-    });
-
-    if (!matched) {
-      matched = list.find((v) => {
-        const code = v.lang.toLowerCase().replace("_", "-");
-        return code.startsWith("en");
-      });
-    }
+  if (
+    langLower.includes("eng") ||
+    langLower === "en" ||
+    langLower.startsWith("en-") ||
+    langLower.includes("anh")
+  ) {
+    const matched = pickVoiceByPriority(
+      list,
+      (code) => code.startsWith("en"),
+      ["aria", "jenny", "guy", "google us english", "google uk english", "samantha", "daniel", "natural"]
+    );
 
     return {
-      voice: matched ?? null,
+      voice: matched,
       lang: "en-US",
       rate: 1.0,
       isNativeMatch: !!matched,
@@ -113,33 +130,14 @@ export function resolveBestVoice(
   }
 
   // --- 3. VIETNAMESE (vi-VN) ---
-  const preferredNames = [
-    "hoaimy",
-    "hoài my",
-    "namminh",
-    "nam minh",
-    "google tiếng việt",
-    "google vietnamese",
-    "linh",
-    "an",
-    "mai",
-  ];
-
-  let matched = list.find((v) => {
-    const name = v.name.toLowerCase();
-    const code = v.lang.toLowerCase().replace("_", "-");
-    return code.startsWith("vi") && preferredNames.some((p) => name.includes(p));
-  });
-
-  if (!matched) {
-    matched = list.find((v) => {
-      const code = v.lang.toLowerCase().replace("_", "-");
-      return code.startsWith("vi") || code.includes("vi-vn");
-    });
-  }
+  const matched = pickVoiceByPriority(
+    list,
+    (code) => code.startsWith("vi") || code.includes("vi-vn"),
+    ["hoaimy", "hoài my", "namminh", "nam minh", "google tiếng việt", "google vietnamese", "linh", "mai"]
+  );
 
   return {
-    voice: matched ?? null,
+    voice: matched,
     lang: "vi-VN",
     rate: 0.95,
     isNativeMatch: !!matched,

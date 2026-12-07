@@ -373,4 +373,72 @@ class InterviewConversationServiceTest {
         assertThat(InterviewConversationService.isRepeatRequest("もう一度お願いします")).isTrue();
         assertThat(InterviewConversationService.isRepeatRequest("Tôi từng làm dự án Spring Boot và React")).isFalse();
     }
+
+    @Test void repeatRequestWithPaperRepeatsCurrentQuestionInsteadOfPrevious() {
+        candidate(true);
+        session.setCandidateTurns(1);
+        var questionRepo = mock(AiQuestionRepository.class);
+        service.setQuestions(questionRepo);
+        var q0 = AiQuestion.builder().id(101L).questionOrder(0).questionText("Câu hỏi 1: Giới thiệu kinh nghiệm Java").build();
+        var q1 = AiQuestion.builder().id(102L).questionOrder(1).questionText("Câu hỏi 2: Giải thích Spring IoC").build();
+        when(questionRepo.findByAiInterview_IdOrderByQuestionOrderAscIdAsc(11L)).thenReturn(List.of(q0, q1));
+        when(sessions.findByAiInterview_Id(11L)).thenReturn(Optional.of(session));
+        when(messages.findBySession_IdOrderBySequenceNoAsc(21L)).thenReturn(List.of(
+                message(30, "ASSISTANT", q0.getQuestionText(), 0),
+                message(31, "USER", "Tôi có 2 năm kinh nghiệm Java", 1),
+                message(32, "ASSISTANT", q1.getQuestionText(), 2)));
+
+        List<String> deltas = new ArrayList<>();
+        service.turn(11L, new ConversationTurnRequest(requestId, "Nhắc lại câu hỏi giúp mình"), deltas::add);
+        assertThat(deltas).hasSize(1);
+        assertThat(deltas.getFirst()).contains("Câu hỏi 2: Giải thích Spring IoC").doesNotContain("Câu hỏi 1");
+        assertThat(session.getCandidateTurns()).isEqualTo(1);
+        verifyNoInteractions(ai);
+    }
+
+    @Test void evaluatePrefersPerQuestionRagAnswersWhenPresent() {
+        assessmentConfig();
+        var questionRepo = mock(AiQuestionRepository.class);
+        var answerRepo = mock(AiAnswerRepository.class);
+        var ragService = mock(InterviewRagService.class);
+        var knowledgeService = mock(com.smarthire.tenant.knowledge.service.JobKnowledgeService.class);
+        service.setQuestions(questionRepo);
+        service.setAnswers(answerRepo);
+        service.setRagService(ragService);
+        service.setJobKnowledgeService(knowledgeService);
+
+        when(knowledgeService.searchRelevantChunks(eq(3L), anyString(), eq(5), eq(0.40))).thenReturn(List.of(
+                new com.smarthire.tenant.knowledge.dto.JobKnowledgeDto.KnowledgeChunkMatch(
+                        1L, 10L, "Company Java Standard", 0, "Always use constructor injection in Spring.", 0.91)));
+
+        var q0 = AiQuestion.builder().id(101L).questionOrder(0).questionText("Explain IoC").build();
+        var a0 = AiAnswer.builder().id(201L).aiQuestion(q0).answerText("Spring container manages beans").build();
+        when(questionRepo.findByAiInterview_IdOrderByQuestionOrderAscIdAsc(11L)).thenReturn(List.of(q0));
+        when(answerRepo.findByAiQuestion_IdIn(List.of(101L))).thenReturn(List.of(a0));
+        when(sessions.findByAiInterview_Id(11L)).thenReturn(Optional.of(session));
+        when(messages.findBySession_IdOrderBySequenceNoAsc(21L)).thenReturn(List.of(
+                message(32, "USER", "Spring container manages beans", 1)));
+
+        var output = mapper.createObjectNode().put("summary", "Summary").put("strengths", "Strengths").put("weaknesses", "Weaknesses");
+        var criteria = output.putObject("criteria");
+        for (String key : InterviewConversationService.CRITERIA) {
+            criteria.putObject(key).put("score", 80).putArray("evidence").addObject()
+                    .put("messageId", 32).put("quote", "Spring container manages beans");
+        }
+        when(ai.evaluate(anyString(), any())).thenAnswer(call -> {
+            com.fasterxml.jackson.databind.JsonNode input = call.getArgument(1);
+            assertThat(input.path("companyKnowledgeContext").isArray()).isTrue();
+            assertThat(input.path("companyKnowledgeContext").get(0).path("documentTitle").asText())
+                    .isEqualTo("Company Java Standard");
+            return output;
+        });
+        when(ragService.evaluateAnswers(eq(interview), eq(List.of(a0)), eq(InterviewRagService.DEFAULT_SIMILARITY_THRESHOLD)))
+                .thenReturn(new InterviewRagService.RagInterviewSummary(50.0, 0.65, 2, 1, List.of()));
+
+        BigDecimal finalScore = service.evaluate(interview);
+        // 40% * 50.0 + 60% * 80.0 = 68.00
+        assertThat(finalScore).isEqualByComparingTo("68.00");
+        verify(ragService).evaluateAnswers(eq(interview), eq(List.of(a0)), eq(InterviewRagService.DEFAULT_SIMILARITY_THRESHOLD));
+        verify(ragService, never()).evaluateInterviewConversation(any(), any(), any(), anyDouble());
+    }
 }

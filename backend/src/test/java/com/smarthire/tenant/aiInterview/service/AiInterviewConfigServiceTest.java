@@ -5,7 +5,6 @@ import com.smarthire.domain.tenant.entity.Job;
 import com.smarthire.domain.tenant.repository.ApplicationRepository;
 import com.smarthire.domain.tenant.repository.JobRepository;
 import com.smarthire.domain.tenant.repository.JobSkillRepository;
-import com.smarthire.tenant.aiInterview.ai.AiInterviewClient;
 import com.smarthire.tenant.aiInterview.dto.request.AiInterviewConfigRequest;
 import com.smarthire.tenant.aiInterview.dto.request.InterviewPolicy;
 import com.smarthire.tenant.cv.service.CvAccess;
@@ -28,12 +27,11 @@ class AiInterviewConfigServiceTest {
     @Mock CvAccess access;
     @Mock AiInterviewInvitationService invitations;
     @Mock JobSkillRepository skills;
-    @Mock AiInterviewClient ai;
     AiInterviewConfigService service;
     Job job;
 
     @BeforeEach void setup() {
-        service = new AiInterviewConfigService(jobs, applications, access, invitations, skills, ai);
+        service = new AiInterviewConfigService(jobs, applications, access, invitations, skills);
         job = new Job();
         job.setId(1L);
         when(jobs.findById(1L)).thenReturn(Optional.of(job));
@@ -61,13 +59,13 @@ class AiInterviewConfigServiceTest {
         assertThatThrownBy(() -> service.suggest(1L, request(100)))
                 .isInstanceOfSatisfying(BusinessException.class, ex -> assertThat(ex.getCode()).isEqualTo("AI_INTERVIEW_PROCESS_UNAVAILABLE"));
         assertThat(job.getAiInterviewPolicyJson()).isNull();
-        verifyNoInteractions(ai, invitations, applications);
+        verifyNoInteractions(invitations, applications);
     }
 
     @Test void rejectsInvalidWeightsBeforeCallingProvider() {
         assertThatThrownBy(() -> service.suggest(1L, request(90)))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("Communication");
-        verifyNoInteractions(ai);
+        verifyNoInteractions(invitations);
     }
 
     @Test void rejectsSavingRoadmapWithDifferentQuestionCount() {

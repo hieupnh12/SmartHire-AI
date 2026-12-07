@@ -55,13 +55,13 @@
 | Phân tích GitHub khi sàng CV 2026-10-21 | Tenant V54 tạo `github_analyses` (entity `GithubAnalysis`, 2 FK CASCADE, UNIQUE `(cv_id, job_id)`) và `github_repo_caches` (entity `GithubRepoCache`, không FK, UNIQUE repo+commit+fingerprint+strategy). Không lưu source code. Điểm GitHub tách khỏi `match_scores` |
 | Kiến trúc | Separate Database per Tenant |
 | Số database logic | 2 loại (1 Master + N Tenant) |
-| Bảng tenant sau V62 | 75 bảng (74 sau V61 + `ai_interview_rag_audits`); không tính Flyway history |
-| Entity JPA tenant | 70 class `@Entity` theo checkout hiện tại; V62 bổ sung `AiInterviewRagAudit` |
-| Khoá ngoại tenant | 98 (96 trước V62 + `fk_rag_audit_interview`, `fk_rag_audit_question` đều `ON DELETE CASCADE`) |
+| Bảng tenant sau V64 | 77 bảng (75 sau V62 + `job_knowledge_documents`, `job_knowledge_chunks`); không tính Flyway history |
+| Entity JPA tenant | 72 class `@Entity` theo checkout hiện tại; V64 bổ sung `JobKnowledgeDocument`, `JobKnowledgeChunk` |
+| Khoá ngoại tenant | 102 (98 trước V64 + 4 FK của V64: `fk_knowledge_doc_job`, `fk_knowledge_doc_user`, `fk_knowledge_chunk_doc`, `fk_knowledge_chunk_job`) |
 | Ràng buộc UNIQUE tenant | V61 thêm `uk_ai_loc_content`. V60 thêm `uk_saved_jobs_candidate_job`. V57 thêm `uk_company_loc_dept`. V55 thêm `uk_email_outbox_purpose_ref`. V54 thêm `uk_github_analyses_cv_job` và `uk_github_repo_cache`. V53 thêm `uk_cp_question`. V51 thêm `uk_candidates_email` và `uk_notification_preference_candidate_category` |
-| Số file migration trong repo | 97 (40 master + 57 tenant); V9 redesign nằm ngoài pipeline |
+| Số file migration trong repo | 99 (40 master + 59 tenant); V9 redesign nằm ngoài pipeline |
 | Assessment đa phần 2026-10-12 | Tenant V53: rubric, khóa phần trắc nghiệm, gợi ý/duyệt điểm, liên kết coding→question và template sandbox; không thêm bảng/entity; thêm 2 FK và 1 UNIQUE |
-| Cập nhật lần cuối | Tenant `V62` (`ai_interview_rag_audits`), Master `V40` (`vector_store`), Tenant `V61` (`ai_localized_contents`), Master `V39` (`tenant_system_logs`), Master `V38` (`consultation_requests`), Tenant `V60` (`saved_jobs`, `job_alerts`), Master `V37` (`contracts`, `master_consent_logs`), `V59` (`tests.auto_grading_enabled`), `V58` (`tests.origin`), `V57` (`company_location_departments`), `V56` (constraints/explanation) |
+| Cập nhật lần cuối | Tenant `V64` (`job_knowledge_documents`, `job_knowledge_chunks`), Tenant `V63` (`assessment_strict_proctoring`), Tenant `V62` (`ai_interview_rag_audits`), Master `V41` (`enable_pgvector_and_vector_store`), Master `V40` (`clean_subscription_plan_names`), Tenant `V61` (`ai_localized_contents`), Master `V39` (`tenant_system_logs`), Master `V38` (`consultation_requests`), Tenant `V60` (`saved_jobs`, `job_alerts`) |
 | Dọn legacy V21 | Xóa 19 bảng và dữ liệu legacy, xóa 2 cột ID legacy trong ranking; không chuyển ID cũ sang bản ghi mới |
 | Metadata assessment 2026-09-25 | V13: `tests.created_by/updated_at`, `questions.difficulty/skill/explanation` cho Excel/UI authoring |
 | Sửa lỗi assessment 2026-09-24 | V10/V11 khớp checksum lịch sử; V12 tạo schema mới và giữ bảng cũ; migration lỗi phải chặn mở tenant pool |
@@ -282,6 +282,8 @@ thay vì âm thầm đọc nhầm database của doanh nghiệp khác.
 | 68 | `JobAlert` | `job_alerts` | Job & Skill | Có |
 | 69 | `AiLocalizedContent` | `ai_localized_contents` | Progressive AI Localization | Có |
 | 70 | `AiInterviewRagAudit` | `ai_interview_rag_audits` | AI Interview RAG & Vector | Không |
+| 71 | `JobKnowledgeDocument` | `job_knowledge_documents` | Job & Company Knowledge Base RAG | Có |
+| 72 | `JobKnowledgeChunk` | `job_knowledge_chunks` | Job & Company Knowledge Base RAG | Không |
 
 V23 thêm bảng nối `answer_selected_options`, entity `AnswerSelectedOption` (`@EmbeddedId` + `@MapsId`);
 `Answer.selectedOptions` là `@OneToMany(mappedBy = "answer", cascade = ALL, orphanRemoval)`.
@@ -1485,6 +1487,7 @@ V53 bổ sung mô hình đa phần; giữ nguyên số bảng/entity. Không t�
 | V62 | `V62__ai_interview_rag_evaluation.sql` | Bảng `ai_interview_rag_audits` (entity `AiInterviewRagAudit`): lưu vết đánh giá ngữ nghĩa RAG, độ tương đồng vector, ngưỡng áp dụng và danh sách key points |
 | V63 | `V63__assessment_strict_proctoring.sql` | Giám sát nâng cao bài đánh giá: Thêm cấu hình `strict_proctor_enabled` và `proctor_meet_url` trên `tests`, trạng thái `proctor_approved`, `proctor_candidate_ready`, `proctor_violations_count`, `proctor_terminated_reason` trên `submissions` |
 | V64 | `V64__screen_recordings.sql` | Thêm `screen_recording_url`, `screen_recording_public_id`, `screen_recording_duration_seconds`, `screen_recording_uploaded_at` trên `submissions` và `ai_interviews` để lưu video quay màn hình ứng viên trên Cloudinary |
+| V65 | `V65__job_rag_knowledge_base.sql` | Tạo `job_knowledge_documents` (`JobKnowledgeDocument`, 2 FK CASCADE, 2 index) và `job_knowledge_chunks` (`JobKnowledgeChunk`, 2 FK CASCADE, 2 index) phục vụ RAG Knowledge Base nội bộ doanh nghiệp cho AI Interview & Assessment |
 
 V9 redesign cũ được giữ nguyên tại `db/migration-archive/`, **ngoài** location Flyway.
 Tenant tạo mới chạy V1–V13 rồi V21–V51: 60 bảng hiện hành (gồm 5 bảng analytics V9), chưa tính history.

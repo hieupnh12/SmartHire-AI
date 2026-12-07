@@ -258,7 +258,9 @@ public class AiInterviewClient {
         String provider = resolved.provider() == null || resolved.provider().isBlank()
                 ? "GEMINI"
                 : resolved.provider().trim().toUpperCase();
-        String baseUrl = InterviewChatEndpoint.baseUrl(provider, resolved.endpointUrl());
+        String baseUrl = AnthropicMessagesClient.isAnthropic(provider) || InterviewChatEndpoint.cursor(provider)
+                ? ""
+                : InterviewChatEndpoint.baseUrl(provider, resolved.endpointUrl());
         String effectiveModel = resolved.modelName();
         long startNs = System.nanoTime();
         boolean success = false;
@@ -337,7 +339,8 @@ public class AiInterviewClient {
                 promptTokens = Math.max(1L, (instruction.length() + userText.length()) / 4L);
             if (completionTokens <= 0L && outText != null)
                 completionTokens = Math.max(1L, outText.length() / 4L);
-            JsonNode result = mapper.readTree(outText);
+            String cleanJson = extractJsonText(outText);
+            JsonNode result = mapper.readTree(cleanJson);
             if (result == null || !result.isObject())
                 throw new IllegalStateException("Invalid AI response");
             success = true;
@@ -365,7 +368,9 @@ public class AiInterviewClient {
         String provider = resolved.provider() == null || resolved.provider().isBlank()
                 ? "GEMINI"
                 : resolved.provider().trim().toUpperCase();
-        String baseUrl = InterviewChatEndpoint.baseUrl(provider, resolved.endpointUrl());
+        String baseUrl = AnthropicMessagesClient.isAnthropic(provider) || InterviewChatEndpoint.cursor(provider)
+                ? ""
+                : InterviewChatEndpoint.baseUrl(provider, resolved.endpointUrl());
         String effectiveModel = resolved.modelName();
         long startNs = System.nanoTime();
         boolean success = false;

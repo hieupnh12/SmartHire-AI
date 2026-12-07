@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Bot, Loader2, MessageSquare, User, Volume2 } from "lucide-react";
+import { Bot, Loader2, MessageSquare, Square, User, Volume2 } from "lucide-react";
 import { interviewConversationApi } from "@/api/tenant/interviewConversationApi";
 import { useT } from "@/i18n";
 import { getApiErrorMessage } from "@/lib/axios";
@@ -19,6 +19,14 @@ export function useInterviewTranscript(interviewId: number, enabled = true) {
   });
 }
 
+function formatAudioTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+  const total = Math.floor(seconds);
+  const mins = Math.floor(total / 60);
+  const secs = total % 60;
+  return `${mins}:${String(secs).padStart(2, "0")}`;
+}
+
 export function ConversationTranscript({
   interviewId,
   maxHeightClass = "max-h-[60vh]",
@@ -30,24 +38,63 @@ export function ConversationTranscript({
   const transcript = useInterviewTranscript(interviewId);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState<number | null>(null);
+  const [playingId, setPlayingId] = useState<number | null>(null);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
   const audio = useRef<HTMLAudioElement | null>(null);
   const url = useRef<string | null>(null);
 
+  const stopPlayback = () => {
+    if (audio.current) {
+      audio.current.pause();
+      audio.current.onloadedmetadata = null;
+      audio.current.ontimeupdate = null;
+      audio.current.onended = null;
+      audio.current = null;
+    }
+    if (url.current) {
+      URL.revokeObjectURL(url.current);
+      url.current = null;
+    }
+    setPlayingId(null);
+    setCurrentTime(0);
+    setDuration(0);
+  };
+
   useEffect(() => () => {
-    audio.current?.pause();
-    if (url.current) URL.revokeObjectURL(url.current);
+    stopPlayback();
   }, []);
 
   async function play(messageId: number) {
+    if (playingId === messageId) {
+      stopPlayback();
+      return;
+    }
     setLoading(messageId);
     setError(null);
-    audio.current?.pause();
-    if (url.current) URL.revokeObjectURL(url.current);
+    stopPlayback();
     try {
       url.current = URL.createObjectURL(await interviewConversationApi.recording(interviewId, messageId));
-      audio.current = new Audio(url.current);
-      await audio.current.play();
+      const el = new Audio(url.current);
+      audio.current = el;
+      el.onloadedmetadata = () => {
+        if (Number.isFinite(el.duration) && el.duration > 0) {
+          setDuration(el.duration);
+        }
+      };
+      el.ontimeupdate = () => {
+        setCurrentTime(el.currentTime);
+        if (Number.isFinite(el.duration) && el.duration > 0) {
+          setDuration(el.duration);
+        }
+      };
+      el.onended = () => {
+        stopPlayback();
+      };
+      setPlayingId(messageId);
+      await el.play();
     } catch (failure) {
+      stopPlayback();
       setError(getApiErrorMessage(failure));
     } finally {
       setLoading(null);
@@ -136,12 +183,25 @@ export function ConversationTranscript({
                     type="button"
                     disabled={loading !== null}
                     onClick={() => void play(message.id)}
-                    className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:border-[var(--color-primary)]/40 hover:bg-[var(--color-primary-subtle)] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 transition-colors cursor-pointer disabled:opacity-50"
+                    className={cn(
+                      "inline-flex h-7 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50",
+                      playingId === message.id
+                        ? "border-[var(--color-primary)] bg-[var(--color-primary-subtle)] text-[var(--color-primary)]"
+                        : "border-slate-200 bg-white text-slate-700 hover:border-[var(--color-primary)]/40 hover:bg-[var(--color-primary-subtle)] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    )}
                   >
                     {loading === message.id ? (
                       <>
                         <Loader2 className="size-3 animate-spin text-[var(--color-primary)]" />
                         <span>{t("recruiter.interviews.ai.transcript.loadingAudio")}</span>
+                      </>
+                    ) : playingId === message.id ? (
+                      <>
+                        <Square className="size-3 fill-current text-[var(--color-primary)]" />
+                        <span className="tabular-nums">
+                          Đang phát • {formatAudioTime(currentTime)}
+                          {duration > 0 ? ` / ${formatAudioTime(duration)}` : ""}
+                        </span>
                       </>
                     ) : (
                       <>

@@ -25,6 +25,8 @@ import { stopProctorSession } from "../utils/proctorDevices";
 
 const card = "rounded-2xl border border-[var(--color-border-default)] bg-surface-card p-5 shadow-[var(--shadow-card)]";
 const answered = (q: AiQuestion) => !!q.answer?.answerText?.trim();
+// Anti-cheating & proctoring enabled.
+const PROCTORING_ENABLED = true;
 
 export function AiInterviewRoom({ id }: { id: number }) {
   const t = useT();
@@ -45,9 +47,7 @@ export function AiInterviewRoom({ id }: { id: number }) {
       return 15000;
     },
   });
-  const [conversationBusy, setConversationBusy] = useState(false);
-  const [conversationDirty, setConversationDirty] = useState(false);
-  const onConversationActivity = useCallback((pending: boolean, draft: boolean) => { setConversationBusy(pending); setConversationDirty(draft); }, []);
+  const onConversationActivity = useCallback(() => {}, []);
   const [selected, setSelected] = useState<number | null>(null);
   const [openedAt, setOpenedAt] = useState(() => Date.now());
   const [dirtyQuestions, setDirtyQuestions] = useState<Record<number, boolean>>({});
@@ -75,7 +75,7 @@ export function AiInterviewRoom({ id }: { id: number }) {
   }
   const start = useMutation({
     mutationFn: async () => {
-      if (session.data?.voiceEnabled) await candidateInterviewApi.consent(id);
+      await candidateInterviewApi.consent(id);
       return candidateInterviewApi.start(id);
     },
     onSuccess: updated,
@@ -135,13 +135,14 @@ export function AiInterviewRoom({ id }: { id: number }) {
 
   useEffect(() => {
     if (!data?.completedAt) return;
+    try { sessionStorage.removeItem(`smarthire_proctor_violations_${id}`); } catch {}
     void (async () => {
       const capture = await screenRecorder.stopRecording();
       setProctorSession(null);
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
       await uploadCapturedScreen(capture);
     })();
-  }, [data?.completedAt, screenRecorder.stopRecording, uploadCapturedScreen]);
+  }, [data?.completedAt, id, screenRecorder.stopRecording, uploadCapturedScreen]);
   useEffect(() => {
     if (!proctorSession || data?.startedAt) return;
     const tracks = proctorSession.camera.getTracks();
@@ -167,7 +168,7 @@ export function AiInterviewRoom({ id }: { id: number }) {
   const planned = !!data?.expiresAt || !!data?.roadmap || questions.some(q => q.stageTitle);
   const firstOpen = questions.findIndex(q => !answered(q));
   const index = Math.min(selected ?? (firstOpen >= 0 ? firstOpen : 0), Math.max(0, questions.length - 1));
-  const canSubmit = !busy && !dirty && !timeUp && (data?.conversational ? !conversationBusy && !conversationDirty : questions.length > 0 && (planned || done === questions.length));
+  const canSubmit = !busy && !timeUp && (data?.conversational ? true : !dirty && questions.length > 0 && (planned || done === questions.length));
   const currentId = inProgress ? questions[index]?.id : undefined;
   useEffect(() => { setOpenedAt(Date.now()); }, [currentId]);
   useEffect(() => {
@@ -177,19 +178,20 @@ export function AiInterviewRoom({ id }: { id: number }) {
   }, [data?.applicationId, data?.completedAt, data?.status, proctorSession, retry.mutate]);
   const answerDuration = () => (questions[index]?.answer?.answerDuration ?? 0) + Math.round((Date.now() - openedAt) / 1000);
 
-  // Auto-submit in question-based mode once all questions have been answered and saved
+  // Prompt confirmation in question-based mode once all questions have been answered and saved
   const allAnswered = !data?.conversational && inProgress && questions.length > 0 && done === questions.length && !dirty;
-  const autoSubmittedRef = useRef(false);
+  const autoPromptedRef = useRef(false);
 
   useEffect(() => {
-    if (!allAnswered || autoSubmittedRef.current || complete.isPending || data?.completedAt) return;
-    autoSubmittedRef.current = true;
-    toast.info("Bạn đã hoàn thành tất cả câu hỏi. Hệ thống đang tự động nộp bài...");
-    const timer = setTimeout(() => {
-      void complete.mutate();
-    }, 1200);
-    return () => clearTimeout(timer);
-  }, [allAnswered, complete, data?.completedAt]);
+    if (!allAnswered) {
+      autoPromptedRef.current = false;
+      return;
+    }
+    if (autoPromptedRef.current || complete.isPending || data?.completedAt) return;
+    autoPromptedRef.current = true;
+    toast.info("Bạn đã trả lời tất cả câu hỏi. Hãy kiểm tra lại hoặc xác nhận nộp bài.");
+    submit();
+  }, [allAnswered, complete.isPending, data?.completedAt]);
 
   function submit() {
     askConfirm({
@@ -208,7 +210,7 @@ export function AiInterviewRoom({ id }: { id: number }) {
   if (session.isPending) return <RoomLoading />;
   if (session.isError && !session.data) return <RoomLoadError message={getApiErrorMessage(session.error)} onRetry={() => void session.refetch()} />;
   if (!data) return <RoomLoadError message={t("candidate.assess.interviews.room.noRoomData")} onRetry={() => void refetchSession()} />;
-  if (data.conversational && proctorSession && !data.startedAt && !data.completedAt) {
+  if (PROCTORING_ENABLED && data.conversational && proctorSession && !data.startedAt && !data.completedAt) {
     const openingError = start.error
       ? getApiErrorMessage(start.error)
       : data.status === "ERROR"
@@ -234,7 +236,7 @@ export function AiInterviewRoom({ id }: { id: number }) {
       onRetry={() => retry.mutate(data.applicationId)}
     />;
   }
-  if (inProgress && !proctorSession) {
+  if (PROCTORING_ENABLED && inProgress && !proctorSession) {
     return <MonitoringRequired busy={busy} onReady={setProctorSession} preparing={!!data.conversational && !data.startedAt} />;
   }
 
@@ -485,6 +487,9 @@ export function AiInterviewRoom({ id }: { id: number }) {
                   throw new Error(t("candidate.assess.interviews.room.startFailedError", { message: getApiErrorMessage(cause) }));
                 }
               }}
+              onStartDirect={async () => {
+                await start.mutateAsync();
+              }}
             />
           )}
 
@@ -532,7 +537,7 @@ export function AiInterviewRoom({ id }: { id: number }) {
       </div>
     </>
   </section>;
-  return inProgress && proctorSession
+  return PROCTORING_ENABLED && inProgress && proctorSession
     ? <ProctoredInterviewGuard
         interviewId={id}
         session={proctorSession}
@@ -655,10 +660,11 @@ function InterviewerCard({ question, done, total }: { question?: AiQuestion; don
   </section>;
 }
 
-function InvitationCard({ data, busy, onReady }: {
+function InvitationCard({ data, busy, onReady, onStartDirect }: {
   data: CandidateInterview;
   busy: boolean;
   onReady: (session: ProctorSession) => void | Promise<void>;
+  onStartDirect?: () => void | Promise<void>;
 }) {
   const t = useT();
   const count = (kind: "OPEN" | "MCQ") => data.roadmap?.filter(s => s.kind === kind).reduce((sum, s) => sum + s.questionCount, 0) ?? 0;
@@ -698,12 +704,21 @@ function InvitationCard({ data, busy, onReady }: {
           <span>Đang chờ Nhà tuyển dụng phê duyệt đề thi</span>
         </div>
         <p className="text-xs text-amber-700 dark:text-amber-300 leading-relaxed">
-          Bộ câu hỏi phỏng vấn đã được AI khởi tạo và đang được nhà tuyển dụng kiểm tra, phê duyệt. Bạn sẽ có thể bắt đầu phiên phỏng vấn ngay sau khi nhà tuyển dụng hoàn tất duyệt đề &amp; nạp RAG.
+          Bộ câu hỏi phỏng vấn đã được AI khởi tạo và đang được nhà tuyển dụng kiểm tra, phê duyệt. Bạn sẽ có thể bắt đầu phiên phỏng vấn ngay sau khi nhà tuyển dụng hoàn tất phê duyệt đề thi.
         </p>
       </div>
     )}
     {data.status === "QUESTIONS_READY" && data.questionsApproved && (
-      <ProctoringPreFlight data={data} busy={busy} onReady={onReady} />
+      PROCTORING_ENABLED ? (
+        <ProctoringPreFlight data={data} busy={busy} onReady={onReady} />
+      ) : (
+        <div className="pt-2">
+          <Button size="lg" disabled={busy} onClick={() => void onStartDirect?.()}>
+            <Sparkles className="size-4" aria-hidden="true" />
+            {busy ? t("candidate.assess.interviews.proctor.openingSession") : "Bắt đầu phỏng vấn ngay"}
+          </Button>
+        </div>
+      )
     )}
   </section>;
 }

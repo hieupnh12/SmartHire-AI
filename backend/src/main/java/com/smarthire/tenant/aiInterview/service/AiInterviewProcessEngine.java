@@ -15,19 +15,24 @@ import com.smarthire.domain.tenant.repository.AiInterviewProcessRunRepository;
 import com.smarthire.domain.tenant.repository.AiQuestionRepository;
 import com.smarthire.tenant.aiInterview.ai.AiInterviewClient;
 import com.smarthire.tenant.aiInterview.dto.request.InterviewPolicy;
+import com.smarthire.tenant.knowledge.service.JobKnowledgeService;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** V2 process state machine. It never exposes future-process questions to the candidate. */
 @Service
+@Slf4j
 public class AiInterviewProcessEngine {
     private final AiInterviewProcessRunRepository runs;
     private final AiQuestionRepository questions;
@@ -35,10 +40,16 @@ public class AiInterviewProcessEngine {
     private final AiInterviewClient ai;
     private final ObjectMapper mapper;
     private final AiInterviewActivityLog activity;
+    private JobKnowledgeService jobKnowledgeService;
 
     public AiInterviewProcessEngine(AiInterviewProcessRunRepository runs, AiQuestionRepository questions,
             AiFeedbackRepository feedbacks, AiInterviewClient ai, ObjectMapper mapper, AiInterviewActivityLog activity) {
         this.runs = runs; this.questions = questions; this.feedbacks = feedbacks; this.ai = ai; this.mapper = mapper; this.activity = activity;
+    }
+
+    @Autowired(required = false)
+    public void setJobKnowledgeService(JobKnowledgeService jobKnowledgeService) {
+        this.jobKnowledgeService = jobKnowledgeService;
     }
 
     @Transactional(noRollbackFor = {IllegalStateException.class, BusinessException.class})
@@ -163,9 +174,34 @@ public class AiInterviewProcessEngine {
         var common = request.putObject("commonConfiguration");
         common.put("durationMinutes", policy.durationMinutes()); common.set("weights", mapper.valueToTree(policy.weights()));
         common.set("selectedSkills", mapper.valueToTree(policy.selectedSkills()));
-        request.put("language", run.getProcessKey().equals("COMMUNICATION") ? config.get("language").toString() : "Vietnamese");
+        request.put("language", config.containsKey("language") ? config.get("language").toString() : InterviewPolicies.language(interview));
         if (run.getProcessKey().equals("PRACTICAL_EXPERIENCE") && !InterviewProcessSettings.bool(config, "verifyAgainstCV", true))
             request.remove("candidateEvidence");
+
+        // RAG Enhancement: Retrieve relevant company / job knowledge chunks and ground the questions
+        if (jobKnowledgeService != null && interview.getApplication() != null && interview.getApplication().getJob() != null) {
+            try {
+                Long jobId = interview.getApplication().getJob().getId();
+                String queryText = interview.getApplication().getJob().getTitle() + " "
+                        + run.getProcessKey() + " "
+                        + String.join(" ", policy.selectedSkills() != null ? policy.selectedSkills() : List.<String>of());
+                var matchedChunks = jobKnowledgeService.searchRelevantChunks(jobId, queryText, 4, 0.40);
+                if (!matchedChunks.isEmpty()) {
+                    var kbArray = request.putArray("companyKnowledgeContext");
+                    for (var chunk : matchedChunks) {
+                        var node = kbArray.addObject();
+                        node.put("documentTitle", chunk.documentTitle());
+                        node.put("snippet", chunk.snippet());
+                        node.put("similarity", BigDecimal.valueOf(chunk.similarity()).setScale(3, RoundingMode.HALF_UP).doubleValue());
+                    }
+                    log.info("RAG: Injected {} knowledge chunks into question generation for interview #{} (job #{})",
+                            matchedChunks.size(), interview.getId(), jobId);
+                }
+            } catch (Exception ex) {
+                log.warn("Could not retrieve RAG knowledge chunks for interview #{}: {}", interview.getId(), ex.getMessage());
+            }
+        }
+
         return request;
     }
 
@@ -204,9 +240,9 @@ public class AiInterviewProcessEngine {
                 if (!point.path("index").isIntegralNumber() || index < 0 || index >= entries.size() || !seen.add(index)
                         || !value.isNumber() || value.decimalValue().compareTo(BigDecimal.ZERO) < 0 || value.decimalValue().compareTo(BigDecimal.valueOf(100)) > 0)
                     throw new IllegalStateException("Invalid process evaluation score");
-                if (!evidence.isBlank() && written.contains(evidence)) total = total.add(value.decimalValue());
+                if (containsNormalized(written, evidence)) total = total.add(value.decimalValue());
             }
-            score = total.divide(BigDecimal.valueOf(entries.size()), 2, java.math.RoundingMode.HALF_UP);
+            score = entries.isEmpty() ? BigDecimal.ZERO : total.divide(BigDecimal.valueOf(entries.size()), 2, java.math.RoundingMode.HALF_UP);
             if (choice) score = accuracy.multiply(new BigDecimal("0.7")).add(score.multiply(new BigDecimal("0.3")));
             for (String field : List.of("feedback", "strengths", "weaknesses")) result.put(field, InterviewProcessQuestions.text(graded, field, 10000));
             result.set("keyPoints", entries);
@@ -216,7 +252,7 @@ public class AiInterviewProcessEngine {
                     var row = criteria.path(key); var value = row.path("score"); String quote = row.path("evidence").asText("");
                     if (!value.isNumber() || value.decimalValue().signum() < 0 || value.decimalValue().compareTo(BigDecimal.valueOf(100)) > 0)
                         throw new IllegalStateException("Invalid Communication criterion score");
-                    BigDecimal verified = !quote.isBlank() && written.contains(quote) ? value.decimalValue() : BigDecimal.ZERO;
+                    BigDecimal verified = containsNormalized(written, quote) ? value.decimalValue() : BigDecimal.ZERO;
                     scores.put(key, verified); sum = sum.add(verified);
                 }
                 score = sum.divide(BigDecimal.valueOf(4), 2, java.math.RoundingMode.HALF_UP);
@@ -266,6 +302,13 @@ public class AiInterviewProcessEngine {
         run.setReportJson("{\"completedQuestions\":" + run.getMainQuestionCompleted() + "}");
         activity.record(interview, "PROCESS_COMPLETED", run.getProcessKey());
         generateNextPending(interview);
+    }
+
+    public static boolean containsNormalized(String haystack, String needle) {
+        if (haystack == null || needle == null || needle.isBlank()) return false;
+        String h = haystack.replaceAll("\\s+", " ").trim().toLowerCase(java.util.Locale.ROOT);
+        String n = needle.replaceAll("\\s+", " ").trim().toLowerCase(java.util.Locale.ROOT);
+        return !n.isEmpty() && h.contains(n);
     }
 
 }

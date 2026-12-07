@@ -29,14 +29,21 @@ public class AiInterviewVoiceService {
     @Transactional
     public void consent(long interviewId, AiInterviewConsentRequest request) {
         var interview = candidateInterview(interviewId);
-        requireVoice(interview);
+        if (interview.getStartedAt() != null || interview.getCompletedAt() != null) {
+            throw new BusinessException("Cannot change consent after interview has started", HttpStatus.CONFLICT, "AI_INTERVIEW_BAD_STATUS");
+        }
+        boolean proctorRequired = interview.getContextSnapshotJson() == null
+                || InterviewPolicies.tree(interview.getContextSnapshotJson()).path("proctorRequired").asBoolean(true);
+        if (!InterviewPolicies.voiceEnabled(interview) && !proctorRequired) {
+            throw new BusinessException("Voice and proctoring are not enabled", HttpStatus.CONFLICT, "AI_VOICE_DISABLED");
+        }
         var candidate = access.candidateActor();
         var consent = consents.findByAiInterview_Id(interviewId).orElseGet(() -> com.smarthire.domain.tenant.entity.AiInterviewConsent.builder()
                 .aiInterview(interview).candidate(candidate).build());
         consent.setAccepted(Boolean.TRUE.equals(request.accepted())); consent.setPolicyVersion(request.policyVersion().trim());
         consent.setUserAgent(request.userAgent()); consent.setConsentedAt(Instant.now()); consents.save(consent);
     }
-    @Transactional
+    @Transactional(noRollbackFor = BusinessException.class)
     public com.smarthire.tenant.aiInterview.dto.response.AiAnswerResponse submitAudio(long id, long questionId,
             org.springframework.web.multipart.MultipartFile file,
             com.smarthire.tenant.aiInterview.dto.request.UpsertAiAnswerRequest request) {
