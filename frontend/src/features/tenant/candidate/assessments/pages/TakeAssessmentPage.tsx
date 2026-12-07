@@ -10,7 +10,12 @@ import { useT } from "@/i18n";
 import { useUiStore } from "@/stores/uiStore";
 import { AssessmentResult } from "../components/AssessmentResult";
 import { AssessmentAnswerInput } from "../components/AssessmentAnswerInput";
-import { AssessmentProctorGuard, ExamFullscreenButton, ExamMonitor } from "../components/AssessmentProctorGuard";
+import {
+  AssessmentProctorGuard,
+  clearAssessmentViolationStorage,
+  ExamFullscreenButton,
+  ExamMonitor,
+} from "../components/AssessmentProctorGuard";
 import { examIsFullscreen } from "../utils/examFullscreen";
 import type { ProctorSession } from "../components/AssessmentProctorGate";
 import { ExamStepper } from "../components/ExamStepper";
@@ -64,6 +69,7 @@ function SubmissionRoom({ id }: { id: number }) {
       : "/assessments";
 
   const releaseProctor = useCallback(() => {
+    clearAssessmentViolationStorage(id);
     releaseAssessmentProctor(id);
     setProctor(null);
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);

@@ -13,7 +13,10 @@ import { toast } from "@/stores/toastStore";
 
 export type CandidateVoiceState = "idle" | "connecting" | "listening" | "thinking" | "speaking";
 
-const IDLE_TIMEOUT_MS = 60_000;
+const IDLE_TIMEOUT_MS = 35_000;
+const HIDDEN_TAB_TIMEOUT_MS = 15_000;
+const VOICE_RMS_THRESHOLD = 0.008;
+const VOICE_HANGOVER_MS = 700;
 
 const TOOL_LABELS_VI: Record<string, string> = {
   navigate_to_page: "Đang chuyển trang...",
@@ -34,6 +37,7 @@ export function useCandidateAssistantLive(
   const [isMuted, setIsMuted] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
   const [activeToolLabel, setActiveToolLabel] = useState<string | null>(null);
+  const [liveCaption, setLiveCaption] = useState<string>("");
   const [actions, setActions] = useState<AssistantActionLink[]>([]);
 
   const wsRef = useRef<WebSocket | null>(null);
@@ -49,6 +53,8 @@ export function useCandidateAssistantLive(
   const activeSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
   const lastPlaybackEndRef = useRef(0);
   const lastActivityRef = useRef(Date.now());
+  const lastSpeechRef = useRef(0);
+  const hiddenSinceRef = useRef<number | null>(null);
 
   useEffect(() => {
     isMutedRef.current = isMuted;
@@ -99,7 +105,8 @@ export function useCandidateAssistantLive(
     source.connect(ctx.destination);
 
     const now = ctx.currentTime;
-    const startAt = Math.max(now + 0.02, nextPlayTimeRef.current);
+    const leadIn = activeSourcesRef.current.size === 0 ? 0.07 : 0.02;
+    const startAt = Math.max(now + leadIn, nextPlayTimeRef.current);
     source.start(startAt);
     nextPlayTimeRef.current = startAt + audioBuffer.duration / playbackRate;
 
@@ -157,7 +164,10 @@ export function useCandidateAssistantLive(
     }
     setMicLevel(0);
     setActiveToolLabel(null);
+    setLiveCaption("");
     setState("idle");
+    lastSpeechRef.current = 0;
+    hiddenSinceRef.current = null;
   }, [stopAllPlayback]);
 
   const startSession = useCallback(async () => {
@@ -165,7 +175,10 @@ export function useCandidateAssistantLive(
     setState("connecting");
     setActions([]);
     setActiveToolLabel(null);
+    setLiveCaption("");
     lastActivityRef.current = Date.now();
+    lastSpeechRef.current = 0;
+    hiddenSinceRef.current = null;
 
     try {
       // Run mic permission, WS ticket request, and AudioWorklet prep in parallel to minimize startup latency
@@ -216,14 +229,22 @@ export function useCandidateAssistantLive(
               setMicLevel(0);
               return;
             }
+            const nowMs = Date.now();
             const isAiSpeaking =
-              activeSourcesRef.current.size > 0 || Date.now() - lastPlaybackEndRef.current < 250;
+              activeSourcesRef.current.size > 0 || nowMs - lastPlaybackEndRef.current < 250;
             if (isAiSpeaking && ev.data.rms < 0.045) {
               setMicLevel(0);
               return;
             }
-            if (ev.data.rms > 0.012) {
-              lastActivityRef.current = Date.now();
+            // Client-side Silence Gate (VAD): skip sending pure silence frames to save 40-60% audio tokens
+            if (ev.data.rms >= VOICE_RMS_THRESHOLD) {
+              lastSpeechRef.current = nowMs;
+              lastActivityRef.current = nowMs;
+            }
+            const withinHangover = nowMs - lastSpeechRef.current < VOICE_HANGOVER_MS;
+            if (!withinHangover) {
+              setMicLevel(0);
+              return;
             }
             setMicLevel(Math.min(1, ev.data.rms * 6));
             if (ws.readyState === WebSocket.OPEN) {
@@ -255,6 +276,8 @@ export function useCandidateAssistantLive(
         try {
           const msg = JSON.parse(event.data) as {
             type?: string;
+            role?: "USER" | "ASSISTANT";
+            text?: string;
             name?: string;
             path?: string;
             label?: string;
@@ -267,6 +290,13 @@ export function useCandidateAssistantLive(
               lastActivityRef.current = Date.now();
               setState("listening");
               playSoftEarcon("ready");
+              break;
+            case "transcript":
+              if (msg.role === "ASSISTANT" && msg.text) {
+                setLiveCaption((prev) => `${prev}${msg.text}`.slice(-180));
+              } else if (msg.role === "USER" && msg.text) {
+                setLiveCaption("");
+              }
               break;
             case "tool_call":
               lastActivityRef.current = Date.now();
@@ -355,16 +385,27 @@ export function useCandidateAssistantLive(
     }
   }, [pagePath]);
 
-  // Auto-disconnect after 60s of inactivity to conserve quota
+  // Auto-disconnect after 35s of inactivity or 15s in background tab to conserve quota
   useEffect(() => {
     if (state === "idle") return;
+    const onVisibility = () => {
+      hiddenSinceRef.current = document.hidden ? Date.now() : null;
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     const interval = window.setInterval(() => {
-      if (Date.now() - lastActivityRef.current > IDLE_TIMEOUT_MS) {
-        toast.info("Trợ lý AI đã tự ngắt sau 60 giây im lặng.");
+      const nowMs = Date.now();
+      if (hiddenSinceRef.current && nowMs - hiddenSinceRef.current > HIDDEN_TAB_TIMEOUT_MS) {
+        cleanupResources();
+        return;
+      }
+      if (nowMs - lastActivityRef.current > IDLE_TIMEOUT_MS) {
         cleanupResources();
       }
-    }, 5_000);
-    return () => window.clearInterval(interval);
+    }, 3_000);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.clearInterval(interval);
+    };
   }, [state, cleanupResources]);
 
   useEffect(() => {
@@ -376,6 +417,7 @@ export function useCandidateAssistantLive(
     isMuted,
     micLevel,
     activeToolLabel,
+    liveCaption,
     actions,
     startSession,
     stopSession,
