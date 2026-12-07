@@ -1487,7 +1487,7 @@ V53 bổ sung mô hình đa phần; giữ nguyên số bảng/entity. Không t�
 | V62 | `V62__ai_interview_rag_evaluation.sql` | Bảng `ai_interview_rag_audits` (entity `AiInterviewRagAudit`): lưu vết đánh giá ngữ nghĩa RAG, độ tương đồng vector, ngưỡng áp dụng và danh sách key points |
 | V63 | `V63__assessment_strict_proctoring.sql` | Giám sát nâng cao bài đánh giá: Thêm cấu hình `strict_proctor_enabled` và `proctor_meet_url` trên `tests`, trạng thái `proctor_approved`, `proctor_candidate_ready`, `proctor_violations_count`, `proctor_terminated_reason` trên `submissions` |
 | V64 | `V64__screen_recordings.sql` | Thêm `screen_recording_url`, `screen_recording_public_id`, `screen_recording_duration_seconds`, `screen_recording_uploaded_at` trên `submissions` và `ai_interviews` để lưu video quay màn hình ứng viên trên Cloudinary |
-| V65 | `V65__job_rag_knowledge_base.sql` | Tạo `job_knowledge_documents` (`JobKnowledgeDocument`, 2 FK CASCADE, 2 index) và `job_knowledge_chunks` (`JobKnowledgeChunk`, 2 FK CASCADE, 2 index) phục vụ RAG Knowledge Base nội bộ doanh nghiệp cho AI Interview & Assessment (đánh lại từ V64 vì trùng version) |
+| V65 | `V65__job_rag_knowledge_base.sql` | Tạo `job_knowledge_documents` (`JobKnowledgeDocument`, 2 FK CASCADE, 2 index) và `job_knowledge_chunks` (`JobKnowledgeChunk`, 2 FK CASCADE, 2 index) phục vụ RAG Knowledge Base nội bộ doanh nghiệp cho AI Interview & Assessment |
 
 V9 redesign cũ được giữ nguyên tại `db/migration-archive/`, **ngoài** location Flyway.
 Tenant tạo mới chạy V1–V13 rồi V21–V51: 60 bảng hiện hành (gồm 5 bảng analytics V9), chưa tính history.

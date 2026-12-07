@@ -67,13 +67,13 @@ public class AiInterviewService {
     private final com.smarthire.domain.tenant.repository.AiInterviewProcessRunRepository processRuns;
     private final com.smarthire.domain.tenant.repository.AiInterviewConsentRepository consents;
     private InterviewRagService ragService;
+    private NotificationRepository notifications;
+    private JobAssignmentRepository jobAssignments;
+    private com.smarthire.tenant.aiInterview.realtime.ProctorTokenService proctorTokens;
     private com.smarthire.common.storage.FileStorageService storage;
     private com.smarthire.domain.tenant.repository.JobTestRepository jobTests;
     private com.smarthire.domain.tenant.repository.SubmissionRepository assessmentSubmissions;
     private com.smarthire.domain.tenant.repository.ApplicationStatusHistoryRepository statusHistory;
-    private NotificationRepository notifications;
-    private JobAssignmentRepository jobAssignments;
-    private com.smarthire.tenant.aiInterview.realtime.ProctorTokenService proctorTokens;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setProctorTokens(com.smarthire.tenant.aiInterview.realtime.ProctorTokenService proctorTokens) {
@@ -83,6 +83,16 @@ public class AiInterviewService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setRagService(InterviewRagService ragService) {
         this.ragService = ragService;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setNotifications(NotificationRepository notifications) {
+        this.notifications = notifications;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setJobAssignments(JobAssignmentRepository jobAssignments) {
+        this.jobAssignments = jobAssignments;
     }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -98,16 +108,6 @@ public class AiInterviewService {
         this.jobTests = jobTests;
         this.assessmentSubmissions = assessmentSubmissions;
         this.statusHistory = statusHistory;
-    }
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setNotifications(NotificationRepository notifications) {
-        this.notifications = notifications;
-    }
-
-    @org.springframework.beans.factory.annotation.Autowired(required = false)
-    public void setJobAssignments(JobAssignmentRepository jobAssignments) {
-        this.jobAssignments = jobAssignments;
     }
 
     private void requireAssessmentPassedIfConfigured(Application application) {

@@ -220,20 +220,6 @@ public class AiInterviewController {
         return ApiResponse.ok(null);
     }
 
-    @PostMapping("/{id}/screen-recording/upload-signature")
-    @Operation(summary = "Generate signed Cloudinary upload params for AI interview screen recording (candidate)")
-    public ApiResponse<com.smarthire.common.storage.SignedVideoUploadResponse> screenRecordingUploadSignature(@PathVariable long id) {
-        return ApiResponse.ok(aiInterviewService.createScreenRecordingUploadSignature(id));
-    }
-
-    @PostMapping("/{id}/screen-recording")
-    @Operation(summary = "Persist uploaded screen recording URL and metadata for an AI interview (candidate)")
-    public ApiResponse<AiInterviewResponse> saveScreenRecording(
-            @PathVariable long id,
-            @Valid @RequestBody com.smarthire.common.storage.SaveScreenRecordingRequest body) {
-        return ApiResponse.ok(aiInterviewService.saveScreenRecording(id, body));
-    }
-
     @GetMapping("/{id}/proctor/camera-token")
     @Operation(summary = "Get signed WebRTC proctor camera token for QR phone page (candidate/staff)")
     public ApiResponse<java.util.Map<String, Object>> proctorCameraToken(@PathVariable long id) {
@@ -246,6 +232,20 @@ public class AiInterviewController {
     public ApiResponse<java.util.Map<String, Object>> proctorViewerToken(@PathVariable long id) {
         String token = aiInterviewService.issueProctorViewerToken(id);
         return ApiResponse.ok(java.util.Map.of("interviewId", id, "token", token));
+    }
+
+    @PostMapping("/{id}/screen-recording/upload-signature")
+    @Operation(summary = "Generate signed Cloudinary upload params for AI interview screen recording (candidate)")
+    public ApiResponse<com.smarthire.common.storage.SignedVideoUploadResponse> screenRecordingUploadSignature(@PathVariable long id) {
+        return ApiResponse.ok(aiInterviewService.createScreenRecordingUploadSignature(id));
+    }
+
+    @PostMapping("/{id}/screen-recording")
+    @Operation(summary = "Persist uploaded screen recording URL and metadata for an AI interview (candidate)")
+    public ApiResponse<AiInterviewResponse> saveScreenRecording(
+            @PathVariable long id,
+            @Valid @RequestBody com.smarthire.common.storage.SaveScreenRecordingRequest body) {
+        return ApiResponse.ok(aiInterviewService.saveScreenRecording(id, body));
     }
 
     @PutMapping("/{id}")
