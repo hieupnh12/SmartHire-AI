@@ -205,7 +205,7 @@ export function useCandidateAssistantLive(
           lowPass.type = "lowpass";
           lowPass.frequency.value = 3800;
 
-          const workletNode = new AudioWorkletNode(captureCtx, "pcm16-capture-processor");
+          const workletNode = new AudioWorkletNode(captureCtx, "pcm-16k-capture-processor");
           workletNodeRef.current = workletNode;
 
           workletNode.port.onmessage = (ev: MessageEvent<{ pcm: ArrayBuffer; rms: number }>) => {
