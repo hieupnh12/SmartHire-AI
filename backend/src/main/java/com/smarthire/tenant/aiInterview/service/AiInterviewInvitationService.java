@@ -115,6 +115,8 @@ public class AiInterviewInvitationService {
                 prevCtx.put("proctorRequired", true);
                 prevCtx.remove("proctorApproved");
                 prevCtx.remove("proctorApprovedAt");
+                prevCtx.remove("proctorCandidateReady");
+                prevCtx.remove("proctorCandidateReadyAt");
                 prevCtx.remove("proctorTerminated");
                 prevCtx.remove("proctorTerminationReason");
                 interview.setContextSnapshotJson(prevCtx.toString());

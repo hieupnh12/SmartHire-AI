@@ -461,6 +461,10 @@ export const masterOpsJa = {
         shortName: "回答内容分析 (NLP)",
         description: "セッション終了後、面接トランスクリプト全体を専門知識・問題解決力・論理構成・コミュニケーション力の4軸で採点・評価します。",
       },
+      INTERVIEW_EMBEDDING: {
+        shortName: "ベクトル埋め込み (RAG)",
+        description: "社内ナレッジ文書・評価キーポイント・候補者回答を768次元ベクトル（pgvector）へ変換し、文脈検索と意味照合を実行します。",
+      },
       CV_PARSING: {
         shortName: "履歴書プロフィール抽出",
         description: "候補者の履歴書ファイル（PDF/DOCX）を読み取り、学歴・職歴・スキル・プロジェクトを含む標準化JSONデータへ変換します。",

@@ -82,6 +82,7 @@ class InterviewRagServiceTest {
         server.expect(requestTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header("x-goog-api-key", "gemini-secret"))
+                .andExpect(jsonPath("$.outputDimensionality").value(768))
                 .andRespond(withSuccess("{\"embedding\":{\"values\":[0.8,0.6]}}", MediaType.APPLICATION_JSON));
 
         AiRateLimiterService rateLimiter = mock(AiRateLimiterService.class);

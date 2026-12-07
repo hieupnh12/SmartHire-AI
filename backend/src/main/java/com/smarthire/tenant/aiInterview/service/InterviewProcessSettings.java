@@ -43,9 +43,11 @@ public final class InterviewProcessSettings {
                 result.put("topic", "JOB_REQUIREMENTS");
                 ASSESSMENT_WEIGHT_KEYS.forEach(key -> result.put(key, 25));
                 result.put("assessmentFocus", "");
-                result.put("language", "English"); result.put("technicalExplanationTask", true);
+                result.put("language", "English"); result.put("difficulty", "adaptive");
+                result.put("technicalExplanationTask", true);
                 result.put("nonTechnicalExplanationTask", true); result.put("realTimeInteraction", false);
                 result.put("recordAudio", true); result.put("generateTranscript", true);
+                result.put("allowTranscriptEdit", true);
                 result.put("adaptiveQuestions", true); result.put("speechSignals", true);
             }
             default -> throw new IllegalStateException("Unknown interview process");

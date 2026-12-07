@@ -401,9 +401,15 @@ class InterviewConversationServiceTest {
         var questionRepo = mock(AiQuestionRepository.class);
         var answerRepo = mock(AiAnswerRepository.class);
         var ragService = mock(InterviewRagService.class);
+        var knowledgeService = mock(com.smarthire.tenant.knowledge.service.JobKnowledgeService.class);
         service.setQuestions(questionRepo);
         service.setAnswers(answerRepo);
         service.setRagService(ragService);
+        service.setJobKnowledgeService(knowledgeService);
+
+        when(knowledgeService.searchRelevantChunks(eq(3L), anyString(), eq(5), eq(0.40))).thenReturn(List.of(
+                new com.smarthire.tenant.knowledge.dto.JobKnowledgeDto.KnowledgeChunkMatch(
+                        1L, 10L, "Company Java Standard", 0, "Always use constructor injection in Spring.", 0.91)));
 
         var q0 = AiQuestion.builder().id(101L).questionOrder(0).questionText("Explain IoC").build();
         var a0 = AiAnswer.builder().id(201L).aiQuestion(q0).answerText("Spring container manages beans").build();
@@ -419,7 +425,13 @@ class InterviewConversationServiceTest {
             criteria.putObject(key).put("score", 80).putArray("evidence").addObject()
                     .put("messageId", 32).put("quote", "Spring container manages beans");
         }
-        when(ai.evaluate(anyString(), any())).thenReturn(output);
+        when(ai.evaluate(anyString(), any())).thenAnswer(call -> {
+            com.fasterxml.jackson.databind.JsonNode input = call.getArgument(1);
+            assertThat(input.path("companyKnowledgeContext").isArray()).isTrue();
+            assertThat(input.path("companyKnowledgeContext").get(0).path("documentTitle").asText())
+                    .isEqualTo("Company Java Standard");
+            return output;
+        });
         when(ragService.evaluateAnswers(eq(interview), eq(List.of(a0)), eq(InterviewRagService.DEFAULT_SIMILARITY_THRESHOLD)))
                 .thenReturn(new InterviewRagService.RagInterviewSummary(50.0, 0.65, 2, 1, List.of()));
 

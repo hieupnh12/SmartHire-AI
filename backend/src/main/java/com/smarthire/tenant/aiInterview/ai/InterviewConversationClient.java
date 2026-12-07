@@ -268,7 +268,7 @@ public class InterviewConversationClient {
                         return buffer.append(delta);
                     }).map(StringBuilder::toString).block(Duration.ofSeconds(240));
             if (!complete.get() || text == null || text.isBlank()) throw new IllegalStateException("Incomplete transcript evaluation");
-            var result = mapper.readTree(text);
+            var result = mapper.readTree(extractJsonText(text));
             if (result == null || !result.isObject()) throw new IllegalStateException("Invalid transcript evaluation");
             if (tokens[0] <= 0L) tokens[0] = Math.max(1L, (instruction.length() + transcript.toString().length()) / 4L);
             if (tokens[1] <= 0L) tokens[1] = Math.max(1L, text.length() / 4L);
@@ -375,7 +375,7 @@ public class InterviewConversationClient {
         var config = configs.resolveConfig("INTERVIEW_TTS");
         requireNativeSpeech(config);
         String textToSpeak = (content == null || content.isBlank()) ? "" : content.trim();
-        var body = request(null, List.of(new Message("USER", textToSpeak)));
+        var body = request(ttsInstruction(language), List.of(new Message("USER", textToSpeak)));
         var generation = body.putObject("generationConfig"); generation.putArray("responseModalities").add("AUDIO");
         generation.putObject("speechConfig").putObject("voiceConfig").putObject("prebuiltVoiceConfig").put("voiceName", "Kore");
         var response = generate(config, config.modelName(), body);
@@ -399,6 +399,18 @@ public class InterviewConversationClient {
             }
         }
         throw new IllegalStateException("AI speech response contains no PCM audio");
+    }
+
+    private static String ttsInstruction(String language) {
+        String lang = language == null ? "" : language.trim().toLowerCase();
+        String target = (lang.contains("japan") || lang.equals("ja") || lang.contains("nhật") || lang.contains("日本語"))
+                ? "Japanese"
+                : (lang.contains("eng") || lang.equals("en") || lang.contains("anh"))
+                ? "English"
+                : "Vietnamese";
+        return "Read the user text verbatim in clear, natural " + target + ". "
+                + "Pronounce English technical terms, frameworks, and acronyms naturally and accurately in context "
+                + "instead of spelling them out letter by letter. Do not add, omit, or reply to the text.";
     }
 
     private JsonNode generate(DynamicAiConfigProvider.ResolvedAiConfig config, String model, ObjectNode body) {
@@ -483,10 +495,23 @@ public class InterviewConversationClient {
         return nativeBase + "/models/" + model + ":" + operation;
     }
     private static void requireNativeSpeech(DynamicAiConfigProvider.ResolvedAiConfig config) {
-        if (!InterviewChatEndpoint.gemini(config.provider()) || config.modelName() == null || config.modelName().isBlank()) {
-            throw new BusinessException("Native speech requires a Gemini model configured for " + config.taskType()
+        if (config == null || config.provider() == null || !InterviewChatEndpoint.gemini(config.provider())
+                || config.modelName() == null || config.modelName().isBlank()) {
+            String task = config == null ? "UNKNOWN" : config.taskType();
+            throw new BusinessException("Native speech requires a Gemini model configured for " + task
                     + " in Admin > AI Config.", HttpStatus.CONFLICT, "AI_INTERVIEW_SPEECH_UNAVAILABLE");
         }
+    }
+
+    private static String extractJsonText(String text) {
+        if (text == null) return "";
+        String trimmed = text.trim();
+        if (trimmed.startsWith("```")) {
+            int firstNewline = trimmed.indexOf('\n');
+            if (firstNewline >= 0) trimmed = trimmed.substring(firstNewline + 1);
+            if (trimmed.endsWith("```")) trimmed = trimmed.substring(0, trimmed.length() - 3);
+        }
+        return trimmed.trim();
     }
     private static void disableThinking(ObjectNode generation, String model) {
         if (model.startsWith("gemini-2.5-flash")) generation.putObject("thinkingConfig").put("thinkingBudget", 0);

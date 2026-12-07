@@ -176,6 +176,8 @@ const getTaskIcon = (taskType: string) => {
       return <Mic className="size-4 text-violet-600" />;
     case "INTERVIEW_NLP":
       return <BrainCircuit className="size-4 text-amber-600" />;
+    case "INTERVIEW_EMBEDDING":
+      return <Cpu className="size-4 text-indigo-600" />;
     case "CV_PARSING":
       return <FileText className="size-4 text-sky-600" />;
     case "GITHUB_ANALYSIS":
@@ -225,6 +227,7 @@ const KNOWN_TASK_TYPES = new Set([
   "INTERVIEW_TTS",
   "INTERVIEW_STT",
   "INTERVIEW_NLP",
+  "INTERVIEW_EMBEDDING",
   "CV_PARSING",
   "GITHUB_ANALYSIS",
   "MATCHING",
@@ -263,6 +266,7 @@ const CLUSTERS: ClusterDefinition[] = [
       INTERVIEW_TTS: 2,
       INTERVIEW_STT: 3,
       INTERVIEW_NLP: 4,
+      INTERVIEW_EMBEDDING: 5,
     },
   },
   {

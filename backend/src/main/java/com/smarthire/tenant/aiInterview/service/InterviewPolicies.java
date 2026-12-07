@@ -66,7 +66,7 @@ public final class InterviewPolicies {
                 communicationWeights(), source.selectedSkills(), List.of(), 2,
                 "speech".equals(settings.get("responseMode")) ? "VOICE" : "TEXT", source.review(),
                 new InterviewPolicy.Voice("speech".equals(settings.get("responseMode")), settings.get("language").toString(),
-                        InterviewProcessSettings.bool(settings, "recordAudio", true), true, true, false), processes, source.availability(),
+                        "speech".equals(settings.get("responseMode")) && InterviewProcessSettings.bool(settings, "recordAudio", true), true, true, false), processes, source.availability(),
                 source.resolvedHybridScoring());
     }
     public static Map<String, Integer> communicationWeights() {
@@ -130,6 +130,7 @@ public final class InterviewPolicies {
             fail("Chọn ngày giờ bắt đầu và hạn hoàn thành sau thời gian bắt đầu.");
     }
     public static boolean canRetry(AiInterview interview, Instant now) {
+        if (com.smarthire.tenant.aiInterview.mapper.AiInterviewMapper.isProctorTerminated(interview)) return false;
         if (interview.getConfigSnapshotJson() == null || interview.getStatus() != com.smarthire.domain.enums.AiInterviewStatus.FAILED) return false;
         var c = config(interview);
         return interview.getAttemptNumber() < c.policy().maxAttempts()
@@ -234,6 +235,41 @@ public final class InterviewPolicies {
             }
         }
     }
+    public static String language(AiInterview interview) {
+        if (interview == null || interview.getConfigSnapshotJson() == null || interview.getConfigSnapshotJson().isBlank()) {
+            return "Vietnamese";
+        }
+        try {
+            var policy = config(interview).policy();
+            if (policy == null) return "Vietnamese";
+            if (policy.processes() != null) {
+                for (var process : policy.processes()) {
+                    if (process.enabled() && "COMMUNICATION".equals(process.key()) && process.config() != null) {
+                        Object raw = process.config().get("language");
+                        if (raw != null && !raw.toString().isBlank()) {
+                            return normalizeLanguage(raw.toString());
+                        }
+                    }
+                }
+            }
+            if (policy.voice() != null && policy.voice().language() != null && !policy.voice().language().isBlank()) {
+                return normalizeLanguage(policy.voice().language());
+            }
+        } catch (Exception ignored) {
+        }
+        return "Vietnamese";
+    }
+
+    private static String normalizeLanguage(String raw) {
+        String trimmed = raw.trim();
+        return switch (trimmed.toLowerCase(Locale.ROOT)) {
+            case "en", "english" -> "English";
+            case "vi", "vietnamese" -> "Vietnamese";
+            case "ja", "jp", "japanese" -> "Japanese";
+            default -> trimmed;
+        };
+    }
+
     private static void fail(String message) { throw new BusinessException(message, HttpStatus.BAD_REQUEST, "AI_INTERVIEW_BAD_CONFIG"); }
 
     private static IllegalStateException invalidData(String operation, Exception cause) {

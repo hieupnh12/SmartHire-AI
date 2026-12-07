@@ -13,7 +13,6 @@ import {
   BrainCircuit,
   FileText,
   Upload,
-  Plus,
   Trash2,
   Eye,
   Loader2,
@@ -26,31 +25,6 @@ import {
   Sparkles,
   Download,
 } from "lucide-react";
-
-const RAG_TEMPLATE_TITLE = "Kịch bản thực tế & Quy chuẩn kỹ thuật nội bộ";
-
-const RAG_TEMPLATE_CONTENT = `# TÀI LIỆU ĐỊNH HƯỚNG PHỎNG VẤN NỘI BỘ (MẪU CHUẨN)
-(Lưu ý: Thông tin Job, kỹ năng & mô tả JD đã được hệ thống tự động kế thừa. Bạn chỉ cần điền các tình huống thực tế và tiêu chuẩn kỹ thuật ngầm của team vào đây.)
-
-## 1. QUY CHUẨN KỸ THUẬT & RÀNG BUỘC HỆ THỐNG NỘI BỘ
-- Kiến trúc hiện tại: [Ví dụ: Microservices / Multi-Tenant Database per Tenant / Clean Architecture...]
-- Tiêu chuẩn bắt buộc: [Ví dụ: Mọi truy vấn DB phải có Index, không dùng SELECT *, xử lý Exception tập trung...]
-- Bảo mật dữ liệu: [Ví dụ: Không log PII/Token, bắt buộc validate input, chống SQL Injection...]
-
-## 2. KỊCH BẢN TÌNH HUỐNG THỰC TẾ (CASE STUDIES)
-### Tình huống 1: Bài toán xử lý đồng thời (Concurrency & Race Condition)
-- Bối cảnh thực tế: [Mô tả bài toán thực tế, ví dụ: Hai người dùng cùng đặt cùng 1 khung giờ/sản phẩm tại cùng một thời điểm.]
-- Hướng giải quyết kỳ vọng: [Ví dụ: Dùng Distributed Lock (Redis) hoặc Optimistic/Pessimistic Lock ở DB.]
-- Giải pháp không chấp nhận (Cờ đỏ): [Ví dụ: Chỉ check if/else trong code hoặc dùng synchronized cục bộ trên hệ thống đa server.]
-
-### Tình huống 2: Bài toán nghẽn hiệu năng / Tối ưu Database
-- Bối cảnh thực tế: [Ví dụ: Báo cáo hoặc tác vụ nền chạy nặng làm cạn kiệt Connection Pool của hệ thống.]
-- Hướng giải quyết kỳ vọng: [Ví dụ: Tách pool riêng cho worker, tối ưu query N+1, dùng Redis Cache hoặc Pagination.]
-
-### Tình huống 3: Xử lý sự cố Production
-- Bối cảnh thực tế: [Ví dụ: Sau khi release, CPU Database tăng vọt 100% hoặc hàng đợi Message Queue bị ứ đọng.]
-- Hướng giải quyết kỳ vọng: [Ví dụ: Kiểm tra APM/Log, xác định slow query, thiết lập Retry + Dead Letter Queue (DLQ).]
-`;
 
 async function downloadRagTemplate(jobId: number) {
   try {
@@ -79,7 +53,6 @@ export function JobKnowledgeSection({ jobId, canEdit }: JobKnowledgeSectionProps
   const askConfirm = useUiStore((s) => s.askConfirm);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [textModalOpen, setTextModalOpen] = useState(false);
   const [selectedDocId, setSelectedDocId] = useState<number | null>(null);
 
   const queryKey = ["job-knowledge", jobId];
@@ -184,16 +157,6 @@ export function JobKnowledgeSection({ jobId, canEdit }: JobKnowledgeSectionProps
                 <Upload className="size-3.5" />
               )}
               <span>{uploadMutation.isPending ? "Đang xử lý RAG…" : "Tải lên file (PDF/Word)"}</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={uploadMutation.isPending}
-              onClick={() => setTextModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--color-on-surface)] hover:bg-[var(--color-surface-container-low)] transition-colors cursor-pointer"
-            >
-              <Plus className="size-3.5" />
-              <span>Nhập văn bản trực tiếp</span>
             </button>
 
             <button
@@ -344,19 +307,6 @@ export function JobKnowledgeSection({ jobId, canEdit }: JobKnowledgeSectionProps
         </div>
       )}
 
-      {/* Modal: Nhập văn bản trực tiếp */}
-      {textModalOpen && (
-        <CreateTextModal
-          jobId={jobId}
-          isOpen={textModalOpen}
-          onClose={() => setTextModalOpen(false)}
-          onSuccess={() => {
-            setTextModalOpen(false);
-            void queryClient.invalidateQueries({ queryKey });
-          }}
-        />
-      )}
-
       {/* Modal: Xem chi tiết các chunks */}
       {selectedDocId != null && (
         <ViewChunksModal
@@ -367,133 +317,6 @@ export function JobKnowledgeSection({ jobId, canEdit }: JobKnowledgeSectionProps
         />
       )}
     </article>
-  );
-}
-
-// ── Modal: Nhập văn bản trực tiếp ─────────────────────────────────────────────
-
-interface CreateTextModalProps {
-  jobId: number;
-  isOpen: boolean;
-  onClose: () => void;
-  onSuccess: () => void;
-}
-
-function CreateTextModal({ jobId, isOpen, onClose, onSuccess }: CreateTextModalProps) {
-  const [title, setTitle] = useState("");
-  const [content, setContent] = useState("");
-
-  const mutation = useMutation({
-    mutationFn: () => knowledgeApi.createTextJobDocument(jobId, { title, content }),
-    onSuccess: (newDoc) => {
-      toast.success(`Đã lưu tài liệu tri thức: ${newDoc.title} (${newDoc.chunkCount} đoạn)`);
-      onSuccess();
-    },
-    onError: (err) => {
-      toast.error(getApiErrorMessage(err, "Không thể lưu tài liệu"));
-    },
-  });
-
-  if (!isOpen) return null;
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim() || !content.trim()) {
-      toast.warning("Vui lòng điền đầy đủ tiêu đề và nội dung");
-      return;
-    }
-    mutation.mutate();
-  };
-
-  return createPortal(
-    <div className="fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto bg-black/55 p-4 backdrop-blur-xs">
-      <div className="w-full max-w-2xl rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface)] p-6 shadow-2xl space-y-4 my-auto">
-        <div className="flex items-center justify-between border-b border-[var(--color-border-default)] pb-3">
-          <div className="flex items-center gap-2">
-            <span className="grid size-8 place-items-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-400">
-              <FileText className="size-4" />
-            </span>
-            <h3 className="text-base font-bold text-[var(--color-on-surface)]">
-              Nhập tài liệu định hướng phỏng vấn
-            </h3>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1 text-[var(--color-on-surface-variant)] hover:bg-[var(--color-surface-container)] cursor-pointer"
-          >
-            <X className="size-5" />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold text-[var(--color-on-surface)] mb-1">
-              Tiêu đề tài liệu <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="VD: Kịch bản tình huống thực tế &amp; Quy chuẩn kỹ thuật nội bộ"
-              className="w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface)] px-3.5 py-2 text-xs text-[var(--color-on-surface)] outline-hidden focus:border-[var(--color-primary)]"
-            />
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-1">
-              <label className="block text-xs font-semibold text-[var(--color-on-surface)]">
-                Nội dung văn bản (Tình huống thực tế, quy chuẩn kỹ thuật) <span className="text-red-500">*</span>
-              </label>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!title.trim()) setTitle(RAG_TEMPLATE_TITLE);
-                  setContent(RAG_TEMPLATE_CONTENT);
-                  toast.info("Đã chèn nội dung mẫu, bạn hãy chỉnh sửa cho phù hợp với team");
-                }}
-                className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300 cursor-pointer"
-              >
-                <Sparkles className="size-3" />
-                Chèn nội dung mẫu
-              </button>
-            </div>
-            <textarea
-              required
-              rows={10}
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              placeholder="Dán các tình huống bài toán thực tế, quy tắc coding hoặc kiến trúc nội bộ của công ty vào đây..."
-              className="w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface)] p-3.5 text-xs text-[var(--color-on-surface)] outline-hidden focus:border-[var(--color-primary)] font-mono leading-relaxed"
-            />
-            <p className="mt-1 text-[11px] text-[var(--color-on-surface-variant)]">
-              Hệ thống sẽ tự động bóc tách thành các đoạn (chunks ~400 từ) và lưu vector embedding để dùng khi sinh câu hỏi.
-            </p>
-          </div>
-
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--color-border-default)]">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={mutation.isPending}
-              className="rounded-xl border border-[var(--color-border-default)] px-4 py-2 text-xs font-semibold text-[var(--color-on-surface)] hover:bg-[var(--color-surface-container)] cursor-pointer"
-            >
-              Hủy
-            </button>
-            <button
-              type="submit"
-              disabled={mutation.isPending}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--color-primary)] px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[var(--color-primary-hover)] transition-colors cursor-pointer disabled:opacity-50"
-            >
-              {mutation.isPending ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-              <span>{mutation.isPending ? "Đang xử lý & nạp RAG…" : "Lưu & Nạp vào RAG"}</span>
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>,
-    document.body
   );
 }
 

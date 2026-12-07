@@ -17,4 +17,6 @@ public interface JobKnowledgeDocumentRepository extends JpaRepository<JobKnowled
     List<JobKnowledgeDocument> findApplicableForJob(@Param("jobId") Long jobId);
 
     Optional<JobKnowledgeDocument> findByIdAndJob_Id(Long id, Long jobId);
+
+    Optional<JobKnowledgeDocument> findFirstByJob_IdAndFileType(Long jobId, String fileType);
 }

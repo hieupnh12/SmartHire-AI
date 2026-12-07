@@ -515,16 +515,16 @@ export function StageQuestionsSection({
               disabled={busy || unapprovePending}
               onClick={() => {
                 askConfirm({
-                  title: "Mở khóa đề phỏng vấn?",
-                  description: "Mở khóa đề thi để bạn có thể thêm, sửa, xóa hoặc sinh lại câu hỏi. Trong thời gian mở khóa, ứng viên sẽ tạm thời không thể bắt đầu làm bài.",
-                  confirmLabel: "Mở khóa đề thi",
+                  title: "Chỉnh sửa lại đề phỏng vấn?",
+                  description: "Hủy trạng thái đã duyệt để bạn có thể thêm, sửa, xóa hoặc sinh lại câu hỏi. Trong thời gian chỉnh sửa, ứng viên sẽ tạm thời không thể bắt đầu làm bài.",
+                  confirmLabel: "Chỉnh sửa lại đề",
                   onConfirm: async () => { await onUnapprove(); },
                 });
               }}
               className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-amber-300 bg-white px-3.5 py-2 text-xs font-semibold text-amber-800 shadow-2xs hover:bg-amber-50 transition-colors disabled:opacity-50 cursor-pointer dark:bg-slate-900 dark:border-amber-800 dark:text-amber-300"
             >
               <LockKeyhole className="size-3.5" />
-              <span>{unapprovePending ? "Đang mở…" : "Mở khóa đề thi"}</span>
+              <span>{unapprovePending ? "Đang xử lý…" : "Chỉnh sửa lại đề"}</span>
             </button>
           )}
         </div>
@@ -1019,29 +1019,68 @@ function QuestionItem({
             )}
 
             {/* Keypoints Preview for RAG */}
-            {question.keyPoints && question.keyPoints.length > 0 && (
-              <div className="mt-3 rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3 dark:border-emerald-900/60 dark:bg-emerald-950/20">
-                <div className="flex items-center justify-between text-xs font-semibold text-emerald-900 dark:text-emerald-200">
-                  <div className="flex items-center gap-1.5">
-                    <CheckCircle2 className="size-3.5 text-emerald-600" />
-                    <span>Ý chính đối soát RAG ({question.keyPoints.length} tiêu chí đánh giá):</span>
+            {question.keyPoints && question.keyPoints.length > 0 && (() => {
+              let evalKeyPoints: Array<{ index?: number; score?: number }> = [];
+              try {
+                const parsed = JSON.parse(answer?.feedback?.evaluationJson ?? "{}");
+                if (Array.isArray(parsed.keyPoints)) evalKeyPoints = parsed.keyPoints;
+              } catch {
+                /* ignore */
+              }
+              const hasEval = evalKeyPoints.length > 0;
+              return (
+                <div className="mt-3 rounded-xl border border-slate-200/90 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-900/40">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-800 dark:text-slate-200">
+                    <div className="flex items-center gap-1.5">
+                      <CheckCircle2 className="size-3.5 text-emerald-600" />
+                      <span>Ý chính đối soát RAG ({question.keyPoints.length} tiêu chí đánh giá):</span>
+                    </div>
                   </div>
+                  <ul className="mt-2 space-y-1.5 text-xs">
+                    {question.keyPoints.map((kp, i) => {
+                      const matchedEval = evalKeyPoints.find((e) => e.index === i) ?? evalKeyPoints[i];
+                      const kpScore = matchedEval?.score;
+                      const covered = kpScore != null && kpScore >= 50;
+                      const missed = kpScore != null && kpScore < 50;
+                      return (
+                        <li
+                          key={i}
+                          className={cn(
+                            "flex items-start gap-2 rounded-lg border px-2.5 py-1.5",
+                            covered
+                              ? "border-emerald-300 bg-emerald-50/90 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100"
+                              : missed
+                                ? "border-rose-300 bg-rose-50/90 text-rose-950 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-100"
+                                : "border-transparent text-slate-700 dark:text-slate-300"
+                          )}
+                        >
+                          {hasEval && kpScore != null ? (
+                            <span
+                              className={cn(
+                                "mt-0.5 inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[10px] font-bold",
+                                covered
+                                  ? "bg-emerald-600 text-white"
+                                  : "bg-rose-600 text-white"
+                              )}
+                            >
+                              {covered ? "Đạt" : "Thiếu"}
+                            </span>
+                          ) : (
+                            <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-emerald-500" />
+                          )}
+                          <span className="flex-1 font-normal leading-relaxed">{kp.point}</span>
+                          {kp.target && (
+                            <span className="shrink-0 rounded-md bg-white border border-slate-200 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-300">
+                              {kp.target}
+                            </span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
                 </div>
-                <ul className="mt-2 space-y-1.5 text-xs">
-                  {question.keyPoints.map((kp, i) => (
-                    <li key={i} className="flex items-start gap-2 text-slate-700 dark:text-slate-300">
-                      <span className="mt-1 size-1.5 shrink-0 rounded-full bg-emerald-500" />
-                      <span className="flex-1 font-normal leading-relaxed">{kp.point}</span>
-                      {kp.target && (
-                        <span className="shrink-0 rounded-md bg-white border border-slate-200 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600 dark:bg-slate-900 dark:border-slate-700 dark:text-slate-300">
-                          {kp.target}
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+              );
+            })()}
           </div>
           {editable && !(planned && mcq) && (
             <div className="flex shrink-0 items-center gap-1.5">
@@ -1157,12 +1196,12 @@ function FeedbackView({ feedback, answer }: { feedback: AiFeedback | null; answe
           </p>
           <p className="whitespace-pre-wrap leading-relaxed text-slate-700 dark:text-slate-300">{feedback.feedbackText}</p>
           {feedback.strengths && (
-            <p className="text-emerald-700 dark:text-emerald-400">
+            <p className="rounded-lg border border-emerald-300 bg-emerald-50/90 px-2.5 py-1.5 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
               <strong>{t("recruiter.interviews.ai.detail.questionsSection.strengthsLabel")}</strong> {feedback.strengths}
             </p>
           )}
           {feedback.weaknesses && (
-            <p className="text-amber-700 dark:text-amber-400">
+            <p className="rounded-lg border border-rose-300 bg-rose-50/90 px-2.5 py-1.5 text-rose-900 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-200">
               <strong>{t("recruiter.interviews.ai.detail.questionsSection.weaknessesLabel")}</strong> {feedback.weaknesses}
             </p>
           )}

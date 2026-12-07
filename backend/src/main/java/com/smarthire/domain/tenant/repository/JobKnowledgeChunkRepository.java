@@ -14,6 +14,12 @@ public interface JobKnowledgeChunkRepository extends JpaRepository<JobKnowledgeC
 
     List<JobKnowledgeChunk> findByJobIsNull();
 
+    @Query("SELECT c FROM JobKnowledgeChunk c JOIN FETCH c.document WHERE c.job.id = :jobId OR c.job IS NULL")
+    List<JobKnowledgeChunk> findApplicableChunks(@Param("jobId") Long jobId);
+
+    @Query("SELECT c FROM JobKnowledgeChunk c JOIN FETCH c.document WHERE c.job IS NULL")
+    List<JobKnowledgeChunk> findCompanyWideChunks();
+
     @Query("SELECT c FROM JobKnowledgeChunk c JOIN FETCH c.document WHERE (c.job.id = :jobId OR c.job IS NULL) AND c.embeddingJson IS NOT NULL")
     List<JobKnowledgeChunk> findApplicableChunksWithEmbedding(@Param("jobId") Long jobId);
 

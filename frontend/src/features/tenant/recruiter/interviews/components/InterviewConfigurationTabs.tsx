@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { BrainCircuit, ClipboardList, RotateCcw, Save, Scale, Settings2, ShieldCheck } from "lucide-react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, BrainCircuit, ChevronDown, ClipboardList, RotateCcw, Save, Scale, Settings2, ShieldCheck } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { aiInterviewApi } from "@/api/tenant/aiInterviewApi";
+import { knowledgeApi } from "@/api/tenant/knowledgeApi";
 import { type AiInterviewConfig, type InterviewProcessConfig } from "@/api/types/aiInterview";
 import { AssessmentError, FieldError, assessmentInput, assessmentMuted } from "@/components/ux/assessmentUi";
 import { useT } from "@/i18n";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
+import { toast } from "@/stores/toastStore";
 import { createAiInterviewConfigSchema, toFormValues, toRequest, type ConfigValues } from "../utils/aiInterviewConfigSchema";
 import { ExerciseStructureConfigurator } from "./ExerciseStructureConfigurator";
 import {
@@ -90,19 +92,45 @@ export function InterviewConfigurationTabs({
       form.reset(toFormValues(saved));
       if (saved.policy?.processes) { processesRef.current = saved.policy.processes; setProcesses(saved.policy.processes); }
       setExerciseDirty(false);
-      setSaveMessage(t("recruiter.interviews.ai.configTabs.savedSuccess"));
+      const msg = t("recruiter.interviews.ai.configTabs.savedSuccess");
+      setSaveMessage(msg);
+      toast.success(msg);
       void client.invalidateQueries({ queryKey: ["ai-interview-config", jobId] });
       void client.invalidateQueries({ queryKey: queryKeys.aiInterviews.byJob(jobId) });
     },
-    onError: () => setSaveMessage(t("recruiter.interviews.ai.configTabs.saveError")),
+    onError: () => {
+      const msg = t("recruiter.interviews.ai.configTabs.saveError");
+      setSaveMessage(msg);
+      toast.error(msg);
+    },
   });
 
   const busy = save.isPending;
+  const aiEnabled = form.watch("enabled");
   const availabilityMode = form.watch("policy.availability.mode");
   const startDelayHours = form.watch("policy.availability.startDelayHours");
   const completionWindowHours = form.watch("policy.availability.completionWindowHours");
   const vectorWeight = form.watch("policy.hybridScoring.vectorWeight") ?? 40;
   const llmWeight = form.watch("policy.hybridScoring.llmWeight") ?? 60;
+  const similarityThreshold = form.watch("policy.hybridScoring.similarityThreshold") ?? 0.65;
+
+  const { data: jobKnowledgeDocs, isFetched: jobKnowledgeFetched } = useQuery({
+    queryKey: ["job-knowledge", jobId],
+    queryFn: () => knowledgeApi.listJobKnowledge(jobId),
+    enabled: tab === "general" && vectorWeight > 0,
+    staleTime: 60_000,
+  });
+  const { data: companyKnowledgeDocs, isFetched: companyKnowledgeFetched } = useQuery({
+    queryKey: ["company-knowledge"],
+    queryFn: () => knowledgeApi.listCompanyKnowledge(),
+    enabled: tab === "general" && vectorWeight > 0,
+    staleTime: 60_000,
+  });
+  const processedRagDocsCount =
+    (jobKnowledgeDocs?.filter((d) => d.status === "PROCESSED").length ?? 0) +
+    (companyKnowledgeDocs?.filter((d) => d.status === "PROCESSED").length ?? 0);
+  const showNoRagDocsWarning =
+    vectorWeight > 0 && jobKnowledgeFetched && companyKnowledgeFetched && processedRagDocsCount === 0;
 
   function updateHybridWeights(nextVector: number) {
     const clamped = Math.max(0, Math.min(100, Math.round(Number.isFinite(nextVector) ? nextVector : 40)));
@@ -119,8 +147,15 @@ export function InterviewConfigurationTabs({
       ? { ...process, config: { ...(process.config ?? {}), [key]: value } } : process));
   }
 
+  function applyCriteriaPreset(weights: Record<string, number>) {
+    updateProcesses(processes.map(process => process.key === "COMMUNICATION"
+      ? { ...process, config: { ...(process.config ?? {}), ...weights } } : process));
+  }
+
   function submitInvalid(errors: FieldErrors<ConfigValues>) {
-    setSaveMessage(firstValidationMessage(errors) ?? t("recruiter.interviews.ai.configTabs.invalidConfigFallback"));
+    const msg = firstValidationMessage(errors) ?? t("recruiter.interviews.ai.configTabs.invalidConfigFallback");
+    setSaveMessage(msg);
+    toast.error(msg);
   }
 
   return (
@@ -189,20 +224,31 @@ export function InterviewConfigurationTabs({
 
       {tab === "general" && (
         <div role="tabpanel" className="space-y-5">
-          <Intro
-            title={t("recruiter.interviews.ai.configTabs.introTitle")}
-            description={t("recruiter.interviews.ai.configTabs.introDesc")}
-          />
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 text-[11px] font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-300">
+            <span className="text-slate-400">Trình tự cấu hình:</span>
+            <span className="rounded-md bg-white px-2 py-0.5 border border-slate-200 dark:bg-slate-900 dark:border-slate-700">1. Thiết lập phiên</span>
+            <span className="text-slate-300">→</span>
+            <span className="rounded-md bg-white px-2 py-0.5 border border-slate-200 dark:bg-slate-900 dark:border-slate-700">2. Chọn kỹ năng</span>
+            <span className="text-slate-300">→</span>
+            <span className="rounded-md bg-white px-2 py-0.5 border border-slate-200 dark:bg-slate-900 dark:border-slate-700">3. Tiêu chí &amp; Trọng tâm</span>
+            <span className="text-slate-300">→</span>
+            <span className="rounded-md bg-white px-2 py-0.5 border border-slate-200 dark:bg-slate-900 dark:border-slate-700">4. Cơ chế chấm điểm</span>
+          </div>
 
           <fieldset className={card}>
             <legend className="px-1 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-              {t("recruiter.interviews.ai.configTabs.sessionSettingsLegend")}
+              Bước 1 · {t("recruiter.interviews.ai.configTabs.sessionSettingsLegend")}
             </legend>
-            <label className="mb-2 flex min-h-10 items-center gap-3 text-xs font-semibold text-slate-800 dark:text-slate-200">
+            <label className="mb-2 flex min-h-10 items-center gap-3 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer">
               <input type="checkbox" className="size-4 accent-[var(--color-primary)] rounded cursor-pointer" {...form.register("enabled")} disabled={busy} />
               {t("recruiter.interviews.ai.configTabs.enableAiInterview")}
             </label>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {!aiEnabled && (
+              <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+                AI Interview đang tắt cho Job này. Bật checkbox trên để chỉnh sửa các thông số phiên và tiêu chí chấm điểm.
+              </div>
+            )}
+            <div className={cn("grid gap-4 sm:grid-cols-2", !aiEnabled && "opacity-50 pointer-events-none select-none")}>
               <Field label={t("recruiter.interviews.ai.configTabs.passingScoreLabel")} error={form.formState.errors.passingScore?.message}>
                 <input className={assessmentInput} type="number" min={0} max={100} {...form.register("passingScore")} />
               </Field>
@@ -233,9 +279,6 @@ export function InterviewConfigurationTabs({
                   </Field>
                 </>
               )}
-              <Field label={t("recruiter.interviews.ai.configTabs.maxAttemptsLabel")}>
-                <input className={assessmentInput} type="number" min={1} max={5} {...form.register("policy.maxAttempts")} />
-              </Field>
             </div>
             {availabilityMode === "RELATIVE" && (
               <p role="status" className={assessmentMuted}>
@@ -250,13 +293,81 @@ export function InterviewConfigurationTabs({
             )}
           </fieldset>
 
-          <fieldset className={card}>
+          <div className={cn("space-y-5", !aiEnabled && "opacity-50 pointer-events-none select-none")}>
+          <fieldset className={card} disabled={!aiEnabled || busy}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <legend className="px-1 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                Bước 2 · {t("recruiter.interviews.ai.configTabs.jobSkillsLegend")}
+              </legend>
+              {(jobSkills ?? []).length > 0 && (
+                <div className="flex items-center gap-2 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => form.setValue("policy.selectedSkills", [...jobSkills], { shouldDirty: true })}
+                    className="font-semibold text-[var(--color-primary)] hover:underline cursor-pointer"
+                  >
+                    Chọn tất cả
+                  </button>
+                  <span className="text-slate-300 dark:text-slate-700">|</span>
+                  <button
+                    type="button"
+                    onClick={() => form.setValue("policy.selectedSkills", [], { shouldDirty: true })}
+                    className="font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:underline cursor-pointer"
+                  >
+                    Bỏ chọn
+                  </button>
+                </div>
+              )}
+            </div>
+            {(jobSkills ?? []).length === 0 ? (
+              <p className={assessmentMuted}>
+                Job hiện chưa gắn kỹ năng nào. AI sẽ tạo câu hỏi dựa trên Mô tả công việc (JD) và Trọng tâm phỏng vấn.
+              </p>
+            ) : (
+            <div className="flex flex-wrap gap-2">
+              {(jobSkills ?? []).map(skill => (
+                <label
+                  key={skill}
+                  className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-all hover:bg-slate-50 has-[:checked]:border-[var(--color-primary)] has-[:checked]:bg-[var(--color-primary-soft)] has-[:checked]:text-[var(--color-primary-hover)] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                >
+                  <input
+                    type="checkbox"
+                    className="accent-[var(--color-primary)] rounded"
+                    checked={(form.watch("policy.selectedSkills") ?? []).includes(skill)}
+                    onChange={() => {
+                      const selected = form.getValues("policy.selectedSkills") ?? [];
+                      form.setValue("policy.selectedSkills", selected.includes(skill) ? selected.filter(item => item !== skill) : [...selected, skill], { shouldDirty: true });
+                    }}
+                  />
+                  {skill}
+                </label>
+              ))}
+            </div>
+            )}
+          </fieldset>
+
+          <fieldset className={card} disabled={!aiEnabled || busy}>
             <legend className="px-1 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-              {t("recruiter.interviews.ai.configTabs.criteriaLegend")}
+              Bước 3 · {t("recruiter.interviews.ai.configTabs.criteriaLegend")}
             </legend>
-            <p className={assessmentMuted}>
-              {t("recruiter.interviews.ai.configTabs.criteriaDesc")}
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-medium text-slate-500">Gợi ý nhanh:</span>
+              {[
+                { label: "Cân bằng (25/25/25/25)", weights: { technicalKnowledgeWeight: 25, problemSolvingWeight: 25, reasoningWeight: 25, communicationWeight: 25 } },
+                { label: "Kỹ thuật sâu (40/30/20/10)", weights: { technicalKnowledgeWeight: 40, problemSolvingWeight: 30, reasoningWeight: 20, communicationWeight: 10 } },
+                { label: "Giao tiếp trọng tâm (20/20/20/40)", weights: { technicalKnowledgeWeight: 20, problemSolvingWeight: 20, reasoningWeight: 20, communicationWeight: 40 } },
+              ].map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  disabled={!aiEnabled || busy}
+                  onClick={() => applyCriteriaPreset(preset.weights)}
+                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 cursor-pointer"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
             <div className="grid gap-4 sm:grid-cols-2">
               {criteria.map(criterion => (
                 <div key={criterion.key} className="space-y-1">
@@ -295,17 +406,13 @@ export function InterviewConfigurationTabs({
                 onChange={event => updateAssessment("assessmentFocus", event.target.value)}
               />
             </Field>
-            <p className={assessmentMuted}>{t("recruiter.interviews.ai.configTabs.assessmentFocusHint")}</p>
           </fieldset>
 
           <fieldset className={card}>
             <legend className="px-1 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
               <Scale className="size-3.5 text-[var(--color-primary)]" />
-              <span>Cơ chế Chấm điểm Hybrid (Vector RAG vs LLM)</span>
+              <span>Bước 4 · Cơ chế Chấm điểm Hybrid (Vector RAG vs LLM)</span>
             </legend>
-            <p className={assessmentMuted}>
-              Điều chỉnh tỷ trọng kết hợp giữa điểm đối soát ngữ nghĩa từ tài liệu RAG nội bộ (Vector Cosine Similarity) và điểm đánh giá lập luận chuyên sâu của mô hình LLM.
-            </p>
             <div className="space-y-4 rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/40">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
                 <span className="inline-flex items-center gap-1.5 text-indigo-700 dark:text-indigo-400">
@@ -381,14 +488,76 @@ export function InterviewConfigurationTabs({
                   </button>
                 ))}
               </div>
+
+              {vectorWeight > 0 && (
+                <div className="space-y-2 rounded-xl border border-slate-200/80 bg-white/80 p-3 dark:border-slate-800 dark:bg-slate-900/60">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                      Ngưỡng tương đồng ngữ nghĩa (Cosine Similarity)
+                    </span>
+                    <span className="rounded-md bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                      {similarityThreshold.toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {[
+                      { value: 0.55, title: "Linh hoạt (0.55)", desc: "Phù hợp phỏng vấn giọng nói (STT), chấp nhận diễn đạt tự nhiên & từ đồng nghĩa." },
+                      { value: 0.65, title: "Cân bằng (0.65)", desc: "Mức mặc định khuyến nghị cho đa số vị trí tuyển dụng." },
+                      { value: 0.75, title: "Khắt khe (0.75)", desc: "Yêu cầu bám sát thuật ngữ chuyên môn và quy chuẩn kỹ thuật." },
+                    ].map((opt) => {
+                      const active = Math.abs(similarityThreshold - opt.value) < 0.01;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            form.setValue("policy.hybridScoring.similarityThreshold", opt.value, {
+                              shouldDirty: true,
+                              shouldValidate: true,
+                            })
+                          }
+                          className={cn(
+                            "rounded-xl border p-2.5 text-left transition-colors cursor-pointer",
+                            active
+                              ? "border-[var(--color-primary)] bg-[var(--color-primary-soft)]/60 text-[var(--color-on-surface)]"
+                              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                          )}
+                        >
+                          <p className="text-xs font-bold">{opt.title}</p>
+                          <p className="mt-0.5 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                            {opt.desc}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {showNoRagDocsWarning && (
+                <div className="flex items-start gap-2.5 rounded-xl border border-amber-200/80 bg-amber-50/70 p-3 text-[11px] leading-relaxed text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                  <div>
+                    <p className="font-semibold">Job và Công ty hiện chưa có tài liệu RAG nội bộ nào ở trạng thái sẵn sàng.</p>
+                    <p className="mt-0.5 text-amber-800/90 dark:text-amber-300/90">
+                      Hệ thống vẫn sinh câu hỏi và chấm điểm dựa trên JD, Job Skills và Key Points câu hỏi (tự fallback 100% sang LLM nếu câu hỏi chưa có Key Points). Để khai thác ngữ cảnh nội bộ, hãy tải lên tài liệu kiến thức cho Job hoặc Công ty.
+                    </p>
+                  </div>
+                </div>
+              )}
             </div>
           </fieldset>
 
-          <fieldset className={card}>
-            <legend className="px-1 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-              <ShieldCheck className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>Thước đo Chấm điểm LLM (Score Anchors &amp; Quy tắc đánh giá)</span>
-            </legend>
+          <details className="group rounded-xl border border-slate-200/80 bg-slate-50/40 p-4 dark:border-slate-800 dark:bg-slate-900/40">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+              <span className="flex items-center gap-1.5">
+                <ShieldCheck className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>Thước đo Chấm điểm LLM (Score Anchors &amp; Quy tắc đánh giá)</span>
+              </span>
+              <ChevronDown className="size-4 text-slate-400 transition-transform group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <div className="mt-3 space-y-3">
             <p className={assessmentMuted}>
               Hệ thống chấm điểm LLM tuân thủ nghiêm ngặt khung thang điểm chuẩn (0–100) và nguyên tắc kiểm chứng bằng chứng dưới đây:
             </p>
@@ -437,32 +606,9 @@ export function InterviewConfigurationTabs({
                 <li><strong>Không dùng thông tin CV để bù điểm:</strong> Chỉ chấm điểm dựa trên nội dung thực sự trả lời trong buổi phỏng vấn; không đánh giá giọng vùng miền hay phong thái cá nhân.</li>
               </ul>
             </div>
-          </fieldset>
-
-          <fieldset className={card}>
-            <legend className="px-1 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-              {t("recruiter.interviews.ai.configTabs.jobSkillsLegend")}
-            </legend>
-            <div className="flex flex-wrap gap-2">
-              {(jobSkills ?? []).map(skill => (
-                <label
-                  key={skill}
-                  className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-all hover:bg-slate-50 has-[:checked]:border-[var(--color-primary)] has-[:checked]:bg-[var(--color-primary-soft)] has-[:checked]:text-[var(--color-primary-hover)] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-                >
-                  <input
-                    type="checkbox"
-                    className="accent-[var(--color-primary)] rounded"
-                    checked={(form.watch("policy.selectedSkills") ?? []).includes(skill)}
-                    onChange={() => {
-                      const selected = form.getValues("policy.selectedSkills") ?? [];
-                      form.setValue("policy.selectedSkills", selected.includes(skill) ? selected.filter(item => item !== skill) : [...selected, skill], { shouldDirty: true });
-                    }}
-                  />
-                  {skill}
-                </label>
-              ))}
             </div>
-          </fieldset>
+          </details>
+          </div>
         </div>
       )}
 
@@ -520,15 +666,6 @@ function firstValidationMessage(errors: FieldErrors<ConfigValues>): string | und
 }
 
 const card = "space-y-4 rounded-xl border border-slate-200/80 bg-slate-50/40 p-5 dark:border-slate-800 dark:bg-slate-900/40";
-
-function Intro({ title, description }: { title: string; description: string }) {
-  return (
-    <div className="rounded-xl border border-[var(--color-primary)]/20 bg-[var(--color-primary-subtle)]/70 p-4">
-      <p className="text-xs font-bold text-slate-900 dark:text-slate-100">{title}</p>
-      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">{description}</p>
-    </div>
-  );
-}
 
 function TabButton({ active, label, icon: Icon, onClick }: { active: boolean; label: string; icon: typeof Settings2; onClick: () => void }) {
   return (

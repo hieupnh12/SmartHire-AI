@@ -53,6 +53,7 @@ export function createAiInterviewConfigSchema(t: TranslateFn = globalT) {
       hybridScoring: z.object({
         vectorWeight: z.coerce.number().int().min(0).max(100),
         llmWeight: z.coerce.number().int().min(0).max(100),
+        similarityThreshold: z.coerce.number().min(0.3).max(0.95).optional(),
       }).optional(),
     }),
   }).superRefine((value, ctx) => {
@@ -161,8 +162,9 @@ export function toFormValues(config: AiInterviewConfig): ConfigValues {
         ? {
             vectorWeight: rawPolicy.hybridScoring.vectorWeight ?? 40,
             llmWeight: rawPolicy.hybridScoring.llmWeight ?? 60,
+            similarityThreshold: rawPolicy.hybridScoring.similarityThreshold ?? 0.65,
           }
-        : { vectorWeight: 40, llmWeight: 60 },
+        : { vectorWeight: 40, llmWeight: 60, similarityThreshold: 0.65 },
     },
   };
 }

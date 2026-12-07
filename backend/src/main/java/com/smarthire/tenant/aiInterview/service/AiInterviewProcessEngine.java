@@ -174,7 +174,7 @@ public class AiInterviewProcessEngine {
         var common = request.putObject("commonConfiguration");
         common.put("durationMinutes", policy.durationMinutes()); common.set("weights", mapper.valueToTree(policy.weights()));
         common.set("selectedSkills", mapper.valueToTree(policy.selectedSkills()));
-        request.put("language", run.getProcessKey().equals("COMMUNICATION") ? config.get("language").toString() : "Vietnamese");
+        request.put("language", config.containsKey("language") ? config.get("language").toString() : InterviewPolicies.language(interview));
         if (run.getProcessKey().equals("PRACTICAL_EXPERIENCE") && !InterviewProcessSettings.bool(config, "verifyAgainstCV", true))
             request.remove("candidateEvidence");
 
@@ -240,9 +240,9 @@ public class AiInterviewProcessEngine {
                 if (!point.path("index").isIntegralNumber() || index < 0 || index >= entries.size() || !seen.add(index)
                         || !value.isNumber() || value.decimalValue().compareTo(BigDecimal.ZERO) < 0 || value.decimalValue().compareTo(BigDecimal.valueOf(100)) > 0)
                     throw new IllegalStateException("Invalid process evaluation score");
-                if (!evidence.isBlank() && written.contains(evidence)) total = total.add(value.decimalValue());
+                if (containsNormalized(written, evidence)) total = total.add(value.decimalValue());
             }
-            score = total.divide(BigDecimal.valueOf(entries.size()), 2, java.math.RoundingMode.HALF_UP);
+            score = entries.isEmpty() ? BigDecimal.ZERO : total.divide(BigDecimal.valueOf(entries.size()), 2, java.math.RoundingMode.HALF_UP);
             if (choice) score = accuracy.multiply(new BigDecimal("0.7")).add(score.multiply(new BigDecimal("0.3")));
             for (String field : List.of("feedback", "strengths", "weaknesses")) result.put(field, InterviewProcessQuestions.text(graded, field, 10000));
             result.set("keyPoints", entries);
@@ -252,7 +252,7 @@ public class AiInterviewProcessEngine {
                     var row = criteria.path(key); var value = row.path("score"); String quote = row.path("evidence").asText("");
                     if (!value.isNumber() || value.decimalValue().signum() < 0 || value.decimalValue().compareTo(BigDecimal.valueOf(100)) > 0)
                         throw new IllegalStateException("Invalid Communication criterion score");
-                    BigDecimal verified = !quote.isBlank() && written.contains(quote) ? value.decimalValue() : BigDecimal.ZERO;
+                    BigDecimal verified = containsNormalized(written, quote) ? value.decimalValue() : BigDecimal.ZERO;
                     scores.put(key, verified); sum = sum.add(verified);
                 }
                 score = sum.divide(BigDecimal.valueOf(4), 2, java.math.RoundingMode.HALF_UP);
@@ -302,6 +302,13 @@ public class AiInterviewProcessEngine {
         run.setReportJson("{\"completedQuestions\":" + run.getMainQuestionCompleted() + "}");
         activity.record(interview, "PROCESS_COMPLETED", run.getProcessKey());
         generateNextPending(interview);
+    }
+
+    public static boolean containsNormalized(String haystack, String needle) {
+        if (haystack == null || needle == null || needle.isBlank()) return false;
+        String h = haystack.replaceAll("\\s+", " ").trim().toLowerCase(java.util.Locale.ROOT);
+        String n = needle.replaceAll("\\s+", " ").trim().toLowerCase(java.util.Locale.ROOT);
+        return !n.isEmpty() && h.contains(n);
     }
 
 }

@@ -26,19 +26,26 @@ public class AiInterviewEvaluationService {
     static final int QUESTION_BATCH = 10;
     static final int EVALUATION_BATCH = 10;
     private static final Set<String> QUESTION_TYPES = Set.of("TECHNICAL", "SITUATIONAL", "BEHAVIORAL");
-    private static final String GENERATE_INSTRUCTION = "Generate exactly questionCount Vietnamese interview questions for"
-            + " this job, based on jobDescription, responsibilities, requirements and jobSkills (and candidateEvidence when"
-            + " present). Mostly TECHNICAL questions on the required skills; some SITUATIONAL or BEHAVIORAL questions about"
-            + " applying them in this role are allowed. Never repeat or paraphrase any item of alreadyAskedQuestions."
-            + " Return {\"questions\":[{\"questionText\":\"...\",\"questionType\":\"TECHNICAL|SITUATIONAL|BEHAVIORAL\"}]}."
-            + " Do not include answers.";
-    private static final String REFERENCE_FORMAT = "referenceAnswer: a concise correct model answer in Vietnamese; keyPoints: 3-6 items"
-            + " {\"point\":\"one specific idea a correct answer must contain\",\"target\":\"...\"}. When the question has a rubric,"
-            + " target must be exactly one of its competencies or skills and every competency and skill needs at least one key point;"
-            + " without a rubric omit target.";
-    private static final String REFERENCE_INSTRUCTION = "Write the answer key for every supplied interview question before any"
-            + " candidate answer is seen. " + REFERENCE_FORMAT
-            + " Return {\"references\":[{\"questionId\":1,\"referenceAnswer\":\"...\",\"keyPoints\":[{\"point\":\"...\",\"target\":\"...\"}]}]}.";
+    private static String generateInstruction(String language) {
+        return "Generate exactly questionCount " + language + " interview questions for"
+                + " this job, based on jobDescription, responsibilities, requirements and jobSkills (and candidateEvidence when"
+                + " present). All questionText MUST be written in " + language + ", regardless of the language of jobDescription"
+                + " or candidateEvidence. Mostly TECHNICAL questions on the required skills; some SITUATIONAL or BEHAVIORAL questions about"
+                + " applying them in this role are allowed. Never repeat or paraphrase any item of alreadyAskedQuestions."
+                + " Return {\"questions\":[{\"questionText\":\"...\",\"questionType\":\"TECHNICAL|SITUATIONAL|BEHAVIORAL\"}]}."
+                + " Do not include answers.";
+    }
+    private static String referenceFormat(String language) {
+        return "referenceAnswer: a concise correct model answer in " + language + "; keyPoints: 3-6 items in " + language
+                + " {\"point\":\"one specific idea a correct answer must contain\",\"target\":\"...\"}. When the question has a rubric,"
+                + " target must be exactly one of its competencies or skills and every competency and skill needs at least one key point;"
+                + " without a rubric omit target.";
+    }
+    private static String referenceInstruction(String language) {
+        return "Write the answer key for every supplied interview question before any"
+                + " candidate answer is seen. " + referenceFormat(language)
+                + " Return {\"references\":[{\"questionId\":1,\"referenceAnswer\":\"...\",\"keyPoints\":[{\"point\":\"...\",\"target\":\"...\"}]}]}.";
+    }
     private static final String EVALUATE_INSTRUCTION = "Grade each answer strictly against its rubric.referenceAnswer and"
             + " rubric.keyPoints (index = 0-based position in rubric.keyPoints). For every key point give score 0-100 for how"
             + " correctly and completely the answer covers it, and evidence: an exact quote copied verbatim from the answer."
@@ -68,10 +75,16 @@ public class AiInterviewEvaluationService {
     private final com.smarthire.tenant.applicant.service.ApplicationClosureService closures;
     private final RankingDataRepository rankingData;
     private InterviewRagService ragService;
+    private com.smarthire.tenant.knowledge.service.JobKnowledgeService jobKnowledgeService;
 
     @Autowired(required = false)
     public void setRagService(InterviewRagService ragService) {
         this.ragService = ragService;
+    }
+
+    @Autowired(required = false)
+    public void setJobKnowledgeService(com.smarthire.tenant.knowledge.service.JobKnowledgeService jobKnowledgeService) {
+        this.jobKnowledgeService = jobKnowledgeService;
     }
 
     public AiInterviewEvaluationService(AiInterviewRepository interviews, AiQuestionRepository questions,
@@ -121,7 +134,7 @@ public class AiInterviewEvaluationService {
             } else if (phase == AiInterviewStatus.GENERATING) generate(interview);
             else evaluate(interview);
             interview.setErrorMessage(null);
-        } catch (IllegalStateException | com.smarthire.common.exception.BusinessException ex) {
+        } catch (RuntimeException ex) {
             interview.setStatus(AiInterviewStatus.ERROR);
             interview.setErrorMessage(ex instanceof AiInterviewClient.ProviderException ? ex.getMessage()
                     : "Không thể xử lý AI Interview. Kiểm tra cấu hình và thử lại.");
@@ -174,15 +187,17 @@ public class AiInterviewEvaluationService {
         var data = context(interview.getApplication());
         List<AiQuestion> generated = new ArrayList<>();
         Set<String> seen = new HashSet<>();
+        String language = InterviewPolicies.language(interview);
         int maxCalls = (target + QUESTION_BATCH - 1) / QUESTION_BATCH + 2;
         for (int call = 1; generated.size() < target && call <= maxCalls; call++) {
             int need = Math.min(QUESTION_BATCH, target - generated.size());
             var request = data.deepCopy();
             request.put("questionCount", need);
+            request.put("language", language);
             var asked = request.putArray("alreadyAskedQuestions");
             generated.forEach(q -> asked.add(q.getQuestionText()));
             int added = 0;
-            JsonNode output = ai.generate(GENERATE_INSTRUCTION, request);
+            JsonNode output = ai.generate(generateInstruction(language), request);
             log.info("AI interview {} generation call {} completed", interview.getId(), call);
             for (JsonNode row : output.path("questions")) {
                 if (added == need) break;
@@ -219,14 +234,20 @@ public class AiInterviewEvaluationService {
             return;
         }
 
+        String language = InterviewPolicies.language(interview);
         int target = Math.clamp(interview.getApplication().getJob().getAiInterviewQuestionCount(), MIN_QUESTIONS, MAX_QUESTIONS);
         var data = context(interview.getApplication());
         var request = data.deepCopy();
         request.put("questionCount", target);
+        request.put("language", language);
+        InterviewRagService.attachCompanyKnowledgeContext(request, interview, jobKnowledgeService,
+                String.join(" ", InterviewPolicies.config(interview).policy().selectedSkills()), 4);
 
-        String prompt = "Generate exactly questionCount Vietnamese job interview questions for this role conversation. "
+        String prompt = "Generate exactly questionCount " + language + " job interview questions for this role conversation. "
+                + "All questionText, referenceAnswer, and keyPoints MUST be written in " + language + ", regardless of the language of jobDescription or companyKnowledgeContext. "
+                + "When companyKnowledgeContext is present, ground questions, referenceAnswer, and keyPoints in the supplied internal company knowledge. "
                 + "For each question, provide questionText, questionType (TECHNICAL, SITUATIONAL, or BEHAVIORAL), "
-                + "referenceAnswer (a concise correct model answer in Vietnamese), and keyPoints (3 to 5 items with point and target). "
+                + "referenceAnswer (a concise correct model answer in " + language + "), and keyPoints (3 to 5 items in " + language + " with point and target). "
                 + "Return JSON: {\"questions\":[{\"questionText\":\"...\",\"questionType\":\"TECHNICAL\",\"referenceAnswer\":\"...\",\"keyPoints\":[{\"point\":\"...\",\"target\":\"TECHNICAL_KNOWLEDGE\"}]}]}.";
 
         try {
@@ -288,14 +309,20 @@ public class AiInterviewEvaluationService {
         request.put("replacedQuestionOrder", targetQuestion.getQuestionOrder());
         request.put("replacedQuestionText", targetQuestion.getQuestionText());
         request.put("replacedQuestionType", targetQuestion.getQuestionType());
+        String language = InterviewPolicies.language(interview);
+        request.put("language", language);
+        InterviewRagService.attachCompanyKnowledgeContext(request, interview, jobKnowledgeService,
+                targetQuestion.getQuestionText(), 4);
 
-        String prompt = "Generate exactly 1 new replacement Vietnamese job interview question for position #" + (targetQuestion.getQuestionOrder() + 1) + ". "
+        String prompt = "Generate exactly 1 new replacement " + language + " job interview question for position #" + (targetQuestion.getQuestionOrder() + 1) + ". "
+                + "All questionText, referenceAnswer, and keyPoints MUST be written in " + language + ", regardless of the language of jobDescription, existingQuestions, or companyKnowledgeContext. "
                 + "Context: We are replacing question: '" + targetQuestion.getQuestionText() + "'. "
                 + "Candidate evidence/CV and other existing questions in this interview are provided in the payload. "
+                + "When companyKnowledgeContext is present, ground the replacement question, referenceAnswer, and keyPoints in the supplied internal company knowledge. "
                 + "Ensure logical continuity with previous questions (e.g. if previous questions asked about a project or technology, follow up with practical usage, challenges, architecture or reasoning), "
                 + "while avoiding repeating or overlapping with any existing questions. "
                 + "Provide questionText, questionType (TECHNICAL, SITUATIONAL, or BEHAVIORAL), "
-                + "referenceAnswer (a concise correct model answer in Vietnamese), and keyPoints (3 to 5 items with point and target: TECHNICAL_KNOWLEDGE, PROBLEM_SOLVING, REASONING, or COMMUNICATION). "
+                + "referenceAnswer (a concise correct model answer in " + language + "), and keyPoints (3 to 5 items in " + language + " with point and target: TECHNICAL_KNOWLEDGE, PROBLEM_SOLVING, REASONING, or COMMUNICATION). "
                 + "Return JSON: {\"questionText\":\"...\",\"questionType\":\"TECHNICAL\",\"referenceAnswer\":\"...\",\"keyPoints\":[{\"point\":\"...\",\"target\":\"TECHNICAL_KNOWLEDGE\"}]}.";
 
         JsonNode output = ai.generate(prompt, request);
@@ -342,7 +369,9 @@ public class AiInterviewEvaluationService {
         List<AiFeedback> validated = new ArrayList<>();
         for (int from = 0; from < saved.size(); from += EVALUATION_BATCH) {
             var chunk = saved.subList(from, Math.min(from + EVALUATION_BATCH, saved.size()));
-            validated.addAll(grade(ai.evaluate(EVALUATE_INSTRUCTION, gradingRequest(data, chunk)).path("evaluations"), chunk));
+            var gradingReq = gradingRequest(data, chunk);
+            attachKnowledgeForAnswers(gradingReq, interview, chunk);
+            validated.addAll(grade(ai.evaluate(EVALUATE_INSTRUCTION, gradingReq).path("evaluations"), chunk));
             activity.record(interview, "ANSWERS_BATCH_EVALUATED", validated.size() + "/" + saved.size() + " answers evaluated");
         }
         BigDecimal total = validated.stream().map(AiFeedback::getScore).reduce(BigDecimal.ZERO, BigDecimal::add)
@@ -358,7 +387,7 @@ public class AiInterviewEvaluationService {
 
         if (ragService != null) {
             try {
-                var ragSummary = ragService.evaluateAnswers(interview, saved, InterviewRagService.DEFAULT_SIMILARITY_THRESHOLD);
+                var ragSummary = ragService.evaluateAnswers(interview, saved, InterviewRagService.resolveSimilarityThreshold(interview));
                 finalScore = InterviewRagService.applyHybridScoring(interview, ragSummary, llmScore, report, mapper);
             } catch (Exception ex) {
                 log.warn("RAG evaluation in standard interview skipped: {}", ex.getMessage());
@@ -441,7 +470,7 @@ public class AiInterviewEvaluationService {
         BigDecimal finalScore = score;
         if (ragService != null) {
             try {
-                var ragSummary = ragService.evaluateAnswers(interview, saved, InterviewRagService.DEFAULT_SIMILARITY_THRESHOLD);
+                var ragSummary = ragService.evaluateAnswers(interview, saved, InterviewRagService.resolveSimilarityThreshold(interview));
                 finalScore = InterviewRagService.applyHybridScoring(interview, ragSummary, score, report, mapper);
             } catch (Exception ex) {
                 log.warn("RAG evaluation in V2 interview skipped: {}", ex.getMessage());
@@ -484,10 +513,22 @@ public class AiInterviewEvaluationService {
                 var request = data.deepCopy();
                 request.set("slots", mapper.valueToTree(chunk));
                 request.set("alreadyAskedQuestions", mapper.valueToTree(generated.stream().map(AiQuestion::getQuestionText).toList()));
-                var output = ai.generate("Generate one Vietnamese job interview question for every supplied slot. Respect its stage, skills and competencies. "
+                List<String> slotHints = new ArrayList<>();
+                for (var slot : chunk) {
+                    String stageTitle = slot.path("stageTitle").asText("");
+                    String skillsText = slot.path("skills").toString();
+                    String hint = (stageTitle + " " + skillsText).trim();
+                    if (!hint.isBlank()) slotHints.add(hint);
+                }
+                String language = InterviewPolicies.language(interview);
+                request.put("language", language);
+                InterviewRagService.attachCompanyKnowledgeContext(request, interview, jobKnowledgeService, slotHints, 4);
+                var output = ai.generate("Generate one " + language + " job interview question for every supplied slot. Respect its stage, skills and competencies. "
+                        + "All questionText, options, explanation, referenceAnswer, and keyPoints MUST be written in " + language + ", regardless of the language of jobDescription or companyKnowledgeContext. "
+                        + "When companyKnowledgeContext is present, ground questions, referenceAnswer, and keyPoints in the supplied internal company knowledge. "
                         + "Return {\"questions\":[{\"slot\":0,\"questionText\":\"...\",\"options\":[\"...\",\"...\",\"...\",\"...\"],\"correctOption\":0,\"explanation\":\"...\","
                         + "\"referenceAnswer\":\"...\",\"keyPoints\":[{\"point\":\"...\",\"target\":\"...\"}]}]}. "
-                        + "For OPEN omit options/correctOption/explanation and give the answer key, the slot being its rubric: " + REFERENCE_FORMAT + " "
+                        + "For OPEN omit options/correctOption/explanation and give the answer key, the slot being its rubric: " + referenceFormat(language) + " "
                         + "For MCQ give four distinct options, exactly one correctOption index 0-3 and explanation, and omit referenceAnswer/keyPoints. "
                         + "Do not embed answers in the question. Never repeat existing questions.", request).path("questions");
                 if (!output.isArray() || output.size() != chunk.size()) throw new IllegalStateException("Invalid planned question count");
@@ -518,6 +559,16 @@ public class AiInterviewEvaluationService {
         }
         generated.sort(Comparator.comparingInt(AiQuestion::getQuestionOrder));
         questions.saveAll(generated);
+        if (ragService != null) {
+            try {
+                var openQuestions = generated.stream().filter(q -> q.getCorrectOption() == null).toList();
+                if (!openQuestions.isEmpty()) {
+                    ragService.indexQuestionsKeyPoints(openQuestions);
+                }
+            } catch (Exception ex) {
+                log.warn("Could not pre-index planned open question key points: {}", ex.getMessage());
+            }
+        }
         interview.setStatus(AiInterviewStatus.QUESTIONS_READY);
         activity.record(interview, "QUESTIONS_GENERATED", generated.size() + " planned questions saved");
         notify(interview, "AI_INTERVIEW_READY", "AI Interview đã sẵn sàng", "Lộ trình phỏng vấn đã sẵn sàng. Bạn có thể bắt đầu.", false);
@@ -546,7 +597,9 @@ public class AiInterviewEvaluationService {
         ensureReferences(interview, open, data);
         for (int from = 0; from < open.size(); from += EVALUATION_BATCH) {
             var chunk = open.subList(from, Math.min(from + EVALUATION_BATCH, open.size()));
-            validated.addAll(grade(ai.evaluate(EVALUATE_INSTRUCTION, gradingRequest(data, chunk)).path("evaluations"), chunk));
+            var gradingReq = gradingRequest(data, chunk);
+            attachKnowledgeForAnswers(gradingReq, interview, chunk);
+            validated.addAll(grade(ai.evaluate(EVALUATE_INSTRUCTION, gradingReq).path("evaluations"), chunk));
         }
         var report = InterviewRubric.report(InterviewPolicies.config(interview).policy(), validated);
         feedbacks.saveAll(validated);
@@ -556,7 +609,7 @@ public class AiInterviewEvaluationService {
 
         if (ragService != null) {
             try {
-                var ragSummary = ragService.evaluateAnswers(interview, open, InterviewRagService.DEFAULT_SIMILARITY_THRESHOLD);
+                var ragSummary = ragService.evaluateAnswers(interview, open, InterviewRagService.resolveSimilarityThreshold(interview));
                 finalScore = InterviewRagService.applyHybridScoring(interview, ragSummary, llmScore, (ObjectNode) report, mapper);
             } catch (Exception ex) {
                 log.warn("RAG evaluation in planned interview skipped: {}", ex.getMessage());
@@ -577,7 +630,7 @@ public class AiInterviewEvaluationService {
                 var item = rows.addObject().put("questionId", question.getId()).put("question", question.getQuestionText());
                 if (question.getRubricJson() != null) item.set("rubric", InterviewPolicies.tree(question.getRubricJson()));
             }
-            var output = ai.generate(REFERENCE_INSTRUCTION, request).path("references");
+            var output = ai.generate(referenceInstruction(InterviewPolicies.language(interview)), request).path("references");
             if (!output.isArray() || output.size() != chunk.size()) throw new IllegalStateException("Invalid reference answer count");
             Map<Long, AiQuestion> byId = new HashMap<>();
             chunk.forEach(question -> byId.put(question.getId(), question));
@@ -591,6 +644,20 @@ public class AiInterviewEvaluationService {
             questions.saveAll(chunk);
             activity.record(interview, "REFERENCE_ANSWERS_GENERATED", chunk.size() + " reference answers saved");
         }
+    }
+
+    private void attachKnowledgeForAnswers(ObjectNode gradingReq, AiInterview interview, List<AiAnswer> chunk) {
+        if (jobKnowledgeService == null || chunk == null || chunk.isEmpty()) return;
+        List<String> hints = new ArrayList<>();
+        for (var answer : chunk) {
+            String qText = answer.getAiQuestion() != null ? answer.getAiQuestion().getQuestionText() : "";
+            String aText = answer.getAnswerText() != null ? answer.getAnswerText() : "";
+            String combined = (qText + " " + aText).trim();
+            if (!combined.isBlank()) {
+                hints.add(combined.length() > 400 ? combined.substring(0, 400) : combined);
+            }
+        }
+        InterviewRagService.attachCompanyKnowledgeContext(gradingReq, interview, jobKnowledgeService, hints, 5);
     }
 
     private ObjectNode gradingRequest(ObjectNode context, List<AiAnswer> chunk) {

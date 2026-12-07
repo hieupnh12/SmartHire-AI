@@ -41,13 +41,20 @@ public record InterviewPolicy(
     }
     public HybridScoring resolvedHybridScoring() {
         if (hybridScoring == null || hybridScoring.vectorWeight() == null || hybridScoring.llmWeight() == null) {
-            return new HybridScoring(40, 60);
+            return new HybridScoring(40, 60, 0.65);
         }
         return hybridScoring;
     }
     public record HybridScoring(
             @NotNull @Min(0) @Max(100) Integer vectorWeight,
-            @NotNull @Min(0) @Max(100) Integer llmWeight) {
+            @NotNull @Min(0) @Max(100) Integer llmWeight,
+            @DecimalMin("0.10") @DecimalMax("0.95") Double similarityThreshold) {
+        public HybridScoring(Integer vectorWeight, Integer llmWeight) {
+            this(vectorWeight, llmWeight, 0.65);
+        }
+        public double resolvedThreshold() {
+            return similarityThreshold != null ? similarityThreshold : 0.65;
+        }
         @AssertTrue(message = "Tỷ lệ Vector RAG và LLM phải có tổng bằng 100%")
         public boolean isSumValid() {
             return vectorWeight != null && llmWeight != null && (vectorWeight + llmWeight == 100);

@@ -6,11 +6,14 @@ import com.smarthire.common.storage.FileStorageService;
 import com.smarthire.domain.tenant.entity.Job;
 import com.smarthire.domain.tenant.entity.JobKnowledgeChunk;
 import com.smarthire.domain.tenant.entity.JobKnowledgeDocument;
+import com.smarthire.domain.tenant.entity.JobSkill;
 import com.smarthire.domain.tenant.entity.User;
 import com.smarthire.domain.tenant.repository.JobKnowledgeChunkRepository;
 import com.smarthire.domain.tenant.repository.JobKnowledgeDocumentRepository;
 import com.smarthire.domain.tenant.repository.JobRepository;
+import com.smarthire.domain.tenant.repository.JobSkillRepository;
 import com.smarthire.multitenancy.context.TenantContext;
+import com.smarthire.tenant.aiInterview.ai.RagVectorStoreClient;
 import com.smarthire.tenant.aiInterview.service.InterviewRagService;
 import com.smarthire.tenant.cv.parse.CvDocumentParser;
 import com.smarthire.tenant.cv.service.CvAccess;
@@ -20,8 +23,13 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
@@ -37,6 +45,9 @@ import org.springframework.web.multipart.MultipartFile;
 @RequiredArgsConstructor
 public class JobKnowledgeService {
 
+    public static final String JOB_PROFILE_FILE_TYPE = "application/x-job-profile";
+    public static final String JOB_PROFILE_FILE_NAME = "__job_profile__.txt";
+
     private final JobKnowledgeDocumentRepository documentRepository;
     private final JobKnowledgeChunkRepository chunkRepository;
     private final JobRepository jobRepository;
@@ -47,6 +58,20 @@ public class JobKnowledgeService {
     private final JobAccess jobAccess;
     private final FileStorageService fileStorageService;
     private final ObjectMapper mapper;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private RagVectorStoreClient vectorStoreClient;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private JobSkillRepository jobSkillRepository;
+
+    public void setVectorStoreClient(RagVectorStoreClient vectorStoreClient) {
+        this.vectorStoreClient = vectorStoreClient;
+    }
+
+    public void setJobSkillRepository(JobSkillRepository jobSkillRepository) {
+        this.jobSkillRepository = jobSkillRepository;
+    }
 
     @Transactional
     public JobKnowledgeDto.DocumentResponse uploadDocument(Long jobId, MultipartFile file, String titleOverride) {
@@ -181,6 +206,16 @@ public class JobKnowledgeService {
 
             chunkRepository.saveAll(entities);
 
+            if (vectorStoreClient != null && vectorStoreClient.isAvailable()) {
+                try {
+                    String tenantId = TenantContext.getCurrentTenant();
+                    Long jobId = document.getJob() != null ? document.getJob().getId() : null;
+                    vectorStoreClient.upsertKnowledgeChunks(tenantId, jobId, document.getId(), document.getTitle(), entities);
+                } catch (Exception ex) {
+                    log.warn("Could not sync chunks to PgVectorStore for document #{}: {}", document.getId(), ex.getMessage());
+                }
+            }
+
             document.setChunkCount(entities.size());
             document.setStatus("PROCESSED");
             document.setErrorMessage(null);
@@ -195,7 +230,7 @@ public class JobKnowledgeService {
         }
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public List<JobKnowledgeDto.DocumentResponse> listDocuments(Long jobId) {
         cvAccess.staff();
         List<JobKnowledgeDocument> docs;
@@ -203,6 +238,7 @@ public class JobKnowledgeService {
             Job job = jobRepository.findById(jobId)
                     .orElseThrow(() -> new BusinessException("Job not found", HttpStatus.NOT_FOUND, "JOB_NOT_FOUND"));
             jobAccess.requireViewJob(jobId);
+            ensureJobProfileDocument(job);
             docs = documentRepository.findApplicableForJob(jobId);
         } else {
             docs = documentRepository.findByJobIsNullOrderByIdDesc();
@@ -236,61 +272,301 @@ public class JobKnowledgeService {
         if (doc.getJob() != null) {
             jobAccess.requireEditJob(doc.getJob().getId());
         }
+        if (JOB_PROFILE_FILE_TYPE.equals(doc.getFileType())) {
+            throw new BusinessException(
+                    "Tài liệu hồ sơ Job tự động không thể xóa thủ công; hãy cập nhật thông tin Job để hệ thống tự đồng bộ.",
+                    HttpStatus.BAD_REQUEST, "JOB_PROFILE_DOC_LOCKED");
+        }
 
+        List<Long> chunkIds = chunkRepository.findByDocument_IdOrderByChunkIndexAsc(documentId).stream()
+                .map(JobKnowledgeChunk::getId)
+                .toList();
         chunkRepository.deleteByDocument_Id(documentId);
         documentRepository.delete(doc);
+        if (vectorStoreClient != null && vectorStoreClient.isAvailable()) {
+            try {
+                vectorStoreClient.deleteKnowledgeDocument(TenantContext.getCurrentTenant(), documentId, chunkIds);
+            } catch (Exception ex) {
+                log.warn("Could not delete document #{} from PgVectorStore: {}", documentId, ex.getMessage());
+            }
+        }
         log.info("Deleted knowledge document #{} '{}'", documentId, doc.getTitle());
     }
 
     /**
-     * Semantic Search: Retrieve top-K relevant knowledge chunks for a given query text.
+     * Create or incrementally update the dedicated RAG knowledge document for a Job's own profile.
+     * Other uploaded RAG documents on the same Job are untouched; only changed Job profile content is re-indexed.
      */
-    @Transactional(readOnly = true)
+    @Transactional
+    public void syncJobProfileDocument(Long jobId) {
+        if (jobId == null) return;
+        jobRepository.findById(jobId).ifPresent(this::syncJobProfileDocument);
+    }
+
+    @Transactional
+    public void syncJobProfileDocument(Job job) {
+        if (job == null || job.getId() == null || job.getCreatedBy() == null) {
+            return;
+        }
+        String profileText = buildJobProfileText(job);
+        if (profileText.isBlank()) {
+            return;
+        }
+        var existingOpt = documentRepository.findFirstByJob_IdAndFileType(job.getId(), JOB_PROFILE_FILE_TYPE);
+        String docTitle = "Hồ sơ Job: " + (job.getTitle() != null && !job.getTitle().isBlank() ? job.getTitle().trim() : "#" + job.getId());
+        if (existingOpt.isPresent()) {
+            JobKnowledgeDocument existing = existingOpt.get();
+            if (Objects.equals(existing.getRawText(), profileText)
+                    && Objects.equals(existing.getTitle(), docTitle)
+                    && "PROCESSED".equals(existing.getStatus())) {
+                return;
+            }
+            List<Long> oldChunkIds = chunkRepository.findByDocument_IdOrderByChunkIndexAsc(existing.getId()).stream()
+                    .map(JobKnowledgeChunk::getId)
+                    .toList();
+            if (!oldChunkIds.isEmpty()) {
+                chunkRepository.deleteByDocument_Id(existing.getId());
+                if (vectorStoreClient != null && vectorStoreClient.isAvailable()) {
+                    try {
+                        vectorStoreClient.deleteKnowledgeDocument(TenantContext.getCurrentTenant(), existing.getId(), oldChunkIds);
+                    } catch (Exception ex) {
+                        log.warn("Could not remove stale PgVectorStore chunks for job profile doc #{}: {}", existing.getId(), ex.getMessage());
+                    }
+                }
+            }
+            existing.setTitle(docTitle);
+            existing.setFileName(JOB_PROFILE_FILE_NAME);
+            existing.setFileSizeBytes((long) profileText.getBytes(StandardCharsets.UTF_8).length);
+            existing.setRawText(profileText);
+            existing.setStatus("PROCESSING");
+            existing = documentRepository.save(existing);
+            processChunkingAndEmbedding(existing, profileText);
+            return;
+        }
+
+        JobKnowledgeDocument doc = JobKnowledgeDocument.builder()
+                .job(job)
+                .title(docTitle)
+                .fileName(JOB_PROFILE_FILE_NAME)
+                .fileType(JOB_PROFILE_FILE_TYPE)
+                .fileSizeBytes((long) profileText.getBytes(StandardCharsets.UTF_8).length)
+                .rawText(profileText)
+                .status("PROCESSING")
+                .createdBy(job.getCreatedBy())
+                .build();
+        doc = documentRepository.save(doc);
+        processChunkingAndEmbedding(doc, profileText);
+    }
+
+    private void ensureJobProfileDocument(Job job) {
+        if (job == null || job.getId() == null) return;
+        try {
+            if (documentRepository.findFirstByJob_IdAndFileType(job.getId(), JOB_PROFILE_FILE_TYPE).isEmpty()) {
+                syncJobProfileDocument(job);
+            }
+        } catch (Exception ex) {
+            log.warn("Lazy sync of job profile RAG document failed for job #{}: {}", job.getId(), ex.getMessage());
+        }
+    }
+
+    private String buildJobProfileText(Job job) {
+        StringBuilder sb = new StringBuilder();
+        if (job.getTitle() != null && !job.getTitle().isBlank()) {
+            sb.append("Vị trí tuyển dụng: ").append(job.getTitle().trim()).append("\n");
+        }
+        if (job.getDepartment() != null && !job.getDepartment().isBlank()) {
+            sb.append("Phòng ban: ").append(job.getDepartment().trim()).append("\n");
+        }
+        if (job.getEmploymentType() != null && !job.getEmploymentType().isBlank()) {
+            sb.append("Hình thức làm việc: ").append(job.getEmploymentType().trim());
+            if (job.getWorkMode() != null && !job.getWorkMode().isBlank()) {
+                sb.append(" (").append(job.getWorkMode().trim()).append(")");
+            }
+            sb.append("\n");
+        }
+        if (job.getLocation() != null && !job.getLocation().isBlank()) {
+            sb.append("Địa điểm: ").append(job.getLocation().trim()).append("\n");
+        }
+        if (job.getMinYearsExperience() != null) {
+            sb.append("Kinh nghiệm tối thiểu: ").append(job.getMinYearsExperience()).append(" năm\n");
+        }
+        if (job.getEducationLevel() != null && !job.getEducationLevel().isBlank()) {
+            sb.append("Học vấn: ").append(job.getEducationLevel().trim()).append("\n");
+        }
+        if (job.getDescription() != null && !job.getDescription().isBlank()) {
+            sb.append("\nMô tả công việc (JD):\n").append(job.getDescription().trim()).append("\n");
+        }
+        if (job.getResponsibilities() != null && !job.getResponsibilities().isBlank()) {
+            sb.append("\nTrách nhiệm chính:\n").append(job.getResponsibilities().trim()).append("\n");
+        }
+        if (jobSkillRepository != null && job.getId() != null) {
+            List<JobSkill> skills = jobSkillRepository.findByJob_IdOrderByIdAsc(job.getId());
+            if (skills != null && !skills.isEmpty()) {
+                sb.append("\nKỹ năng yêu cầu:\n");
+                for (JobSkill js : skills) {
+                    if (js.getSkill() != null && js.getSkill().getName() != null) {
+                        sb.append("- ").append(js.getSkill().getName())
+                                .append(js.isRequired() ? " (Bắt buộc)" : " (Ưu tiên)");
+                        if (js.getMinLevel() != null && !js.getMinLevel().isBlank()) {
+                            sb.append(" - Level: ").append(js.getMinLevel());
+                        }
+                        sb.append("\n");
+                    }
+                }
+            }
+        }
+        return sb.toString().trim();
+    }
+
+    /**
+     * Hybrid Search (Vector Cosine Similarity + Lexical Keyword Matching + Reranking):
+     * Retrieve top-K relevant knowledge chunks for a given query text.
+     */
+    @Transactional
     public List<JobKnowledgeDto.KnowledgeChunkMatch> searchRelevantChunks(Long jobId, String queryText, int topK, double minThreshold) {
         if (queryText == null || queryText.isBlank()) {
             return List.of();
         }
+        if (jobId != null) {
+            jobRepository.findById(jobId).ifPresent(this::ensureJobProfileDocument);
+        }
 
-        float[] queryVector = ragService.embed(queryText);
-        if (queryVector == null || queryVector.length == 0) {
-            log.warn("Query vector is empty, cannot perform semantic search");
-            return List.of();
+        int safeTopK = Math.max(1, topK);
+        Map<String, JobKnowledgeDto.KnowledgeChunkMatch> merged = new HashMap<>();
+        boolean pgSucceeded = false;
+
+        if (vectorStoreClient != null && vectorStoreClient.isAvailable()) {
+            String tenantId = TenantContext.getCurrentTenant();
+            if (tenantId != null && !tenantId.isBlank()) {
+                try {
+                    double preFilterThreshold = Math.max(0.20, minThreshold - 0.15);
+                    List<JobKnowledgeDto.KnowledgeChunkMatch> pgMatches =
+                            vectorStoreClient.searchKnowledgeChunks(tenantId, jobId, queryText, safeTopK * 3, preFilterThreshold);
+                    pgSucceeded = true;
+                    for (var m : pgMatches) {
+                        String key = matchKey(m);
+                        double kw = computeKeywordScore(queryText, m.snippet());
+                        double reranked = combineHybridScore(m.similarity(), kw);
+                        if (reranked >= minThreshold || (kw >= 0.45 && reranked >= minThreshold * 0.8)) {
+                            merged.put(key, new JobKnowledgeDto.KnowledgeChunkMatch(
+                                    m.chunkId(), m.documentId(), m.documentTitle(), m.chunkIndex(), m.snippet(), reranked));
+                        }
+                    }
+                } catch (Exception ex) {
+                    log.warn("PgVectorStore search failed, falling back to Tenant DB JSON vectors: {}", ex.getMessage());
+                }
+            }
         }
 
         List<JobKnowledgeChunk> candidates = (jobId != null)
                 ? chunkRepository.findApplicableChunksWithEmbedding(jobId)
                 : chunkRepository.findCompanyWideChunksWithEmbedding();
 
-        if (candidates.isEmpty()) {
-            return List.of();
-        }
-
-        List<JobKnowledgeDto.KnowledgeChunkMatch> matches = new ArrayList<>();
-        for (JobKnowledgeChunk chunk : candidates) {
-            if (chunk.getEmbeddingJson() == null || chunk.getEmbeddingJson().isBlank()) {
-                continue;
-            }
-            try {
-                float[] chunkVector = mapper.readValue(chunk.getEmbeddingJson(), float[].class);
-                double sim = InterviewRagService.cosineSimilarity(queryVector, chunkVector);
-                if (sim >= minThreshold) {
-                    String title = chunk.getDocument() != null ? chunk.getDocument().getTitle() : "Tài liệu nội bộ";
-                    matches.add(new JobKnowledgeDto.KnowledgeChunkMatch(
-                            chunk.getId(),
-                            chunk.getDocument() != null ? chunk.getDocument().getId() : null,
-                            title,
-                            chunk.getChunkIndex(),
-                            chunk.getChunkText(),
-                            sim
-                    ));
+        if (!pgSucceeded && !candidates.isEmpty()) {
+            float[] queryVector = ragService.embed(queryText);
+            if (queryVector != null && queryVector.length > 0) {
+                for (JobKnowledgeChunk chunk : candidates) {
+                    if (chunk.getEmbeddingJson() == null || chunk.getEmbeddingJson().isBlank()) {
+                        continue;
+                    }
+                    try {
+                        float[] chunkVector = mapper.readValue(chunk.getEmbeddingJson(), float[].class);
+                        double sim = InterviewRagService.cosineSimilarity(queryVector, chunkVector);
+                        double kw = computeKeywordScore(queryText, chunk.getChunkText());
+                        double reranked = combineHybridScore(sim, kw);
+                        if (reranked >= minThreshold || (kw >= 0.45 && reranked >= minThreshold * 0.8)) {
+                            String title = chunk.getDocument() != null ? chunk.getDocument().getTitle() : "Tài liệu nội bộ";
+                            JobKnowledgeDto.KnowledgeChunkMatch m = new JobKnowledgeDto.KnowledgeChunkMatch(
+                                    chunk.getId(),
+                                    chunk.getDocument() != null ? chunk.getDocument().getId() : null,
+                                    title,
+                                    chunk.getChunkIndex(),
+                                    chunk.getChunkText(),
+                                    reranked);
+                            merged.merge(matchKey(m), m, (a, b) -> a.similarity() >= b.similarity() ? a : b);
+                        }
+                    } catch (Exception ex) {
+                        log.warn("Failed to parse vector for chunk #{}: {}", chunk.getId(), ex.getMessage());
+                    }
                 }
-            } catch (Exception ex) {
-                log.warn("Failed to parse vector for chunk #{}: {}", chunk.getId(), ex.getMessage());
             }
         }
 
-        matches.sort(Comparator.comparingDouble(JobKnowledgeDto.KnowledgeChunkMatch::similarity).reversed());
-        return matches.stream().limit(Math.max(1, topK)).toList();
+        // Keyword / Lexical pass (catches exact acronyms, error codes, or terms missed by dense embeddings)
+        List<JobKnowledgeChunk> lexicalPool = !candidates.isEmpty() ? candidates
+                : ((jobId != null) ? chunkRepository.findApplicableChunks(jobId) : chunkRepository.findCompanyWideChunks());
+        for (JobKnowledgeChunk chunk : lexicalPool) {
+            double kw = computeKeywordScore(queryText, chunk.getChunkText());
+            if (kw < 0.35) continue;
+            String title = chunk.getDocument() != null ? chunk.getDocument().getTitle() : "Tài liệu nội bộ";
+            JobKnowledgeDto.KnowledgeChunkMatch candidateMatch = new JobKnowledgeDto.KnowledgeChunkMatch(
+                    chunk.getId(),
+                    chunk.getDocument() != null ? chunk.getDocument().getId() : null,
+                    title,
+                    chunk.getChunkIndex(),
+                    chunk.getChunkText(),
+                    combineHybridScore(0.0, kw));
+            merged.compute(matchKey(candidateMatch), (k, existing) -> {
+                if (existing == null) {
+                    return candidateMatch.similarity() >= minThreshold * 0.8 ? candidateMatch : null;
+                }
+                double boosted = Math.max(existing.similarity(), combineHybridScore(existing.similarity(), kw));
+                return new JobKnowledgeDto.KnowledgeChunkMatch(
+                        existing.chunkId(), existing.documentId(), existing.documentTitle(),
+                        existing.chunkIndex(), existing.snippet(), boosted);
+            });
+        }
+
+        return merged.values().stream()
+                .sorted(Comparator.comparingDouble(JobKnowledgeDto.KnowledgeChunkMatch::similarity).reversed())
+                .limit(safeTopK)
+                .toList();
+    }
+
+    private static String matchKey(JobKnowledgeDto.KnowledgeChunkMatch m) {
+        return m.chunkId() != null ? "c:" + m.chunkId() : "d:" + m.documentId() + ":" + m.chunkIndex();
+    }
+
+    private static double combineHybridScore(double vectorSim, double keywordScore) {
+        if (vectorSim <= 0.0) {
+            return keywordScore * 0.85;
+        }
+        if (keywordScore <= 0.0) {
+            return vectorSim;
+        }
+        return Math.min(1.0, vectorSim + 0.20 * keywordScore);
+    }
+
+    static double computeKeywordScore(String queryText, String chunkText) {
+        if (queryText == null || queryText.isBlank() || chunkText == null || chunkText.isBlank()) {
+            return 0.0;
+        }
+        String normQuery = queryText.toLowerCase(Locale.ROOT).trim();
+        String normChunk = chunkText.toLowerCase(Locale.ROOT);
+        Set<String> queryTokens = tokenizeForKeyword(normQuery);
+        if (queryTokens.isEmpty()) {
+            return 0.0;
+        }
+        Set<String> chunkTokens = tokenizeForKeyword(normChunk);
+        int hits = 0;
+        for (String token : queryTokens) {
+            if (chunkTokens.contains(token)) {
+                hits++;
+            }
+        }
+        double tokenRatio = (double) hits / queryTokens.size();
+        double phraseBonus = (normQuery.length() >= 4 && normChunk.contains(normQuery)) ? 0.30 : 0.0;
+        return Math.min(1.0, tokenRatio * 0.70 + phraseBonus);
+    }
+
+    private static Set<String> tokenizeForKeyword(String text) {
+        Set<String> tokens = new LinkedHashSet<>();
+        for (String raw : text.split("[^\\p{L}\\p{Nd}_+.#-]+")) {
+            if (raw.length() >= 2) {
+                tokens.add(raw);
+            }
+        }
+        return tokens;
     }
 
     private JobKnowledgeDto.DocumentResponse toDocumentResponse(JobKnowledgeDocument doc) {

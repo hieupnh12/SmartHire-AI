@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -9,14 +9,12 @@ import {
   CircleDashed,
   ListChecks,
   LoaderCircle,
-  LockKeyhole,
   MessageSquare,
   Network,
   RefreshCw,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
-  Trash2,
   XCircle,
 } from "lucide-react";
 import { aiInterviewApi } from "@/api/tenant/aiInterviewApi";
@@ -25,7 +23,6 @@ import { useLocale, useT } from "@/i18n";
 import { getApiErrorMessage } from "@/lib/axios";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
-import { useUiStore } from "@/stores/uiStore";
 import { toast } from "@/stores/toastStore";
 import { Skeleton, SkeletonCard } from "@/components/ux/Skeleton";
 import { button, primary, stickyDetailSidebar } from "@/features/tenant/recruiter/matching/components/rankingUi";
@@ -54,11 +51,9 @@ export function AiInterviewDetailPage() {
   const locale = useLocale();
   const job = useRecruitmentJob();
   const { interviewId: routeInterviewId } = useParams<{ interviewId?: string }>();
-  const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const client = useQueryClient();
-  const askConfirm = useUiStore((s) => s.askConfirm);
 
   const interviewId = routeInterviewId && /^\d+$/.test(routeInterviewId) ? Number(routeInterviewId) : null;
   const backSearch = (location.state as { backSearch?: string } | null)?.backSearch ?? "";
@@ -133,16 +128,6 @@ export function AiInterviewDetailPage() {
     onSuccess: () => {
       refresh();
       toast.success(t("recruiter.interviews.ai.detail.page.retryScoreToast"));
-    },
-  });
-
-  const remove = useMutation({
-    mutationFn: () => aiInterviewApi.remove(interviewId!),
-    onSuccess: () => {
-      if (interviewId) client.removeQueries({ queryKey: queryKeys.aiInterviews.detail(interviewId) });
-      void client.invalidateQueries({ queryKey: queryKeys.aiInterviews.byJob(job.id) });
-      toast.success(t("recruiter.interviews.ai.detail.page.deleteToast"));
-      navigate(listUrl, { replace: true });
     },
   });
 
@@ -222,15 +207,16 @@ export function AiInterviewDetailPage() {
     !interview.startedAt &&
     !isApproved &&
     ["CREATED", "QUESTIONS_READY", "ERROR"].includes(interview.status);
-  const deletable = !interview.startedAt && ["CREATED", "QUESTIONS_READY", "ERROR"].includes(interview.status);
   const canApprove = !interview.startedAt && !isApproved && interview.questions.length > 0;
-  const canUnapprove = !interview.startedAt && isApproved;
+  const canUnapprove =
+    !interview.startedAt &&
+    !interview.completedAt &&
+    isApproved &&
+    ["CREATED", "QUESTIONS_READY", "ERROR"].includes(interview.status);
   const canRetryScore = availableSession && interview.status === "ERROR" && Boolean(interview.completedAt);
-  const canGenerate =
-    editable && (interview.questions.length === 0 || Boolean(interview.processBased) || Boolean(interview.conversational));
   const planned = interview.questions.some((q) => Boolean(q.stageTitle));
   const stageGroups = groupQuestionsByStage(interview, t);
-  const busy = generate.isPending || score.isPending || remove.isPending || approve.isPending || unapprove.isPending;
+  const busy = generate.isPending || score.isPending || approve.isPending || unapprove.isPending;
 
   const hasScore = interview.overallScore != null;
   const threshold = interview.passingScore;
@@ -310,17 +296,6 @@ export function AiInterviewDetailPage() {
       icon: ShieldCheck,
     },
   ];
-
-  const confirmDelete = () =>
-    askConfirm({
-      title: t("recruiter.interviews.ai.detail.page.deleteTitle", { id: interview.id }),
-      description: t("recruiter.interviews.ai.detail.page.deleteDesc", { name: candidateName }),
-      confirmLabel: t("recruiter.interviews.ai.detail.page.deleteConfirm"),
-      danger: true,
-      onConfirm: async () => {
-        await remove.mutateAsync();
-      },
-    });
 
   return (
     <section className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 pb-10 text-[var(--color-on-surface)]">
@@ -409,126 +384,28 @@ export function AiInterviewDetailPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {canRetryScore && (
-              <button
-                type="button"
-                className={primary}
-                disabled={busy}
-                onClick={() => score.mutate()}
-              >
-                {score.isPending ? (
-                  <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                ) : (
-                  <RefreshCw className="size-4" aria-hidden="true" />
-                )}
-                {score.isPending
-                  ? t("recruiter.interviews.ai.detail.page.retryingScore")
-                  : t("recruiter.interviews.ai.detail.page.retryScoreBtn")}
-              </button>
-            )}
-            {canApprove && (
-              <button
-                type="button"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 transition-colors disabled:opacity-50 cursor-pointer"
-                disabled={busy}
-                onClick={() => {
-                  askConfirm({
-                    title: "Phê duyệt bộ câu hỏi phỏng vấn?",
-                    description: "Hệ thống sẽ khóa đề thi và phê duyệt bộ câu hỏi. Ứng viên sẽ có thể bắt đầu làm bài.",
-                    confirmLabel: "Phê duyệt bộ câu hỏi",
-                    onConfirm: async () => { await approve.mutateAsync(); },
-                  });
-                }}
-              >
-                {approve.isPending ? (
-                  <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <ShieldCheck className="size-4" aria-hidden="true" />
-                )}
-                <span>{approve.isPending ? "Đang phê duyệt…" : "Phê duyệt bộ câu hỏi"}</span>
-              </button>
-            )}
-            {canUnapprove && (
-              <button
-                type="button"
-                className={cn(button, "text-amber-700 hover:bg-amber-50 border-amber-300")}
-                disabled={busy}
-                onClick={() => {
-                  askConfirm({
-                    title: "Mở khóa đề phỏng vấn?",
-                    description: "Mở khóa đề thi để bạn có thể thêm, sửa, xóa hoặc sinh lại câu hỏi. Trong thời gian mở khóa, ứng viên sẽ tạm thời không thể bắt đầu làm bài.",
-                    confirmLabel: "Mở khóa đề thi",
-                    onConfirm: async () => { await unapprove.mutateAsync(); },
-                  });
-                }}
-              >
-                {unapprove.isPending ? (
-                  <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <LockKeyhole className="size-4" aria-hidden="true" />
-                )}
-                <span>{unapprove.isPending ? "Đang mở…" : "Mở khóa đề thi"}</span>
-              </button>
-            )}
-            {canGenerate && (
-              <button
-                type="button"
-                className={primary}
-                disabled={busy}
-                onClick={() => {
-                  if (!interview.questions.length) {
-                    generate.mutate();
-                    return;
-                  }
-                  askConfirm({
-                    title: t("recruiter.interviews.ai.detail.questionsSection.regenerateTitle"),
-                    description: t("recruiter.interviews.ai.detail.questionsSection.regenerateDesc"),
-                    confirmLabel: t("recruiter.interviews.ai.detail.questionsSection.regenerateConfirm"),
-                    onConfirm: async () => {
-                      await generate.mutateAsync();
-                    },
-                  });
-                }}
-              >
-                {generate.isPending ? (
-                  <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-                ) : (
-                  <Sparkles className="size-4" aria-hidden="true" />
-                )}
-                {generate.isPending
-                  ? t("recruiter.interviews.ai.detail.page.generatingQuestions")
-                  : interview.questions.length
-                    ? t("recruiter.interviews.ai.detail.page.regenerateQuestionsBtn")
-                    : t("recruiter.interviews.ai.detail.page.generateQuestionsBtn")}
-              </button>
-            )}
-            {deletable && (
-              <button
-                type="button"
-                className={cn(
-                  button,
-                  "hover:border-[var(--color-error)] hover:bg-[var(--color-error-container)] hover:text-[var(--color-on-error-container)]",
-                )}
-                disabled={busy}
-                onClick={confirmDelete}
-              >
-                <Trash2 className="size-4" aria-hidden="true" />
-                {remove.isPending
-                  ? t("recruiter.interviews.ai.detail.page.deleting")
-                  : t("recruiter.interviews.ai.detail.page.deleteSessionBtn")}
-              </button>
-            )}
-            <Link to={listUrl} className={button}>
-              <ArrowLeft className="size-4" aria-hidden="true" />
-              {t("recruiter.interviews.ai.detail.page.backBtn")}
-            </Link>
-          </div>
+          {canRetryScore && (
+            <button
+              type="button"
+              className={primary}
+              disabled={busy}
+              onClick={() => score.mutate()}
+            >
+              {score.isPending ? (
+                <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+              ) : (
+                <RefreshCw className="size-4" aria-hidden="true" />
+              )}
+              {score.isPending
+                ? t("recruiter.interviews.ai.detail.page.retryingScore")
+                : t("recruiter.interviews.ai.detail.page.retryScoreBtn")}
+            </button>
+          )}
         </div>
       </header>
 
       {/* Banners */}
-      {(interview.errorMessage || generate.isError || score.isError || remove.isError) && (
+      {(interview.errorMessage || generate.isError || score.isError) && (
         <div
           role="alert"
           className="flex items-start gap-2 rounded-xl border border-rose-200 bg-[var(--color-error-container)] px-4 py-3 text-sm text-[var(--color-on-error-container)]"
@@ -539,9 +416,7 @@ export function AiInterviewDetailPage() {
               ? getApiErrorMessage(generate.error)
               : score.isError
                 ? getApiErrorMessage(score.error)
-                : remove.isError
-                  ? getApiErrorMessage(remove.error)
-                  : interview.errorMessage}
+                : interview.errorMessage}
           </span>
         </div>
       )}

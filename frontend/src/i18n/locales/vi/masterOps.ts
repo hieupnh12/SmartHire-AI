@@ -461,6 +461,10 @@ export const masterOpsVi = {
         shortName: "Phân tích câu trả lời (NLP)",
         description: "Chấm điểm và nhận xét toàn bộ transcript phỏng vấn theo 4 tiêu chí cốt lõi: Kiến thức chuyên môn, Giải quyết vấn đề, Lập luận và Kỹ năng giao tiếp sau khi kết thúc phiên.",
       },
+      INTERVIEW_EMBEDDING: {
+        shortName: "Vector Embedding (RAG)",
+        description: "Chuyển đổi tài liệu kiến thức nội bộ, keypoint và câu trả lời ứng viên thành vector 768 chiều (pgvector) để truy xuất ngữ cảnh và đối soát ngữ nghĩa.",
+      },
       CV_PARSING: {
         shortName: "Trích xuất hồ sơ CV",
         description: "Đọc và phân tích cấu trúc file CV ứng viên (PDF/DOCX), chuyển đổi thành dữ liệu JSON chuẩn hóa gồm Học vấn, Kinh nghiệm làm việc, Kỹ năng và Dự án.",

@@ -37,6 +37,8 @@ public record AiInterviewResponse(
         String proctorMeetUrl,
         boolean proctorApproved,
         Instant proctorApprovedAt,
+        boolean proctorCandidateReady,
+        Instant proctorCandidateReadyAt,
         boolean proctorTerminated,
         String proctorTerminationReason) {
 }

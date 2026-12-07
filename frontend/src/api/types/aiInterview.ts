@@ -90,6 +90,8 @@ export type AiInterview = {
   proctorMeetUrl?: string | null;
   proctorApproved?: boolean;
   proctorApprovedAt?: string | null;
+  proctorCandidateReady?: boolean;
+  proctorCandidateReadyAt?: string | null;
   proctorTerminated?: boolean;
   proctorTerminationReason?: string | null;
 };
@@ -118,7 +120,7 @@ export type InterviewPolicy = {
   interviewMode?: "TEXT" | "VOICE" | null;
   review?: { showCorrectAnswer: boolean; showExplanationAfterInterview: boolean } | null;
   processes?: InterviewProcessConfig[] | null;
-  hybridScoring?: { vectorWeight: number; llmWeight: number } | null;
+  hybridScoring?: { vectorWeight: number; llmWeight: number; similarityThreshold?: number | null } | null;
 };
 
 export type InterviewProcessConfig = {
