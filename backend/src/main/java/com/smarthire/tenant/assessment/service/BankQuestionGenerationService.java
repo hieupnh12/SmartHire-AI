@@ -10,6 +10,7 @@ import com.smarthire.tenant.aiInterview.ai.AiInterviewClient;
 import com.smarthire.tenant.assessment.dto.request.BankGenerationRequest;
 import com.smarthire.tenant.assessment.dto.request.QuestionRequest;
 import com.smarthire.tenant.assessment.dto.response.BankGenerationResponse;
+import com.smarthire.tenant.company.service.TenantAiLanguageService;
 import com.smarthire.tenant.cv.service.CvAccess;
 import jakarta.validation.Validator;
 import java.time.Duration;
@@ -25,6 +26,13 @@ import org.springframework.stereotype.Service;
 @Service
 public class BankQuestionGenerationService {
     private static final Logger log = LoggerFactory.getLogger(BankQuestionGenerationService.class);
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private TenantAiLanguageService aiLanguageService;
+
+    private String localizedInstruction() {
+        String lang = aiLanguageService != null ? aiLanguageService.languageName() : "Vietnamese";
+        return "Vietnamese".equals(lang) ? INSTRUCTION : INSTRUCTION.replace("in Vietnamese", "in " + lang);
+    }
     public record Draft(Long owner, BankGenerationRequest request, BankGenerationResponse result) {}
     private final CvAccess access;
     private final RedisService redis;
@@ -74,7 +82,7 @@ public class BankQuestionGenerationService {
                 var data = json.valueToTree(draft.request());
                 ((com.fasterxml.jackson.databind.node.ObjectNode) data).put("questionNumber", index + 1);
                 ((com.fasterxml.jackson.databind.node.ObjectNode) data).set("previousQuestions", json.valueToTree(questions.stream().map(QuestionRequest::questionText).toList()));
-                var output = ai.generateAssessment(INSTRUCTION, data);
+                var output = ai.generateAssessment(localizedInstruction(), data);
                 var question = json.treeToValue(output.path("question"), QuestionRequest.class);
                 validateGenerated(question, draft.request());
                 questions.add(new QuestionRequest(question.questionText(), question.points(), index,

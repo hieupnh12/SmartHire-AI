@@ -74,6 +74,7 @@ export const coreVi = {
     landingPage: "Trang Tuyển Dụng",
     system: "Hệ thống",
     mailConfig: "Cấu hình Gmail",
+    aiConfig: "Cấu hình AI",
     overview: "Tổng quan",
     companyVerification: "Xác thực",
     rolesPermissions: "Phân quyền",

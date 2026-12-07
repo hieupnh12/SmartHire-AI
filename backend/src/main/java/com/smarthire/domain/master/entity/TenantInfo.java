@@ -66,6 +66,10 @@ public class TenantInfo {
     boolean verified;
 
     @Builder.Default
+    @Column(name = "ai_language", nullable = false, length = 16)
+    String aiLanguage = "vi";
+
+    @Builder.Default
     @Column(name = "environment_type", nullable = false, length = 32)
     String environmentType = "PRODUCTION";
 

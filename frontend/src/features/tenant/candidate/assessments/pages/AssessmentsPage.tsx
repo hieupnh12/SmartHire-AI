@@ -118,19 +118,16 @@ export function AssessmentsPage() {
   };
 
   return (
-    <section className="space-y-6 text-[var(--color-on-surface)]" aria-labelledby="assessments-title">
-      <header className="overflow-hidden rounded-3xl border border-[var(--color-border-default)] bg-[linear-gradient(135deg,var(--color-primary-subtle),white_62%)] px-5 py-6 shadow-[var(--shadow-card)] sm:px-7">
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-2xl">
+    <section className="space-y-5 text-[var(--color-on-surface)]" aria-labelledby="assessments-title">
+      <header className="overflow-hidden rounded-2xl border border-[var(--color-border-default)] bg-[linear-gradient(135deg,var(--color-primary-subtle),white_62%)] px-5 py-4 shadow-[var(--shadow-card)] sm:px-6 sm:py-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--color-primary)]">
               {t("candidate.assess.assessmentsList.eyebrow")}
             </p>
-            <h1 id="assessments-title" className="mt-2 text-3xl font-semibold tracking-tight">
+            <h1 id="assessments-title" className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">
               {t("candidate.assess.assessmentsList.title")}
             </h1>
-            <p className="mt-2 text-sm leading-6 text-[var(--color-on-surface-variant)]">
-              {t("candidate.assess.assessmentsList.subtitle")}
-            </p>
           </div>
           <div className="grid grid-cols-3 gap-2 sm:gap-3">
             <Metric value={officialInvitations.length} label={t("candidate.assess.assessmentsList.metricInvitations")} />
@@ -140,10 +137,10 @@ export function AssessmentsPage() {
         </div>
       </header>
 
-      <div className="flex items-start gap-3 rounded-2xl border border-[var(--color-primary)]/15 bg-[var(--color-primary-subtle)] p-4 text-sm">
-        <ShieldCheck className="mt-0.5 size-5 shrink-0 text-[var(--color-primary)]" aria-hidden="true" />
-        <p className="leading-6 text-[var(--color-on-surface-variant)]">
-          <strong className="text-[var(--color-on-surface)]">{t("candidate.assess.assessmentsList.beforeStartStrong")}</strong>{" "}
+      <div className="inline-flex max-w-full items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs sm:items-center">
+        <ShieldCheck className="mt-0.5 size-4 shrink-0 text-red-600 sm:mt-0" aria-hidden="true" />
+        <p className="leading-5 text-red-800">
+          <strong className="font-semibold text-red-700">{t("candidate.assess.assessmentsList.beforeStartStrong")}</strong>{" "}
           {t("candidate.assess.assessmentsList.beforeStartBody")}
         </p>
       </div>
@@ -179,60 +176,112 @@ export function AssessmentsPage() {
       )}
 
       {!applications.isPending && !testsLoading && (
-        <div className="space-y-6">
-          {practiceItem && (
-            <section
-              aria-labelledby="practice-assessment-title"
-              className="relative overflow-hidden rounded-3xl border border-sky-200 bg-[linear-gradient(135deg,rgba(224,242,254,0.7),white_65%)] p-5 shadow-[var(--shadow-card)] transition-[box-shadow,border-color] hover:border-sky-300 sm:p-6"
-            >
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <div className="flex items-start gap-4">
-                  <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-sky-600 text-white shadow-sm">
-                    <Sparkles className="size-6" aria-hidden="true" />
-                  </span>
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="flex items-center gap-2 text-lg font-bold tracking-tight sm:text-xl">
+              <ClipboardCheck className="size-5 text-[var(--color-primary)]" aria-hidden="true" />
+              {t("candidate.assess.assessmentsList.officialSectionTitle")}
+              <span className="rounded-full bg-[var(--color-surface-container)] px-2.5 py-0.5 text-xs font-semibold text-[var(--color-on-surface-variant)]">
+                {officialInvitations.length}
+              </span>
+            </h2>
+          </div>
+
+          <div
+            className={
+              practiceItem
+                ? `grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_340px] ${
+                    officialInvitations.length <= 1 ? "items-stretch" : "items-start"
+                  }`
+                : ""
+            }
+          >
+            <div className="min-w-0">
+              {officialInvitations.length === 0 ? (
+                <div className="flex h-full items-start gap-4 rounded-2xl border border-dashed border-[var(--color-border-default)] bg-white p-6 shadow-[var(--shadow-card)]">
+                  <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-[var(--color-surface-container-low)] text-[var(--color-on-surface-variant)]">
+                    <ClipboardCheck className="size-6 text-[var(--color-primary)]" aria-hidden="true" />
+                  </div>
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-semibold text-sky-800">
-                        <FlaskConical className="size-3.5" aria-hidden="true" />
-                        {t("candidate.assess.assessmentsList.practiceBadge")}
-                      </span>
-                      {practiceItem.test.submissionStatus && (
-                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
-                          {getAssessmentStatusLabel(practiceItem.test.submissionStatus, t)}
-                        </span>
-                      )}
-                    </div>
-                    <h2 id="practice-assessment-title" className="mt-1 text-lg font-bold text-slate-900 sm:text-xl">
-                      {shortAssessmentTitle(practiceItem.application.jobTitle, practiceItem.test.title)}
-                    </h2>
-                    <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-600">
-                      {t("candidate.assess.assessmentsList.practiceDesc")}
+                    <p className="font-semibold text-[var(--color-on-surface)]">
+                      {t("candidate.assess.assessmentsList.officialEmptyTitle")}
                     </p>
-                    <div className="mt-3 flex flex-wrap items-center gap-4 text-xs font-medium text-slate-600">
-                      <span className="flex items-center gap-1.5">
-                        <Clock3 className="size-4 text-sky-600" aria-hidden="true" />
-                        {t("candidate.assess.common.minutes", { count: practiceItem.test.durationMinutes })}
-                      </span>
-                      <span className="flex items-center gap-1.5">
-                        <CheckCircle2 className="size-4 text-emerald-600" aria-hidden="true" />
-                        {t("candidate.assess.assessmentsList.practiceSkills")}
-                      </span>
-                      <span className="flex items-center gap-1.5">
-                        <RotateCcw className="size-4 text-indigo-600" aria-hidden="true" />
-                        {t("candidate.assess.assessmentsList.practiceUnlimited")}
-                      </span>
-                    </div>
+                    <p className="mt-1 text-sm leading-relaxed text-[var(--color-on-surface-variant)]">
+                      {t("candidate.assess.assessmentsList.officialEmptyDesc")}
+                    </p>
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center">
+              ) : (
+                <div
+                  className={`grid gap-4 ${
+                    officialInvitations.length === 1
+                      ? "h-full grid-cols-1"
+                      : practiceItem
+                        ? "grid-cols-1 xl:grid-cols-2"
+                        : "grid-cols-1 lg:grid-cols-2"
+                  }`}
+                >
+                  {officialInvitations.map((invitation) => (
+                    <AssessmentCard
+                      key={`${invitation.application.id}-${invitation.test.id}`}
+                      invitation={invitation}
+                      onAction={() => openAction(invitation)}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {practiceItem && (
+              <aside
+                className={`min-w-0 ${officialInvitations.length > 1 ? "lg:sticky lg:top-24" : "flex"}`}
+                aria-labelledby="practice-assessment-title"
+              >
+                <section className="flex w-full flex-col justify-between overflow-hidden rounded-2xl border border-sky-200/90 bg-[linear-gradient(155deg,rgba(224,242,254,0.65),white_58%)] p-4 shadow-[var(--shadow-card)] transition-[box-shadow,border-color] hover:border-sky-300 sm:p-5">
+                  <div>
+                    <div className="flex items-start gap-3">
+                      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-sky-600 text-white shadow-xs">
+                        <Sparkles className="size-5" aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-semibold text-sky-800">
+                          <FlaskConical className="size-3" aria-hidden="true" />
+                          {t("candidate.assess.assessmentsList.practiceBadge")}
+                        </span>
+                        <h2 id="practice-assessment-title" className="mt-1.5 text-base font-bold leading-snug text-slate-900">
+                          {shortAssessmentTitle(practiceItem.application.jobTitle, practiceItem.test.title)}
+                        </h2>
+                      </div>
+                    </div>
+
+                    <p className="mt-2.5 text-xs leading-5 text-slate-600">
+                      {t("candidate.assess.assessmentsList.practiceDesc")}
+                    </p>
+
+                    <div className="mt-3.5 space-y-1.5 rounded-xl border border-sky-100 bg-white/85 px-3 py-2.5 text-xs font-medium text-slate-600">
+                      <div className="flex items-center gap-2">
+                        <Clock3 className="size-3.5 shrink-0 text-sky-600" aria-hidden="true" />
+                        <span>{t("candidate.assess.common.minutes", { count: practiceItem.test.durationMinutes })}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+                        <span>{t("candidate.assess.assessmentsList.practiceSkills")}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <RotateCcw className="size-3.5 shrink-0 text-indigo-600" aria-hidden="true" />
+                        <span>{t("candidate.assess.assessmentsList.practiceUnlimited")}</span>
+                      </div>
+                    </div>
+                  </div>
+
                   <Button
-                    size="lg"
-                    className="w-full sm:w-auto bg-sky-600 hover:bg-sky-700 text-white shadow-sm"
+                    size="sm"
+                    className="mt-4 w-full bg-sky-600 text-white shadow-xs hover:bg-sky-700"
                     onClick={() => openAction(practiceItem)}
                   >
                     {practiceItem.test.submissionStatus === "IN_PROGRESS" ? (
                       <>
-                        <ArrowRight className="size-4 mr-1.5" aria-hidden="true" />
+                        <ArrowRight className="size-3.5" aria-hidden="true" />
                         {t("candidate.assess.assessmentsList.actionContinue")}
                       </>
                     ) : practiceItem.test.submissionStatus &&
@@ -240,56 +289,18 @@ export function AssessmentsPage() {
                         practiceItem.test.submissionStatus,
                       ) ? (
                       <>
-                        <RotateCcw className="size-4 mr-1.5" aria-hidden="true" />
+                        <RotateCcw className="size-3.5" aria-hidden="true" />
                         {t("candidate.assess.assessmentsList.actionRetake")}
                       </>
                     ) : (
                       <>
-                        <Play className="size-4 mr-1.5" aria-hidden="true" />
+                        <Play className="size-3.5" aria-hidden="true" />
                         {t("candidate.assess.assessmentsList.practiceStart")}
                       </>
                     )}
                   </Button>
-                </div>
-              </div>
-            </section>
-          )}
-
-          <div className="space-y-4 pt-1">
-            <div className="flex items-center justify-between">
-              <h2 className="flex items-center gap-2 text-lg font-bold tracking-tight sm:text-xl">
-                <ClipboardCheck className="size-5 text-[var(--color-primary)]" aria-hidden="true" />
-                {t("candidate.assess.assessmentsList.officialSectionTitle")}
-                <span className="rounded-full bg-[var(--color-surface-container)] px-2.5 py-0.5 text-xs font-semibold text-[var(--color-on-surface-variant)]">
-                  {officialInvitations.length}
-                </span>
-              </h2>
-            </div>
-
-            {officialInvitations.length === 0 ? (
-              <div className="flex items-start gap-4 rounded-2xl border border-dashed border-[var(--color-border-default)] bg-white p-6 shadow-[var(--shadow-card)]">
-                <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-[var(--color-surface-container-low)] text-[var(--color-on-surface-variant)]">
-                  <ClipboardCheck className="size-6 text-[var(--color-primary)]" aria-hidden="true" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold text-[var(--color-on-surface)]">
-                    {t("candidate.assess.assessmentsList.officialEmptyTitle")}
-                  </p>
-                  <p className="mt-1 text-sm leading-relaxed text-[var(--color-on-surface-variant)]">
-                    {t("candidate.assess.assessmentsList.officialEmptyDesc")}
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <div className="grid gap-4 lg:grid-cols-2">
-                {officialInvitations.map((invitation) => (
-                  <AssessmentCard
-                    key={`${invitation.application.id}-${invitation.test.id}`}
-                    invitation={invitation}
-                    onAction={() => openAction(invitation)}
-                  />
-                ))}
-              </div>
+                </section>
+              </aside>
             )}
           </div>
         </div>

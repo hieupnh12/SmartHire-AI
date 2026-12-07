@@ -261,7 +261,8 @@ export const candidateAssessVi = {
         "Theo dõi điểm trong danh sách bài đánh giá khi nhà tuyển dụng hoàn tất chấm.",
       passed:
         "Kết quả đạt yêu cầu đã được ghi nhận trên hồ sơ ứng tuyển.",
-      failed: "Theo dõi bước tiếp theo trên trang đơn ứng tuyển.",
+      failed:
+        "Rất tiếc, bài làm chưa đạt điểm yêu cầu. Cảm ơn bạn đã tham gia — bạn có thể xem nhận xét chi tiết và khám phá thêm các vị trí phù hợp khác.",
       default: "Kết quả đã được lưu cho nhà tuyển dụng xem lại.",
     },
   },

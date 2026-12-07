@@ -18,7 +18,7 @@ import type { Submission } from "@/api/types/assessment";
 import { Button } from "@/components/ux/Button";
 import { getAssessmentStatusLabel } from "@/components/ux/assessmentUi";
 import { formatDateTime, useLocale, useT } from "@/i18n";
-import { isDemoAssessmentTitle, shortAssessmentTitle } from "@/lib/assessmentTitle";
+import { isDemoAssessmentTitle } from "@/lib/assessmentTitle";
 import { localizeAiComment } from "../utils/aiLocalization";
 
 type Props = {
@@ -64,7 +64,6 @@ export function AssessmentResult({ submission, back, onRetake, retaking }: Props
   const codingCount = Math.max(0, questionCount - quizCount);
   const startedLabel = formatWhen(submission.startedAt);
   const submittedLabel = formatWhen(submission.submittedAt);
-  const title = shortAssessmentTitle(null, submission.title);
 
   const evaluatedAnswers = (submission.answers ?? [])
     .map((ans) => {
@@ -88,20 +87,6 @@ export function AssessmentResult({ submission, back, onRetake, retaking }: Props
           : isCompleted
             ? t("candidate.assess.result.headline.completed")
             : t("candidate.assess.result.headline.recorded");
-
-  const detail = isFailed
-    ? t("candidate.assess.result.detail.failed")
-    : isGrading
-      ? t("candidate.assess.result.detail.grading")
-      : isSubmittedOrPending
-        ? t("candidate.assess.result.detail.submittedOrPending")
-        : pending
-          ? t("candidate.assess.result.detail.pending")
-          : passed
-            ? t("candidate.assess.result.detail.passed")
-            : failed
-              ? t("candidate.assess.result.detail.failedThreshold")
-              : t("candidate.assess.result.detail.completedDefault");
 
   const verdictLabel = isFailed
     ? t("candidate.assess.result.verdict.failed")
@@ -187,39 +172,27 @@ export function AssessmentResult({ submission, back, onRetake, retaking }: Props
       aria-labelledby="assessment-result-title"
       className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-2xl border border-[var(--color-border-default)] bg-white shadow-[var(--shadow-card)]"
     >
-      <header className="shrink-0 border-b border-[var(--color-border-default)] bg-[linear-gradient(135deg,var(--color-primary-subtle),white_68%)] px-5 py-3.5 sm:px-6">
+      <header className="shrink-0 border-b border-[var(--color-border-default)] bg-[linear-gradient(135deg,var(--color-primary-subtle),white_68%)] px-4 py-2.5 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${scoreTone.icon}`}>
-              <ResultIcon className="size-5" aria-hidden="true" />
+            <span className={`grid size-9 shrink-0 place-items-center rounded-xl ${scoreTone.icon}`}>
+              <ResultIcon className="size-4.5" aria-hidden="true" />
             </span>
-            <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--color-primary)]">
-                {t("candidate.assess.result.eyebrow")}
-              </p>
-              <h1 id="assessment-result-title" className="truncate text-lg font-semibold tracking-tight sm:text-xl">
-                {headline}
-              </h1>
-              <p className="truncate text-sm text-[var(--color-on-surface-variant)]">{title}</p>
-            </div>
+            <h1 id="assessment-result-title" className="min-w-0 truncate text-lg font-semibold tracking-tight sm:text-xl">
+              {headline}
+            </h1>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {demo && (
-              <span className="rounded-full bg-[var(--color-surface-container)] px-3 py-1 text-xs font-semibold text-[var(--color-on-surface-variant)]">
-                {t("candidate.assess.result.demoBadge")}
-              </span>
-            )}
             <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${verdictChip}`}>
               <ResultIcon className="size-3.5" aria-hidden="true" />
               {verdictLabel}
             </span>
           </div>
         </div>
-        <p className="mt-2 max-w-3xl text-sm leading-5 text-[var(--color-on-surface-variant)]">{detail}</p>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-hidden p-4 sm:p-5">
-        <div className="mx-auto grid h-full min-h-0 w-full max-w-6xl gap-4 lg:grid-cols-[minmax(17rem,0.9fr)_minmax(0,1.1fr)]">
+      <div className="min-h-0 flex-1 overflow-hidden p-3 sm:p-4">
+        <div className="grid h-full min-h-0 w-full gap-3.5 lg:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)]">
           <section className={`flex min-h-0 flex-col rounded-2xl border ${scoreTone.panel}`}>
             <div className="border-b border-[var(--color-border-default)]/60 px-4 py-2.5">
               <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--color-on-surface-variant)]">
@@ -313,7 +286,7 @@ export function AssessmentResult({ submission, back, onRetake, retaking }: Props
                 {t("candidate.assess.result.sessionDetailsHeading")}
               </p>
             </div>
-            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+            <div className="scrollbar-subtle flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
               <dl className="rounded-xl border border-[var(--color-border-default)] divide-y divide-[var(--color-border-default)]">
                 {startedLabel && <DetailRow label={t("candidate.assess.result.startedLabel")} value={startedLabel} />}
                 {submittedLabel && <DetailRow label={t("candidate.assess.result.submittedLabel")} value={submittedLabel} />}
@@ -328,12 +301,6 @@ export function AssessmentResult({ submission, back, onRetake, retaking }: Props
                   <DetailStat icon={Code2} label={t("candidate.assess.result.codingQuestions")} value={questionCount ? codingCount : "—"} />
                 </ul>
               </div>
-
-              {demo && (
-                <p className="rounded-xl border border-dashed border-[var(--color-border-default)] bg-[var(--color-surface-container-low)] px-3.5 py-2.5 text-sm leading-5 text-[var(--color-on-surface-variant)]">
-                  {t("candidate.assess.result.demoDisclaimer")}
-                </p>
-              )}
 
               {/* AI Assessment & Code Review Feedback */}
               {evaluatedAnswers.length > 0 && (
@@ -454,7 +421,7 @@ export function AssessmentResult({ submission, back, onRetake, retaking }: Props
         </div>
       </div>
 
-      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border-default)] bg-[var(--color-surface-alt)] px-5 py-3 sm:px-6">
+      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border-default)] bg-[var(--color-surface-alt)] px-4 py-2.5 sm:px-6">
         <Link
           to={back}
           className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[var(--color-border-default)] bg-white px-3.5 text-sm font-semibold text-[var(--color-on-surface)] transition-colors hover:border-[var(--color-primary)] hover:bg-[var(--color-primary-subtle)] hover:text-[var(--color-primary)]"

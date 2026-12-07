@@ -7,6 +7,7 @@ import com.smarthire.domain.tenant.entity.RolePermission;
 import com.smarthire.domain.tenant.repository.RolePermissionRepository;
 import com.smarthire.tenant.auth.dto.RolePermissionsResponse;
 import com.smarthire.tenant.auth.dto.UpdateRolePermissionsRequest;
+import com.smarthire.tenant.notification.service.TenantAdminNotificationService;
 import jakarta.persistence.EntityManager;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -42,6 +43,9 @@ public class RolePermissionService {
     private final RolePermissionRepository rolePermissionRepository;
     private final EntityManager entityManager;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private TenantAdminNotificationService tenantAdminNotifications;
+
     public RolePermissionService(RolePermissionRepository rolePermissionRepository, EntityManager entityManager) {
         this.rolePermissionRepository = rolePermissionRepository;
         this.entityManager = entityManager;
@@ -61,6 +65,19 @@ public class RolePermissionService {
         ensureSchema();
         for (Map.Entry<String, List<String>> entry : request.getGrants().entrySet()) {
             replaceFeatures(parseAssignableRole(entry.getKey()), entry.getValue());
+        }
+        if (tenantAdminNotifications != null && !request.getGrants().isEmpty()) {
+            try {
+                String roles = String.join(", ", request.getGrants().keySet());
+                tenantAdminNotifications.notifyCompanyAdmins(
+                        "ADMIN_PERMISSIONS_CHANGED",
+                        "Phân quyền vai trò đã được cập nhật",
+                        "Quyền truy cập tính năng cho vai trò (" + roles + ") vừa được thay đổi.",
+                        Map.of("path", "/internal/admin/roles"),
+                        null);
+            } catch (Exception ignored) {
+                // Notification failure must not block permission update.
+            }
         }
         return loadMatrix();
     }
