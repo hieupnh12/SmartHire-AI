@@ -712,6 +712,7 @@ public class MasterAiConfigService {
                 && errorMsg != null && errorMsg.toLowerCase(java.util.Locale.ROOT).contains("model");
         if (keyId != null) {
             providerKeyRepository.findById(keyId).ifPresent(key -> {
+                String previousStatus = key.getStatus();
                 key.setLastTestedAt(LocalDateTime.now());
                 if (!success) {
                     if (statusCode != null && (statusCode == 401 || (statusCode == 403 && !isModelRestriction))) {
@@ -727,6 +728,9 @@ public class MasterAiConfigService {
                     key.setStatus("ACTIVE");
                 }
                 providerKeyRepository.save(key);
+                if (!java.util.Objects.equals(previousStatus, key.getStatus())) {
+                    configProvider.evictAll();
+                }
             });
         } else if (!success && statusCode != null && statusCode == 429) {
             configProvider.markModelCooldown(provider, model, Duration.ofSeconds(60));

@@ -60,7 +60,7 @@ public class DashboardService {
     private static final String SCORE_QUERY = """
             SELECT FLOOR(LEAST(overall, 99.99) / 20) * 20, COUNT(*) FROM overall_scores
             WHERE updated_at >= :fromDate AND updated_at < :toDate
-            GROUP BY FLOOR(LEAST(overall, 99.99) / 20) ORDER BY 1
+            GROUP BY FLOOR(LEAST(overall, 99.99) / 20) * 20 ORDER BY 1
             """;
     private static final String TREND_QUERY = """
             SELECT CASE
