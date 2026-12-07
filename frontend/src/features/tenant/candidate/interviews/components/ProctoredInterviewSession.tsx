@@ -5,6 +5,7 @@ import { useAuthStore } from "@/features/tenant/auth/stores/authStore";
 import { useT } from "@/i18n";
 import { candidateInterviewApi, type ProctorEvent } from "../api/candidateInterviewApi";
 import { prepareProctorDevices, stopProctorSession, type ProctorSession } from "../utils/proctorDevices";
+import { toast } from "@/stores/toastStore";
 export type { ProctorSession } from "../utils/proctorDevices";
 
 const MAX_VIOLATIONS = 3;
@@ -22,7 +23,7 @@ export function ProctoringStart({ busy, label, onReady }: StartProps) {
   const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
-  const [enableCamera, setEnableCamera] = useState(true);
+  const enableCamera = true;
   const prepared = useRef<ProctorSession | null>(null);
   const mounted = useRef(true);
   const preparingRef = useRef(false);
@@ -96,10 +97,10 @@ export function ProctoringStart({ busy, label, onReady }: StartProps) {
       }} />
       <span>{t("candidate.assess.interviews.proctor.consentLabel")}</span>
     </label>
-    <label className="flex items-center gap-3 text-sm">
-      <input type="checkbox" checked={enableCamera} disabled={preparing || ready} onChange={event => setEnableCamera(event.target.checked)} />
-      {t("candidate.assess.interviews.proctor.enableCameraLabel")}
-    </label>
+    <p className="flex items-center gap-2 text-xs text-[var(--color-on-surface-variant)]">
+      <Camera className="size-4 shrink-0 text-[var(--color-primary)]" aria-hidden="true" />
+      <span>{t("candidate.assess.interviews.proctor.enableCameraLabel")} (Bắt buộc)</span>
+    </p>
     {error && <p className="rounded-lg bg-[var(--color-error-container)] p-3 text-sm text-[var(--color-on-error-container)]" role="alert">{error}</p>}
     {!ready && <p className="text-sm text-[var(--color-on-surface-variant)]">{t("candidate.assess.interviews.proctor.grantPermissionHint")}</p>}
     {ready && (
@@ -152,9 +153,27 @@ export function ProctoredInterviewGuard({
   const hiddenAt = useRef<number | null>(null);
   const autoSubmitted = useRef(false);
   const autoSubmitRef = useRef(onAutoSubmit);
-  const violationCount = useRef(0);
-  const [violations, setViolations] = useState(0);
-  const [warning, setWarning] = useState<string | null>(null);
+  const violationStorageKey = `smarthire_proctor_violations_${interviewId}`;
+  const initialViolations = (() => {
+    try {
+      const raw = sessionStorage.getItem(violationStorageKey);
+      const parsed = raw ? Number.parseInt(raw, 10) : 0;
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+    } catch {
+      return 0;
+    }
+  })();
+  const violationCount = useRef(initialViolations);
+  const [violations, setViolations] = useState(initialViolations);
+  const [warning, setWarning] = useState<string | null>(
+    initialViolations >= MAX_VIOLATIONS
+      ? t("candidate.assess.interviews.proctor.violationAutoSubmit", {
+          message: "Phiên thi đã vượt quá giới hạn vi phạm.",
+          count: initialViolations,
+          max: MAX_VIOLATIONS,
+        })
+      : null,
+  );
   const warningRef = useRef<string | null>(null);
   useEffect(() => { warningRef.current = warning; }, [warning]);
 
@@ -164,11 +183,19 @@ export function ProctoredInterviewGuard({
 
   useEffect(() => { autoSubmitRef.current = onAutoSubmit; }, [onAutoSubmit]);
 
+  useEffect(() => {
+    if (initialViolations >= MAX_VIOLATIONS && !autoSubmitted.current) {
+      autoSubmitted.current = true;
+      window.setTimeout(() => autoSubmitRef.current(), 500);
+    }
+  }, [initialViolations]);
+
   const violate = useCallback((event: ProctorEvent["event"], message: string, durationSeconds?: number) => {
     send({ event, detail: message, durationSeconds });
     const next = violationCount.current + 1;
     violationCount.current = next;
     setViolations(next);
+    try { sessionStorage.setItem(violationStorageKey, String(next)); } catch {}
     setWarning(
       next >= MAX_VIOLATIONS
         ? t("candidate.assess.interviews.proctor.violationAutoSubmit", { message, count: next, max: MAX_VIOLATIONS })
@@ -179,7 +206,7 @@ export function ProctoredInterviewGuard({
       send({ event: "PROCTOR_EARLY_EXIT", detail: `Đạt giới hạn vi phạm (${next}/${MAX_VIOLATIONS}): ${message}` });
       window.setTimeout(() => autoSubmitRef.current(), 800);
     }
-  }, [send, t]);
+  }, [send, t, violationStorageKey]);
 
   useEffect(() => {
     if (videoRef.current) videoRef.current.srcObject = session.camera;
@@ -318,8 +345,22 @@ export function ProctoredInterviewGuard({
               className="w-full"
               variant="danger"
               onClick={async () => {
-                setWarning(null);
-                if (!document.fullscreenElement) await document.documentElement.requestFullscreen().catch(() => undefined);
+                if (!document.documentElement.requestFullscreen) {
+                  toast.error("Trình duyệt không hỗ trợ chế độ toàn màn hình.");
+                  return;
+                }
+                try {
+                  if (!document.fullscreenElement) {
+                    await document.documentElement.requestFullscreen();
+                  }
+                  if (document.fullscreenElement) {
+                    setWarning(null);
+                  } else {
+                    toast.error("Vui lòng bật lại chế độ toàn màn hình để tiếp tục phỏng vấn.");
+                  }
+                } catch {
+                  toast.error("Không thể mở lại chế độ toàn màn hình. Vui lòng thử lại.");
+                }
               }}
             >
               <Expand className="size-4" aria-hidden="true" />

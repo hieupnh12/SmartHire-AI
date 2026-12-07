@@ -37,6 +37,8 @@ public record AiInterviewResponse(
         String proctorMeetUrl,
         boolean proctorApproved,
         Instant proctorApprovedAt,
+        boolean proctorCandidateReady,
+        Instant proctorCandidateReadyAt,
         boolean proctorTerminated,
         String proctorTerminationReason,
         String screenRecordingUrl,
@@ -56,7 +58,7 @@ public record AiInterviewResponse(
                 createdAt, questions, jobTitle, passingScore, errorMessage, questionCount, expiresAt, attemptNumber,
                 canRetry, reportJson, durationMinutes, maxAttempts, availableFrom, availableUntil, roadmap,
                 processBased, voiceEnabled, recordingEnabled, conversational, maxQuestionCount, questionsApproved,
-                questionsApprovedAt, proctorMeetUrl, proctorApproved, proctorApprovedAt, proctorTerminated,
+                questionsApprovedAt, proctorMeetUrl, proctorApproved, proctorApprovedAt, false, null, proctorTerminated,
                 proctorTerminationReason, null, null, null);
     }
 }

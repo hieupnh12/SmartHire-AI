@@ -28,7 +28,7 @@ export function ExerciseStructureConfigurator({ jobSkills = [], processes = [], 
   const t = useT();
   const safeJobSkills = Array.isArray(jobSkills) ? jobSkills : [];
   const safeProcesses = Array.isArray(processes) ? processes : [];
-  const [active, setActive] = useState<ExerciseId>("communication");
+  const [active] = useState<ExerciseId>("communication");
   const exercises = EXERCISE_IDS.map((id) => ({
     id,
     title: t(`recruiter.interviews.ai.exercises.items.${id}.title`),
@@ -37,6 +37,7 @@ export function ExerciseStructureConfigurator({ jobSkills = [], processes = [], 
   }));
   const activeIndex = exercises.findIndex((item) => item.id === active);
   const exercise = exercises[activeIndex] ?? exercises[exercises.length - 1];
+  const commProcess = findProcess(safeProcesses, "COMMUNICATION");
 
   function updateProcess(next: InterviewProcessConfig) {
     onChange(safeProcesses.map((process) => (process.key === next.key ? next : process)));
@@ -51,47 +52,6 @@ export function ExerciseStructureConfigurator({ jobSkills = [], processes = [], 
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
           {t("recruiter.interviews.ai.exercises.bannerDesc")}
         </p>
-      </div>
-
-      <div
-        className="flex gap-1 overflow-x-auto rounded-xl bg-slate-100/70 p-1 dark:bg-slate-800/60"
-        role="tablist"
-        aria-label={t("recruiter.interviews.ai.exercises.tablistAria")}
-      >
-        {exercises.map((item, index) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            disabled={item.id !== "communication"}
-            title={item.id !== "communication" ? t("recruiter.interviews.ai.exercises.comingSoonTooltip") : undefined}
-            aria-selected={active === item.id}
-            onClick={() => setActive(item.id)}
-            className={cn(
-              "inline-flex h-9 shrink-0 items-center gap-2 rounded-lg px-3 text-xs font-semibold transition-all cursor-pointer disabled:cursor-not-allowed disabled:opacity-40",
-              active === item.id
-                ? "bg-white text-[var(--color-primary-hover)] shadow-xs dark:bg-slate-900 dark:text-[var(--color-primary)]"
-                : "text-slate-600 hover:bg-slate-200/60 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200",
-            )}
-          >
-            <span
-              className={cn(
-                "grid size-4.5 place-items-center rounded-full text-[10px]",
-                active === item.id
-                  ? "bg-[var(--color-primary-soft)] text-[var(--color-primary-hover)] font-bold"
-                  : "bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300",
-              )}
-            >
-              {String(index + 1).padStart(2, "0")}
-            </span>
-            <span>{item.title}</span>
-            {item.id !== "communication" && (
-              <span className="text-[10px] font-normal text-slate-400">
-                {t("recruiter.interviews.ai.exercises.comingSoonBadge")}
-              </span>
-            )}
-          </button>
-        ))}
       </div>
 
       <section className="overflow-hidden rounded-xl border border-slate-200/80 bg-slate-50/40 dark:border-slate-800 dark:bg-slate-900/40 shadow-2xs">
@@ -112,10 +72,8 @@ export function ExerciseStructureConfigurator({ jobSkills = [], processes = [], 
           </span>
         </header>
         <div className="space-y-4 p-4">
-          <ProcessConfigScope process={findProcess(safeProcesses, "COMMUNICATION")} onChange={updateProcess}>
-            <div className={active === "communication" ? undefined : "hidden"}>
-              <CommunicationConfig jobSkills={safeJobSkills} />
-            </div>
+          <ProcessConfigScope process={commProcess} onChange={updateProcess}>
+            <CommunicationConfig jobSkills={safeJobSkills} commConfig={commProcess.config} />
           </ProcessConfigScope>
         </div>
       </section>
@@ -1417,12 +1375,16 @@ function SelectField({
   value,
   onChange,
   options,
+  disabled,
+  helperText,
 }: {
   label: string;
   directKey?: string;
   value: string;
   onChange: (value: string) => void;
   options: { value: string; label: string }[];
+  disabled?: boolean;
+  helperText?: string;
 }) {
   const t = useT();
   const config = useContext(ProcessConfigContext);
@@ -1433,15 +1395,21 @@ function SelectField({
   }, [onChange, savedValue, value]);
 
   return (
-    <label className="rounded-xl border border-slate-200/80 bg-slate-50/40 p-3 text-xs font-semibold text-slate-800 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-200">
+    <label
+      className={cn(
+        "rounded-xl border border-slate-200/80 bg-slate-50/40 p-3 text-xs font-semibold text-slate-800 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-200",
+        disabled && "opacity-60",
+      )}
+    >
       <span className="mb-1.5 block">{label}</span>
       <select
         value={savedValue}
+        disabled={disabled}
         onChange={(event) => {
           onChange(event.target.value);
           config?.write(label, event.target.value, directKey);
         }}
-        className="h-9.5 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-900 outline-none transition-all focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary)]/20 dark:border-slate-700 dark:bg-slate-900 dark:text-white cursor-pointer"
+        className="h-9.5 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-900 outline-none transition-all focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary)]/20 disabled:cursor-not-allowed disabled:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:disabled:bg-slate-800 cursor-pointer"
       >
         {!options.some((option) => option.value === savedValue) && (
           <option value={savedValue}>{t("recruiter.interviews.ai.exercises.common.savedValue", { value: savedValue })}</option>
@@ -1452,6 +1420,11 @@ function SelectField({
           </option>
         ))}
       </select>
+      {helperText && (
+        <span className="mt-1.5 block text-[11px] font-normal leading-4 text-slate-500 dark:text-slate-400">
+          {helperText}
+        </span>
+      )}
     </label>
   );
 }
@@ -1520,6 +1493,7 @@ function Toggle({
   checked = false,
   onChange,
   disabled,
+  disabledReason,
 }: {
   label: string;
   directKey?: string;
@@ -1527,10 +1501,12 @@ function Toggle({
   checked?: boolean;
   onChange?: (value: boolean) => void;
   disabled?: boolean;
+  disabledReason?: string;
 }) {
   const t = useT();
   const config = useContext(ProcessConfigContext);
   const unavailable = directKey === "realTimeInteraction" || label === "Real-time Interaction";
+  const isDisabled = Boolean(disabled || unavailable);
   const savedChecked = unavailable ? false : Boolean(config?.read(label, checked, directKey) ?? checked);
   useEffect(() => {
     if (savedChecked !== checked) onChange?.(savedChecked);
@@ -1540,24 +1516,28 @@ function Toggle({
     <label
       className={cn(
         "flex items-start justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/40 p-3 text-xs cursor-pointer dark:border-slate-800 dark:bg-slate-800/40",
-        disabled && "opacity-50 cursor-not-allowed",
+        isDisabled && "opacity-55 cursor-not-allowed",
       )}
     >
       <div>
         <span className="block font-semibold text-slate-800 dark:text-slate-200">{label}</span>
         <span className="mt-0.5 block text-[11px] leading-4 text-slate-500 dark:text-slate-400">
-          {unavailable ? t("recruiter.interviews.ai.exercises.common.unavailableDesc") : description}
+          {unavailable
+            ? t("recruiter.interviews.ai.exercises.common.unavailableDesc")
+            : disabled && disabledReason
+              ? disabledReason
+              : description}
         </span>
       </div>
       <input
         type="checkbox"
-        checked={savedChecked}
-        disabled={disabled || unavailable}
+        checked={disabled ? false : savedChecked}
+        disabled={isDisabled}
         onChange={(event) => {
           onChange?.(event.target.checked);
           config?.write(label, event.target.checked, directKey);
         }}
-        className="mt-1 size-4 accent-[var(--color-primary)] rounded cursor-pointer shrink-0"
+        className="mt-1 size-4 accent-[var(--color-primary)] rounded cursor-pointer disabled:cursor-not-allowed shrink-0"
       />
     </label>
   );
@@ -1880,16 +1860,24 @@ function BehavioralConfig({ jobSkills }: { jobSkills: string[] }) {
   );
 }
 
-function CommunicationConfig({ jobSkills = [] }: { jobSkills?: string[] }) {
+function CommunicationConfig({
+  jobSkills = [],
+  commConfig = {},
+}: {
+  jobSkills?: string[];
+  commConfig?: Record<string, unknown>;
+}) {
   const t = useT();
   const [topic, setTopic] = useState("JOB_REQUIREMENTS");
   const [language, setLanguage] = useState("English");
+  const [difficulty, setDifficulty] = useState("adaptive");
   const [mode, setMode] = useState("speech");
   const [followUp, setFollowUp] = useState(true);
   const [max, setMax] = useState(2);
   const [adaptive, setAdaptive] = useState(true);
   const [audio, setAudio] = useState(true);
   const [signals, setSignals] = useState(true);
+  const [allowTranscriptEdit, setAllowTranscriptEdit] = useState(true);
   const safeSkills = Array.isArray(jobSkills) ? jobSkills : [];
 
   const languageLabelMap: Record<string, string> = {
@@ -1898,17 +1886,28 @@ function CommunicationConfig({ jobSkills = [] }: { jobSkills?: string[] }) {
     Japanese: t("recruiter.interviews.ai.exercises.communication.langJapanese"),
   };
 
+  const isTextMode = mode === "text";
   const followUpCount = followUp ? max : 0;
   const totalQuestions = 1 + followUpCount;
+  const langLabel = languageLabelMap[language] ?? language;
+  const followUpPreview = followUp
+    ? t("recruiter.interviews.ai.exercises.communication.flowFollowUpOn", { count: max })
+    : t("recruiter.interviews.ai.exercises.communication.flowFollowUpOff");
+  const flowDescription = isTextMode
+    ? t("recruiter.interviews.ai.exercises.communication.flowText", { lang: langLabel, followUp: followUpPreview })
+    : allowTranscriptEdit
+      ? t("recruiter.interviews.ai.exercises.communication.flowSpeechEdit", { lang: langLabel, followUp: followUpPreview })
+      : t("recruiter.interviews.ai.exercises.communication.flowSpeechRaw", { lang: langLabel, followUp: followUpPreview });
+
+  const weightOf = (key: string) => {
+    const raw = Number(commConfig[key]);
+    return Number.isFinite(raw) ? raw : 25;
+  };
 
   return (
-    <>
+    <div className="space-y-4">
       <Card title={t("recruiter.interviews.ai.exercises.communication.card1Title")} icon={MessageCircle}>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Metric
-            label={t("recruiter.interviews.ai.exercises.communication.statusLabel")}
-            value={t("recruiter.interviews.ai.exercises.communication.statusActive")}
-          />
           <SelectField
             label={t("recruiter.interviews.ai.exercises.communication.topicLabel")}
             directKey="topic"
@@ -1920,6 +1919,29 @@ function CommunicationConfig({ jobSkills = [] }: { jobSkills?: string[] }) {
                 label: t("recruiter.interviews.ai.exercises.communication.topicJobRequirements"),
               },
               ...safeSkills.map((skill) => ({ value: skill, label: skill })),
+            ]}
+          />
+          <SelectField
+            label={t("recruiter.interviews.ai.exercises.communication.languageLabel")}
+            directKey="language"
+            value={language}
+            onChange={setLanguage}
+            options={[
+              { value: "English", label: t("recruiter.interviews.ai.exercises.communication.langEnglish") },
+              { value: "Vietnamese", label: t("recruiter.interviews.ai.exercises.communication.langVietnamese") },
+              { value: "Japanese", label: t("recruiter.interviews.ai.exercises.communication.langJapanese") },
+            ]}
+          />
+          <SelectField
+            label={t("recruiter.interviews.ai.exercises.communication.difficultyLabel")}
+            directKey="difficulty"
+            value={difficulty}
+            onChange={setDifficulty}
+            options={[
+              { value: "adaptive", label: t("recruiter.interviews.ai.exercises.communication.diffAdaptive") },
+              { value: "junior", label: t("recruiter.interviews.ai.exercises.communication.diffJunior") },
+              { value: "mid", label: t("recruiter.interviews.ai.exercises.communication.diffMid") },
+              { value: "senior", label: t("recruiter.interviews.ai.exercises.communication.diffSenior") },
             ]}
           />
           <ChoiceField
@@ -1940,31 +1962,39 @@ function CommunicationConfig({ jobSkills = [] }: { jobSkills?: string[] }) {
               },
             ]}
           />
-          <SelectField
-            label={t("recruiter.interviews.ai.exercises.communication.languageLabel")}
-            directKey="language"
-            value={language}
-            onChange={setLanguage}
-            options={[
-              { value: "English", label: t("recruiter.interviews.ai.exercises.communication.langEnglish") },
-              { value: "Vietnamese", label: t("recruiter.interviews.ai.exercises.communication.langVietnamese") },
-              { value: "Japanese", label: t("recruiter.interviews.ai.exercises.communication.langJapanese") },
-            ]}
-          />
-          <Metric
-            label={t("recruiter.interviews.ai.exercises.communication.interactionLabel")}
-            value={t("recruiter.interviews.ai.exercises.communication.interactionTurnBased")}
-          />
-          <Toggle
-            label={t("recruiter.interviews.ai.exercises.communication.adaptiveLabel")}
-            directKey="adaptiveQuestions"
-            description={t("recruiter.interviews.ai.exercises.communication.adaptiveDesc")}
-            checked={adaptive}
-            onChange={setAdaptive}
-          />
+          <div className="sm:col-span-1 lg:col-span-2">
+            <Toggle
+              label={t("recruiter.interviews.ai.exercises.communication.adaptiveLabel")}
+              directKey="adaptiveQuestions"
+              description={t("recruiter.interviews.ai.exercises.communication.adaptiveDesc")}
+              checked={adaptive}
+              onChange={setAdaptive}
+            />
+          </div>
         </div>
       </Card>
+
       <Card title={t("recruiter.interviews.ai.exercises.communication.card2Title")} icon={Lightbulb}>
+        <div className="mb-3 grid gap-3 sm:grid-cols-2">
+          <Metric
+            label={t("recruiter.interviews.ai.exercises.communication.totalMaxQuestionsLabel")}
+            value={
+              followUp
+                ? t("recruiter.interviews.ai.exercises.communication.totalMaxQuestionsValue", {
+                    followUp: followUpCount,
+                    total: totalQuestions,
+                  })
+                : t("recruiter.interviews.ai.exercises.communication.totalSingleQuestionValue")
+            }
+          />
+          <Metric
+            label={t("recruiter.interviews.ai.exercises.communication.estimatedTimeLabel")}
+            value={t("recruiter.interviews.ai.exercises.communication.estimatedTimeValue", {
+              questions: totalQuestions,
+              minutes: totalQuestions * 5,
+            })}
+          />
+        </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <Toggle
             label={t("recruiter.interviews.ai.exercises.communication.followUpLabel")}
@@ -1977,6 +2007,8 @@ function CommunicationConfig({ jobSkills = [] }: { jobSkills?: string[] }) {
             label={t("recruiter.interviews.ai.exercises.communication.maxFollowUpLabel")}
             directKey="maxFollowUp"
             value={String(max)}
+            disabled={!followUp}
+            helperText={!followUp ? t("recruiter.interviews.ai.exercises.communication.maxFollowUpDisabledNote") : undefined}
             onChange={(value) => setMax(Number(value))}
             options={Array.from({ length: 9 }, (_, index) => index + 2).map((value) => ({
               value: String(value),
@@ -1988,6 +2020,8 @@ function CommunicationConfig({ jobSkills = [] }: { jobSkills?: string[] }) {
             directKey="recordAudio"
             description={t("recruiter.interviews.ai.exercises.communication.recordAudioDesc")}
             checked={audio}
+            disabled={isTextMode}
+            disabledReason={t("recruiter.interviews.ai.exercises.communication.speechOnlyDisabled")}
             onChange={setAudio}
           />
           <Toggle
@@ -1995,62 +2029,63 @@ function CommunicationConfig({ jobSkills = [] }: { jobSkills?: string[] }) {
             directKey="speechSignals"
             description={t("recruiter.interviews.ai.exercises.communication.speechSignalsDesc")}
             checked={signals}
+            disabled={isTextMode}
+            disabledReason={t("recruiter.interviews.ai.exercises.communication.speechOnlyDisabled")}
             onChange={setSignals}
           />
-          <Metric
-            label={t("recruiter.interviews.ai.exercises.communication.totalMaxQuestionsLabel")}
-            value={t("recruiter.interviews.ai.exercises.communication.totalMaxQuestionsValue", {
-              followUp: followUpCount,
-              total: totalQuestions,
-            })}
-          />
-          <Metric
-            label={t("recruiter.interviews.ai.exercises.communication.estimatedTimeLabel")}
-            value={t("recruiter.interviews.ai.exercises.communication.estimatedTimeValue", {
-              questions: totalQuestions,
-              minutes: totalQuestions * 5,
-            })}
-          />
-          <Metric
-            label={t("recruiter.interviews.ai.exercises.communication.transcriptLabel")}
-            value={t("recruiter.interviews.ai.exercises.communication.transcriptValue")}
-          />
-          <Metric
-            label={t("recruiter.interviews.ai.exercises.communication.realtimeLabel")}
-            value={t("recruiter.interviews.ai.exercises.communication.realtimeValue")}
-          />
+          <div className="sm:col-span-2">
+            <Toggle
+              label={t("recruiter.interviews.ai.exercises.communication.allowTranscriptEditLabel")}
+              directKey="allowTranscriptEdit"
+              description={t("recruiter.interviews.ai.exercises.communication.allowTranscriptEditDesc")}
+              checked={allowTranscriptEdit}
+              disabled={isTextMode}
+              disabledReason={t("recruiter.interviews.ai.exercises.communication.speechOnlyDisabled")}
+              onChange={setAllowTranscriptEdit}
+            />
+          </div>
         </div>
       </Card>
+
       <ExampleShell
         title={t("recruiter.interviews.ai.exercises.communication.flowTitle")}
-        meta={`${languageLabelMap[language] ?? language} · ${safeSkills.join(", ") || t("recruiter.interviews.ai.exercises.communication.flowFallbackTopic")}`}
+        meta={`${langLabel} · ${safeSkills.join(", ") || t("recruiter.interviews.ai.exercises.communication.flowFallbackTopic")}`}
       >
         <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-          {t("recruiter.interviews.ai.exercises.communication.flowDesc")}
+          {flowDescription}
         </p>
       </ExampleShell>
+
       <Rubric
         processName={t("recruiter.interviews.ai.exercises.communication.rubricProcess")}
         items={[
           {
             title: t("recruiter.interviews.ai.exercises.communication.rubricTechnicalKnowledge"),
-            description: t("recruiter.interviews.ai.exercises.common.rubricDefaultDesc"),
+            description: t("recruiter.interviews.ai.exercises.communication.rubricWeightBadge", {
+              weight: weightOf("technicalKnowledgeWeight"),
+            }),
           },
           {
             title: t("recruiter.interviews.ai.exercises.communication.rubricProblemSolving"),
-            description: t("recruiter.interviews.ai.exercises.common.rubricDefaultDesc"),
+            description: t("recruiter.interviews.ai.exercises.communication.rubricWeightBadge", {
+              weight: weightOf("problemSolvingWeight"),
+            }),
           },
           {
             title: t("recruiter.interviews.ai.exercises.communication.rubricReasoning"),
-            description: t("recruiter.interviews.ai.exercises.common.rubricDefaultDesc"),
+            description: t("recruiter.interviews.ai.exercises.communication.rubricWeightBadge", {
+              weight: weightOf("reasoningWeight"),
+            }),
           },
           {
             title: t("recruiter.interviews.ai.exercises.communication.rubricCommunication"),
-            description: t("recruiter.interviews.ai.exercises.common.rubricDefaultDesc"),
+            description: t("recruiter.interviews.ai.exercises.communication.rubricWeightBadge", {
+              weight: weightOf("communicationWeight"),
+            }),
           },
         ]}
       />
-    </>
+    </div>
   );
 }
 

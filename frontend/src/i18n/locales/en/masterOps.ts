@@ -461,6 +461,10 @@ export const masterOpsEn = {
         shortName: "Response Evaluation (NLP)",
         description: "Scores and critiques the full interview transcript across 4 core dimensions: Domain Knowledge, Problem Solving, Reasoning, and Communication.",
       },
+      INTERVIEW_EMBEDDING: {
+        shortName: "Vector Embedding (RAG)",
+        description: "Encodes internal knowledge documents, rubric keypoints, and candidate answers into 768-dim vectors (pgvector) for context retrieval and semantic evaluation.",
+      },
       CV_PARSING: {
         shortName: "CV Profile Extraction",
         description: "Parses candidate resume files (PDF/DOCX) into structured normalized JSON containing Education, Work Experience, Skills, and Projects.",

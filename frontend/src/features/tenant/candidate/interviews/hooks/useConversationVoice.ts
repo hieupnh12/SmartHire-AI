@@ -87,15 +87,24 @@ export function useConversationVoice(
   interimCallback.current = options?.onInterim;
 
   const isRecordingRef = useRef(false);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const wsRetryCountRef = useRef(0);
   const accumulatedFinalRef = useRef("");
   const finalTranscriptRef = useRef("");
   const interimTranscriptRef = useRef("");
   const lastRecognizedRef = useRef("");
   const mounted = useRef(true);
 
-  function cleanup() {
+  function stopRecognitionAndRecorderOnly() {
     isRecordingRef.current = false;
-    if (timer.current) clearTimeout(timer.current);
+    if (timer.current) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
     if (recognitionRef.current) {
       try {
         recognitionRef.current.onresult = null;
@@ -107,13 +116,27 @@ export function useConversationVoice(
       }
       recognitionRef.current = null;
     }
+    if (recorder.current) {
+      recorder.current.ondataavailable = null;
+      recorder.current.onstop = null;
+      recorder.current.onerror = null;
+      if (recorder.current.state === "recording") {
+        try { recorder.current.stop(); } catch {}
+      }
+      recorder.current = null;
+    }
+  }
+
+  function cleanup() {
+    stopRecognitionAndRecorderOnly();
     const ws = socket.current;
     socket.current = null;
     if (ws) {
       ws.onclose = null;
+      ws.onerror = null;
+      ws.onmessage = null;
       ws.close();
     }
-    if (recorder.current?.state === "recording") recorder.current.stop();
     media.current?.getTracks().forEach(track => track.stop());
     media.current = null;
     setStatus("idle");
@@ -146,6 +169,19 @@ export function useConversationVoice(
       }, 15000);
 
       ws.onerror = () => {
+        if (wsRetryCountRef.current < 1 && mounted.current && audioStream.getTracks().some(t => t.readyState === "live")) {
+          wsRetryCountRef.current += 1;
+          socket.current = null;
+          ws.onclose = null;
+          ws.onerror = null;
+          ws.onmessage = null;
+          ws.close();
+          if (timer.current) clearTimeout(timer.current);
+          retryTimerRef.current = setTimeout(() => {
+            if (mounted.current) void startWebSocketFallback(audioStream, mime);
+          }, 800);
+          return;
+        }
         setError(globalT("candidate.assess.interviews.voiceErrors.connectFailed"));
         cleanup();
       };
@@ -229,6 +265,7 @@ export function useConversationVoice(
 
   async function start() {
     if (socket.current || isRecordingRef.current) return;
+    wsRetryCountRef.current = 0;
     setError(null);
     setBlob(null);
     setStatus("connecting");
@@ -270,7 +307,7 @@ export function useConversationVoice(
           if (ev.data.size > 0) chunks.push(ev.data);
         };
         localRecorder.onstop = () => {
-          if (chunks.length > 0) {
+          if (mounted.current && chunks.length > 0) {
             setBlob(new Blob(chunks, { type: mime }));
           }
         };
@@ -317,7 +354,7 @@ export function useConversationVoice(
           console.warn("SpeechRecognition notice:", event.error);
           // If permission denied, network error, or service error and no text was recognized yet, fallback to backend STT
           if (!lastRecognizedRef.current.trim() && !accumulatedFinalRef.current.trim()) {
-            cleanup();
+            stopRecognitionAndRecorderOnly();
             void startWebSocketFallback(audioStream, mime);
           }
         };
@@ -339,7 +376,7 @@ export function useConversationVoice(
             try {
               recognition.start();
             } catch {
-              setTimeout(() => {
+              retryTimerRef.current = setTimeout(() => {
                 if (isRecordingRef.current && mounted.current && recognitionRef.current) {
                   try {
                     recognitionRef.current.start();

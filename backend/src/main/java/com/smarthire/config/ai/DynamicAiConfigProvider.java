@@ -255,6 +255,11 @@ public class DynamicAiConfigProvider {
             return new ResolvedAiConfig(normalizedTask, null, null, "", null,
                     new BigDecimal("0.20"), 2048, 30, null, null);
         }
+        if ("INTERVIEW_EMBEDDING".equals(normalizedTask)) {
+            String geminiKey = decryptOrFallbackKey(findActiveProviderKey("GEMINI"), "GEMINI", normalizedTask);
+            return new ResolvedAiConfig(normalizedTask, "GEMINI", "gemini-embedding-001", geminiKey, null,
+                    BigDecimal.ZERO, 2048, 30, null, null);
+        }
         // Preserve environment fallback for existing interview and CV deployments.
         boolean interview = isInterview(normalizedTask);
         String primaryModel = interview ? interviewModel : sanitizeGithubModel(normalizedTask, "GEMINI", fallbackCvModel, true);
@@ -626,7 +631,7 @@ public class DynamicAiConfigProvider {
 
     public void evictAll() {
         try {
-            for (String task : new String[]{"CV_PARSING", "GITHUB_ANALYSIS", "INTERVIEW_GEN", "INTERVIEW_NLP", "INTERVIEW_STT", "INTERVIEW_TTS", "CODE_GRADING", "QUESTION_GEN", "MATCHING"}) {
+            for (String task : new String[]{"CV_PARSING", "GITHUB_ANALYSIS", "INTERVIEW_GEN", "INTERVIEW_NLP", "INTERVIEW_STT", "INTERVIEW_TTS", "INTERVIEW_EMBEDDING", "CODE_GRADING", "QUESTION_GEN", "MATCHING"}) {
                 redisService.delete(taskCacheKey(task));
             }
         } catch (Exception ex) {

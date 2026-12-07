@@ -90,6 +90,8 @@ export type AiInterview = {
   proctorMeetUrl?: string | null;
   proctorApproved?: boolean;
   proctorApprovedAt?: string | null;
+  proctorCandidateReady?: boolean;
+  proctorCandidateReadyAt?: string | null;
   proctorTerminated?: boolean;
   proctorTerminationReason?: string | null;
   screenRecordingUrl?: string | null;
@@ -121,6 +123,7 @@ export type InterviewPolicy = {
   interviewMode?: "TEXT" | "VOICE" | null;
   review?: { showCorrectAnswer: boolean; showExplanationAfterInterview: boolean } | null;
   processes?: InterviewProcessConfig[] | null;
+  hybridScoring?: { vectorWeight: number; llmWeight: number; similarityThreshold?: number | null } | null;
 };
 
 export type InterviewProcessConfig = {
@@ -162,6 +165,8 @@ export type RagSemanticEvaluation = {
   threshold: number;
   totalKeyPoints: number;
   matchedKeyPoints: number;
+  vectorWeight?: number;
+  llmWeight?: number;
   details?: QuestionRagDetail[];
 };
 
@@ -174,6 +179,8 @@ export type AiInterviewReport = {
   overallScore: number;
   llmScore?: number;
   ragScore?: number;
+  vectorWeight?: number;
+  llmWeight?: number;
   ragSemanticEvaluation?: RagSemanticEvaluation;
   communicationCriteria?: Record<string, number>;
   criterionWeights?: Record<string, number>;

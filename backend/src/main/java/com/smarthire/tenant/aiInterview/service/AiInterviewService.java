@@ -8,13 +8,17 @@ import com.smarthire.domain.tenant.entity.AiInterview;
 import com.smarthire.domain.tenant.entity.AiQuestion;
 import com.smarthire.domain.tenant.entity.Application;
 import com.smarthire.domain.tenant.entity.Candidate;
+import com.smarthire.domain.tenant.entity.Notification;
 import com.smarthire.domain.tenant.entity.RecruitmentStage;
+import com.smarthire.domain.tenant.entity.User;
 import com.smarthire.domain.tenant.repository.AiAnswerRepository;
 import com.smarthire.domain.tenant.repository.AiFeedbackRepository;
 import com.smarthire.domain.tenant.repository.AiInterviewLogRepository;
 import com.smarthire.domain.tenant.repository.AiInterviewRepository;
 import com.smarthire.domain.tenant.repository.AiQuestionRepository;
 import com.smarthire.domain.tenant.repository.ApplicationRepository;
+import com.smarthire.domain.tenant.repository.JobAssignmentRepository;
+import com.smarthire.domain.tenant.repository.NotificationRepository;
 import com.smarthire.domain.tenant.repository.RecruitmentStageRepository;
 import com.smarthire.tenant.aiInterview.dto.request.AiQuestionRequest;
 import com.smarthire.tenant.aiInterview.dto.request.CreateAiInterviewRequest;
@@ -67,6 +71,14 @@ public class AiInterviewService {
     private com.smarthire.domain.tenant.repository.JobTestRepository jobTests;
     private com.smarthire.domain.tenant.repository.SubmissionRepository assessmentSubmissions;
     private com.smarthire.domain.tenant.repository.ApplicationStatusHistoryRepository statusHistory;
+    private NotificationRepository notifications;
+    private JobAssignmentRepository jobAssignments;
+    private com.smarthire.tenant.aiInterview.realtime.ProctorTokenService proctorTokens;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProctorTokens(com.smarthire.tenant.aiInterview.realtime.ProctorTokenService proctorTokens) {
+        this.proctorTokens = proctorTokens;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setRagService(InterviewRagService ragService) {
@@ -86,6 +98,16 @@ public class AiInterviewService {
         this.jobTests = jobTests;
         this.assessmentSubmissions = assessmentSubmissions;
         this.statusHistory = statusHistory;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setNotifications(NotificationRepository notifications) {
+        this.notifications = notifications;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setJobAssignments(JobAssignmentRepository jobAssignments) {
+        this.jobAssignments = jobAssignments;
     }
 
     private void requireAssessmentPassedIfConfigured(Application application) {
@@ -157,8 +179,11 @@ public class AiInterviewService {
         return switch (current.getStatus()) {
             case QUESTIONS_READY, IN_PROGRESS -> mapper.toResponse(current);
             case CREATED, ERROR -> {
-                requeueGeneration(current.getId());
-                yield generateForStart(current);
+                if (current.getCompletedAt() == null) {
+                    requeueGeneration(current.getId());
+                    yield generateForStart(current);
+                }
+                yield mapper.toResponse(current);
             }
             case GENERATING -> generateForStart(current);
             default -> mapper.toResponse(current);
@@ -272,8 +297,9 @@ public class AiInterviewService {
         if (isProctorApprovalRequired(interview) && !AiInterviewMapper.isProctorApproved(interview)) {
             throw new BusinessException("Phiên phỏng vấn đang chờ Giám sát viên (HR/Admin) kiểm tra góc quay camera và phê duyệt bắt đầu.", HttpStatus.CONFLICT, "AI_PROCTOR_NOT_APPROVED");
         }
-        if (InterviewPolicies.voiceEnabled(interview) && !consents.findByAiInterview_Id(id).map(c -> c.isAccepted()).orElse(false)) {
-            throw new BusinessException("Voice recording consent is required before starting", HttpStatus.CONFLICT, "AI_VOICE_CONSENT_REQUIRED");
+        if ((InterviewPolicies.voiceEnabled(interview) || isProctorApprovalRequired(interview))
+                && !consents.findByAiInterview_Id(id).map(c -> c.isAccepted()).orElse(false)) {
+            throw new BusinessException("Recording & proctoring consent is required before starting", HttpStatus.CONFLICT, "AI_VOICE_CONSENT_REQUIRED");
         }
         var now = Instant.now();
         if (interview.getConfigSnapshotJson() != null) {
@@ -327,21 +353,49 @@ public class AiInterviewService {
         return mapper.toResponse(interview, responses);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = BusinessException.class)
     public void recordProctorEvent(long id, ProctorEventRequest request) {
         AiInterview interview = loadAccessibleForUpdate(id);
         requireCandidateOwns(interview);
-        if (interview.getStatus() != AiInterviewStatus.IN_PROGRESS) {
+        if (interview.getStatus() != AiInterviewStatus.IN_PROGRESS || interview.getCompletedAt() != null) {
             throw new BusinessException("Interview is not in progress", HttpStatus.CONFLICT, "AI_INTERVIEW_NOT_ACTIVE");
+        }
+        if (InterviewPolicies.expired(interview)) {
+            submitExpired(interview);
+            throw new BusinessException("Interview time is over", HttpStatus.CONFLICT, "AI_INTERVIEW_EXPIRED");
         }
         String detail = request.detail() == null ? "browser event" : request.detail();
         if (request.durationSeconds() != null) detail += "; durationSeconds=" + request.durationSeconds();
         activity.record(interview, "PROCTOR_" + request.event(), detail);
-        if ("PROCTOR_EARLY_EXIT".equals(request.event())) {
-            interview.setErrorMessage("Ứng viên thoát phòng thi sớm: " + detail);
-            ensureAnswers(interview, true);
-            markSubmitted(interview);
+
+        if ("HEARTBEAT".equals(request.event())) {
+            return;
         }
+        boolean earlyExit = "PROCTOR_EARLY_EXIT".equals(request.event());
+        int nextViolations = incrementProctorViolations(interview);
+        if (earlyExit || nextViolations >= 3) {
+            String reason = earlyExit
+                    ? "Ứng viên thoát phòng thi hoặc vượt quá giới hạn vi phạm: " + detail
+                    : "Vượt quá giới hạn vi phạm giám sát (" + nextViolations + "/3): " + detail;
+            setProctorTerminated(interview, reason);
+            interview.setCompletedAt(Instant.now());
+            interview.setStatus(AiInterviewStatus.FAILED);
+            interview.setErrorMessage(reason);
+            if (InterviewPolicies.isConversation(interview)) {
+                try {
+                    conversation.end(interview);
+                } catch (Exception ignored) {}
+            }
+            activity.record(interview, "PROCTOR_AUTO_TERMINATED", reason);
+        }
+    }
+
+    private int incrementProctorViolations(AiInterview interview) {
+        com.fasterxml.jackson.databind.node.ObjectNode ctx = getContextNode(interview);
+        int next = ctx.path("proctorViolationCount").asInt(0) + 1;
+        ctx.put("proctorViolationCount", next);
+        interview.setContextSnapshotJson(ctx.toString());
+        return next;
     }
 
     @Transactional
@@ -675,7 +729,7 @@ public class AiInterviewService {
             throw new BusinessException("Interview content is locked", HttpStatus.CONFLICT, "AI_INTERVIEW_LOCKED");
         }
         if (AiInterviewMapper.isQuestionsApproved(interview)) {
-            throw new BusinessException("Đề phỏng vấn đã được duyệt và nạp RAG. Vui lòng mở khóa sửa đề nếu muốn thay đổi.", HttpStatus.CONFLICT, "AI_QUESTIONS_APPROVED");
+            throw new BusinessException("Đề phỏng vấn đã được phê duyệt. Vui lòng mở khóa sửa đề nếu muốn thay đổi.", HttpStatus.CONFLICT, "AI_QUESTIONS_APPROVED");
         }
     }
 
@@ -759,7 +813,7 @@ public class AiInterviewService {
         interview.setErrorMessage(null);
         setQuestionsApproved(interview, true);
         activity.record(interview, "QUESTIONS_APPROVED",
-                "Đề phỏng vấn đã được Recruiter duyệt (" + draft.size() + " câu hỏi, " + indexedCount + " vector keypoints đã được nạp RAG).");
+                "Đề phỏng vấn đã được Recruiter phê duyệt (" + draft.size() + " câu hỏi). Đề thi đã khóa và sẵn sàng cho ứng viên làm bài.");
         return mapper.toResponse(interviews.save(interview), loadQuestionResponses(interview));
     }
 
@@ -768,11 +822,15 @@ public class AiInterviewService {
         requireStaff();
         var interview = loadAccessibleForUpdate(id);
         requireActiveApplication(interview);
-        if (interview.getStartedAt() != null || isFinished(interview.getStatus())) {
-            throw new BusinessException("Không thể mở lại đề khi ứng viên đã bắt đầu hoặc hoàn tất phỏng vấn", HttpStatus.CONFLICT, "AI_INTERVIEW_ALREADY_STARTED");
+        if (interview.getStartedAt() != null
+                || interview.getCompletedAt() != null
+                || interview.getStatus() == AiInterviewStatus.IN_PROGRESS
+                || interview.getStatus() == AiInterviewStatus.SCORING
+                || isFinished(interview.getStatus())) {
+            throw new BusinessException("Không thể hủy duyệt đề khi ứng viên đã bắt đầu hoặc hoàn tất phỏng vấn", HttpStatus.CONFLICT, "AI_INTERVIEW_ALREADY_STARTED");
         }
         setQuestionsApproved(interview, false);
-        activity.record(interview, "QUESTIONS_UNAPPROVED", "Recruiter mở khóa chỉnh sửa lại đề phỏng vấn.");
+        activity.record(interview, "QUESTIONS_UNAPPROVED", "Recruiter hủy duyệt để chỉnh sửa lại đề phỏng vấn.");
         return mapper.toResponse(interviews.save(interview), loadQuestionResponses(interview));
     }
 
@@ -900,12 +958,105 @@ public class AiInterviewService {
     public void signalProctorCandidateReady(long id) {
         AiInterview interview = loadAccessibleForUpdate(id);
         requireCandidateOwns(interview);
+        markProctorCandidateReady(interview);
+    }
+
+    @Transactional
+    public void signalProctorCandidateReadyByToken(long id) {
+        AiInterview interview = loadAccessibleForUpdate(id);
+        markProctorCandidateReady(interview);
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.Map<String, Object> publicProctorInfo(long id) {
+        AiInterview interview = loadAccessible(id);
+        var application = interview.getApplication();
+        String jobTitle = application != null && application.getJob() != null ? application.getJob().getTitle() : "";
+        String candidateName = application != null && application.getCandidate() != null
+                ? application.getCandidate().getFullName() : "";
+        return java.util.Map.of(
+                "interviewId", interview.getId(),
+                "jobTitle", jobTitle,
+                "candidateName", candidateName,
+                "proctorApproved", AiInterviewMapper.isProctorApproved(interview),
+                "proctorCandidateReady", AiInterviewMapper.isProctorCandidateReady(interview)
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public String issueProctorCameraToken(long id) {
+        if (proctorTokens == null) {
+            throw new BusinessException("Proctor signaling unavailable", HttpStatus.SERVICE_UNAVAILABLE, "PROCTOR_UNAVAILABLE");
+        }
+        AiInterview interview = loadAccessible(id);
+        if (!access.staff()) {
+            requireCandidateOwns(interview);
+        }
+        String tenantId = com.smarthire.multitenancy.context.TenantContext.getCurrentTenant();
+        String subject = access.staff() ? "staff" : String.valueOf(interview.getApplication().getCandidate().getId());
+        return proctorTokens.createToken(tenantId, id, com.smarthire.tenant.aiInterview.realtime.ProctorTokenService.Role.CANDIDATE, subject, 86400);
+    }
+
+    @Transactional(readOnly = true)
+    public String issueProctorViewerToken(long id) {
+        requireStaff();
+        if (proctorTokens == null) {
+            throw new BusinessException("Proctor signaling unavailable", HttpStatus.SERVICE_UNAVAILABLE, "PROCTOR_UNAVAILABLE");
+        }
+        loadAccessible(id);
+        String tenantId = com.smarthire.multitenancy.context.TenantContext.getCurrentTenant();
+        return proctorTokens.createToken(tenantId, id, com.smarthire.tenant.aiInterview.realtime.ProctorTokenService.Role.STAFF, "staff", 14400);
+    }
+
+    private void markProctorCandidateReady(AiInterview interview) {
         com.fasterxml.jackson.databind.node.ObjectNode ctx = getContextNode(interview);
+        boolean alreadyReady = ctx.path("proctorCandidateReady").asBoolean(false);
         ctx.put("proctorCandidateReady", true);
-        ctx.put("proctorCandidateReadyAt", Instant.now().toString());
+        if (!alreadyReady) {
+            ctx.put("proctorCandidateReadyAt", Instant.now().toString());
+        }
         interview.setContextSnapshotJson(ctx.toString());
-        activity.record(interview, "PROCTOR_CANDIDATE_READY", "Ứng viên đã kết nối điện thoại và sẵn sàng để HR kiểm tra góc quay.");
         interviews.save(interview);
+        if (!alreadyReady) {
+            activity.record(interview, "PROCTOR_CANDIDATE_READY", "Ứng viên đã kết nối điện thoại và sẵn sàng để HR kiểm tra góc quay.");
+            notifyStaffProctorCandidateReady(interview);
+        }
+    }
+
+    private void notifyStaffProctorCandidateReady(AiInterview interview) {
+        if (notifications == null || interview.getApplication() == null || interview.getApplication().getJob() == null) {
+            return;
+        }
+        var application = interview.getApplication();
+        var job = application.getJob();
+        java.util.Map<Long, User> recipients = new java.util.LinkedHashMap<>();
+        if (job.getCreatedBy() != null && job.getCreatedBy().getId() != null) {
+            recipients.put(job.getCreatedBy().getId(), job.getCreatedBy());
+        }
+        if (jobAssignments != null) {
+            for (var assignment : jobAssignments.findByJob_IdOrderByIdAsc(job.getId())) {
+                if (assignment.getUser() != null && assignment.getUser().getId() != null) {
+                    recipients.put(assignment.getUser().getId(), assignment.getUser());
+                }
+            }
+        }
+        if (recipients.isEmpty()) return;
+        String candidateName = application.getCandidate() != null && application.getCandidate().getFullName() != null
+                ? application.getCandidate().getFullName()
+                : "Ứng viên";
+        String payload = "{\"aiInterviewId\":" + interview.getId()
+                + ",\"applicationId\":" + application.getId()
+                + ",\"jobId\":" + job.getId()
+                + ",\"path\":\"/recruiter/jobs/" + job.getId() + "/ai-interviews/" + interview.getId() + "\"}";
+        for (User staff : recipients.values()) {
+            notifications.save(Notification.builder()
+                    .user(staff)
+                    .type("AI_PROCTOR_CANDIDATE_READY")
+                    .title("Ứng viên đã đặt xong góc quay camera")
+                    .body(candidateName + " đã kết nối điện thoại và xác nhận đặt góc quay cho phiên phỏng vấn #" + interview.getId() + " (" + job.getTitle() + ").")
+                    .payloadJson(payload)
+                    .build());
+        }
     }
 
     @Transactional(readOnly = true)

@@ -1,0 +1,66 @@
+package com.smarthire.tenant.aiInterview.realtime;
+
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Date;
+import javax.crypto.SecretKey;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+/** Signs and verifies short-lived WebRTC proctor signaling tokens scoped to tenant, interview, and role. */
+@Service
+public class ProctorTokenService {
+
+    public enum Role {
+        CANDIDATE,
+        STAFF
+    }
+
+    public record ProctorIdentity(String tenantId, long interviewId, Role role, String subjectId) {
+        public String roomKey() {
+            return tenantId + ":" + interviewId;
+        }
+    }
+
+    private static final String TOKEN_TYPE = "PROCTOR_SIGNALING";
+    private final SecretKey key;
+
+    public ProctorTokenService(@Value("${smarthire.jwt.secret}") String secret) {
+        this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+    }
+
+    public String createToken(String tenantId, long interviewId, Role role, String subjectId, long ttlSeconds) {
+        Instant now = Instant.now();
+        return Jwts.builder()
+                .subject(subjectId != null ? subjectId : role.name())
+                .claim("typ", TOKEN_TYPE)
+                .claim("tenantId", tenantId)
+                .claim("interviewId", interviewId)
+                .claim("proctorRole", role.name())
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plusSeconds(ttlSeconds)))
+                .signWith(key)
+                .compact();
+    }
+
+    public ProctorIdentity verify(String token) {
+        if (token == null || token.isBlank()) return null;
+        try {
+            Claims claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
+            if (!TOKEN_TYPE.equals(claims.get("typ", String.class))) return null;
+            String tenantId = claims.get("tenantId", String.class);
+            Number interviewNum = claims.get("interviewId", Number.class);
+            String roleStr = claims.get("proctorRole", String.class);
+            if (tenantId == null || tenantId.isBlank() || interviewNum == null || roleStr == null) {
+                return null;
+            }
+            return new ProctorIdentity(tenantId, interviewNum.longValue(), Role.valueOf(roleStr), claims.getSubject());
+        } catch (JwtException | IllegalArgumentException ex) {
+            return null;
+        }
+    }
+}
