@@ -59,7 +59,11 @@ public final class RedisKeys {
 
     public static String interviewVoiceTicket(String ticket) { return "interview:voice:ticket:" + ticket; }
 
+    public static String interviewConversationLiveTicket(String ticket) { return "interview:conversation:live:ticket:" + ticket; }
+
     public static String masterAssistantLiveTicket(String ticket) { return "master:assistant:live:ticket:" + ticket; }
+
+    public static String candidateAssistantLiveTicket(String ticket) { return "candidate:assistant:live:ticket:" + ticket; }
 
     public static String interviewSpeech(String tenant, Long messageId) {
         String t = (tenant == null ? "default" : tenant.trim().toLowerCase());

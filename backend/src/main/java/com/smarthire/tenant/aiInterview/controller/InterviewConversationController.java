@@ -5,7 +5,9 @@ import com.smarthire.messaging.TenantJobExecutor;
 import com.smarthire.multitenancy.context.TenantContext;
 import com.smarthire.tenant.aiInterview.dto.request.ConversationTurnRequest;
 import com.smarthire.tenant.aiInterview.dto.response.ConversationResponse;
+import com.smarthire.tenant.aiInterview.realtime.InterviewConversationLiveTickets;
 import com.smarthire.tenant.aiInterview.realtime.InterviewVoiceTickets;
+import com.smarthire.tenant.aiInterview.service.InterviewConversationLiveConfigService;
 import com.smarthire.tenant.aiInterview.service.InterviewConversationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -25,13 +27,18 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 public class InterviewConversationController {
     private final InterviewConversationService conversation;
     private final InterviewVoiceTickets tickets;
+    private final InterviewConversationLiveTickets liveTickets;
+    private final InterviewConversationLiveConfigService liveConfigService;
     private final TenantJobExecutor tenants;
     private final TaskExecutor executor;
     private final com.smarthire.tenant.aiInterview.service.InterviewConversationRecordingService recordings;
     public InterviewConversationController(InterviewConversationService conversation, InterviewVoiceTickets tickets,
+            InterviewConversationLiveTickets liveTickets, InterviewConversationLiveConfigService liveConfigService,
             TenantJobExecutor tenants, @Qualifier("interviewConversationExecutor") TaskExecutor executor,
             com.smarthire.tenant.aiInterview.service.InterviewConversationRecordingService recordings) {
-        this.conversation = conversation; this.tickets = tickets; this.tenants = tenants; this.executor = executor;
+        this.conversation = conversation; this.tickets = tickets;
+        this.liveTickets = liveTickets; this.liveConfigService = liveConfigService;
+        this.tenants = tenants; this.executor = executor;
         this.recordings = recordings;
     }
     @GetMapping @Operation(summary = "Conversation transcript (owning candidate or assigned staff after completion)")
@@ -76,6 +83,19 @@ public class InterviewConversationController {
     @PostMapping("/voice-ticket") @Operation(summary = "Issue a single-use voice WebSocket ticket (60 seconds)")
     @com.smarthire.multitenancy.quota.RequireMeteredQuota(type = com.smarthire.multitenancy.quota.QuotaType.AI_VOICE_SECONDS, count = 0)
     public ApiResponse<Map<String, String>> ticket(@PathVariable long id) { return ApiResponse.ok(Map.of("ticket", tickets.issue(id))); }
+
+    @PostMapping("/live-ticket") @Operation(summary = "Issue a single-use Gemini Live Voice WebSocket ticket (60 seconds)")
+    @com.smarthire.multitenancy.quota.RequireMeteredQuota(type = com.smarthire.multitenancy.quota.QuotaType.AI_VOICE_SECONDS, count = 0)
+    public ApiResponse<Map<String, Object>> liveTicket(@PathVariable long id) {
+        var resolved = liveConfigService.resolveRequiredLiveConfig();
+        String ticket = liveTickets.issue(id);
+        return ApiResponse.ok(Map.of(
+                "ticket", ticket,
+                "wsPath", "/ws/interview-conversation-live",
+                "modelName", resolved.modelName(),
+                "expiresInSeconds", InterviewConversationLiveTickets.TICKET_TTL_SECONDS
+        ));
+    }
 
     @PostMapping("/messages/{messageId}/speech") @Operation(summary = "Generate API TTS audio for a stored AI message")
     @com.smarthire.multitenancy.quota.RequireMeteredQuota(type = com.smarthire.multitenancy.quota.QuotaType.AI_VOICE_SECONDS, count = 0)

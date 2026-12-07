@@ -696,6 +696,17 @@ public class ApplicantService {
         boolean passed = latest.getScore().compareTo(paper.getPassingScore()) >= 0;
         if (passed) {
             if (!HumanInterviewGate.aiInterviewPassed(aiInterviews, applicationId)) {
+                if (invitations != null && InterviewPolicies.enabled(application.getJob())) {
+                    record(application, ApplicationStatus.INTERVIEW,
+                            "Chuyển sang Vòng 3: Mời phỏng vấn AI sau khi đạt vòng Bài đánh giá", null);
+                    attachInterviewStage(application);
+                    try {
+                        invitations.invite(application.getId(), null);
+                    } catch (RuntimeException ex) {
+                        log.warn("Automatic AI interview invite failed for application {}: {}", application.getId(), ex.getMessage());
+                    }
+                    gateScreening.recalculate(application);
+                }
                 return;
             }
             if (!HumanInterviewGate.cvPassed(application)) {

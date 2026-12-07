@@ -130,7 +130,7 @@ public class CvMatchingService {
             String label = requirement.getSkill().getName();
             String key = skillScoring.normalize(label);
             boolean exact = have.contains(key);
-            SemanticHit ai = semantic.get(key);
+            SemanticHit ai = findSemanticHit(semantic, key);
             String status = resolveStatus(exact, ai);
             String matchType = resolveMatchType(exact, ai);
             BigDecimal credit = credit(status);
@@ -172,7 +172,16 @@ public class CvMatchingService {
         BigDecimal experienceScore = experienceScore(cv.getJob().getMinYearsExperience(),
                 analysis == null ? null : analysis.getYearsExperience());
         BigDecimal educationScore = educationScore(cv.getJob().getEducationLevel(), root);
+        boolean geminiExtraction = extraction != null && extraction.getModelVersion() != null
+                && extraction.getModelVersion().startsWith("gemini");
+        if (semanticCount == 0 && !semantic.isEmpty()) {
+            for (SemanticHit hit : semantic.values()) {
+                semanticSum = semanticSum.add(credit(hit.status));
+                semanticCount++;
+            }
+        }
         boolean hasGeminiRows = semanticCount > 0;
+        boolean hasSemantic = hasGeminiRows || geminiExtraction;
         BigDecimal semanticScore = hasGeminiRows ? average(semanticSum, semanticCount) : requiredScore;
 
         JobScreeningConfig config = jobScreening.require(cv.getJob().getId());
@@ -192,12 +201,12 @@ public class CvMatchingService {
         BigDecimal wPreferred = hasPreferred ? configuredPreferred : BigDecimal.ZERO;
         BigDecimal wExperience = hasExperience ? configuredExperience : BigDecimal.ZERO;
         BigDecimal wEducation = hasEducation ? configuredEducation : BigDecimal.ZERO;
-        BigDecimal wSemantic = hasGeminiRows ? configuredSemantic : BigDecimal.ZERO;
+        BigDecimal wSemantic = hasSemantic ? configuredSemantic : BigDecimal.ZERO;
         BigDecimal wJaccard = configuredJaccard;
         if (!hasPreferred) wRequired = wRequired.add(configuredPreferred);
         if (!hasExperience) wRequired = wRequired.add(configuredExperience);
         if (!hasEducation) wRequired = wRequired.add(configuredEducation);
-        if (!hasGeminiRows) wRequired = wRequired.add(configuredSemantic);
+        if (!hasSemantic) wRequired = wRequired.add(configuredSemantic);
 
         BigDecimal score = weighted(requiredScore, wRequired)
                 .add(weighted(preferredScore, wPreferred))
@@ -212,8 +221,6 @@ public class CvMatchingService {
         String verdict = screening.path("verdict").isTextual()
                 ? screening.path("verdict").asText()
                 : heuristicVerdict(cv.getJob().getTitle(), matched.size(), requirements.size(), requiredMissing);
-        boolean geminiExtraction = extraction != null && extraction.getModelVersion() != null
-                && extraction.getModelVersion().startsWith("gemini");
         String model = geminiExtraction || hasGeminiRows ? HYBRID_SCREEN : HEURISTIC_SCREEN;
         boolean formulaPassed = passed(score, passThreshold, requiredMissing.size(), requirements.size(), hasGeminiRows || geminiExtraction);
 
@@ -384,10 +391,45 @@ public class CvMatchingService {
         return index;
     }
 
+    private SemanticHit findSemanticHit(Map<String, SemanticHit> semantic, String key) {
+        if (key == null || key.isBlank() || semantic.isEmpty()) return null;
+        SemanticHit exact = semantic.get(key);
+        if (exact != null) return exact;
+        for (Map.Entry<String, SemanticHit> entry : semantic.entrySet()) {
+            String candidateKey = entry.getKey();
+            if (containsWholeSkill(candidateKey, key) || containsWholeSkill(key, candidateKey)) {
+                return entry.getValue();
+            }
+        }
+        return null;
+    }
+
+    private static boolean containsWholeSkill(String haystack, String needle) {
+        if (haystack == null || needle == null || needle.isBlank() || haystack.length() < needle.length()) {
+            return false;
+        }
+        int idx = haystack.indexOf(needle);
+        while (idx >= 0) {
+            boolean startOk = idx == 0 || !Character.isLetterOrDigit(haystack.charAt(idx - 1));
+            int end = idx + needle.length();
+            boolean endOk = end == haystack.length() || !Character.isLetterOrDigit(haystack.charAt(end));
+            if (startOk && endOk) return true;
+            idx = haystack.indexOf(needle, idx + 1);
+        }
+        return false;
+    }
+
     private void addHits(Map<String, SemanticHit> index, JsonNode array, String defaultStatus) {
         if (!array.isArray()) return;
         for (JsonNode node : array) {
-            String requirement = firstText(node, "requirement", "required");
+            if (node.isTextual()) {
+                String requirement = node.asText("").trim();
+                if (!requirement.isBlank()) {
+                    index.putIfAbsent(skillScoring.normalize(requirement), new SemanticHit(defaultStatus, "", ""));
+                }
+                continue;
+            }
+            String requirement = firstText(node, "requirement", "required", "skill", "name");
             if (requirement.isBlank()) continue;
             String status = firstText(node, "status");
             if (status.isBlank()) status = defaultStatus;
