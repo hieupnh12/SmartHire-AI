@@ -5,6 +5,7 @@ import com.smarthire.multitenancy.context.TenantContext;
 import com.smarthire.tenant.aiInterview.ai.AiInterviewClient;
 import com.smarthire.tenant.aiInterview.controller.InterviewConversationController;
 import com.smarthire.tenant.aiInterview.dto.response.ConversationResponse;
+import com.smarthire.tenant.aiInterview.realtime.InterviewConversationLiveTickets;
 import com.smarthire.tenant.aiInterview.realtime.InterviewVoiceTickets;
 import com.smarthire.tenant.aiInterview.service.*;
 import java.util.List;
@@ -24,6 +25,7 @@ class InterviewConversationControllerTest {
     TenantJobExecutor tenants = mock(TenantJobExecutor.class);
     org.springframework.test.web.servlet.MockMvc mvc() {
         return MockMvcBuilders.standaloneSetup(new InterviewConversationController(conversation, mock(InterviewVoiceTickets.class),
+                mock(InterviewConversationLiveTickets.class), mock(InterviewConversationLiveConfigService.class),
                 tenants, new SyncTaskExecutor(), mock(InterviewConversationRecordingService.class))).build();
     }
     void executeTenant() {

@@ -37,6 +37,12 @@ const path = (id: number) => `/ai-interviews/${id}/conversation`;
 export const interviewConversationApi = {
   get: (id: number) => api.get<ApiResponse<Conversation>>(path(id)).then(response => response.data.data),
   ticket: (id: number) => api.post<ApiResponse<{ ticket: string }>>(`${path(id)}/voice-ticket`).then(response => response.data.data.ticket),
+  liveTicket: (id: number) =>
+    api
+      .post<ApiResponse<{ ticket: string; wsPath: string; modelName: string; expiresInSeconds: number }>>(
+        `${path(id)}/live-ticket`
+      )
+      .then(response => response.data.data),
   speech: (id: number, messageId: number) => api.post<Blob>(`${path(id)}/messages/${messageId}/speech`, null, { responseType: "blob", timeout: 60000 }).then(response => response.data),
   recording: (id: number, messageId: number) => api.get<Blob>(`${path(id)}/messages/${messageId}/recording`, { responseType: "blob" }).then(response => response.data),
   attach: (id: number, messageId: number, audio: Blob) => {
@@ -81,4 +87,12 @@ export function voiceSocketUrl(ticket: string) {
   const url = new URL("/ws/interview-voice", apiUrl);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   url.searchParams.set("ticket", ticket); return url.toString();
+}
+
+export function buildInterviewLiveWsUrl(ticket: string, wsPath = "/ws/interview-conversation-live") {
+  const apiUrl = new URL(api.defaults.baseURL ?? "/api/v1", window.location.origin);
+  const url = new URL(wsPath, apiUrl);
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  url.searchParams.set("ticket", ticket);
+  return url.toString();
 }
