@@ -125,10 +125,25 @@ public class JobService {
     }
 
     private org.springframework.beans.factory.ObjectProvider<JobAlertService> jobAlerts;
+    private com.smarthire.tenant.knowledge.service.JobKnowledgeService jobKnowledgeService;
 
     @org.springframework.beans.factory.annotation.Autowired
     public void setJobAlerts(org.springframework.beans.factory.ObjectProvider<JobAlertService> jobAlerts) {
         this.jobAlerts = jobAlerts;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setJobKnowledgeService(com.smarthire.tenant.knowledge.service.JobKnowledgeService jobKnowledgeService) {
+        this.jobKnowledgeService = jobKnowledgeService;
+    }
+
+    private void syncJobKnowledgeQuietly(Job job) {
+        if (jobKnowledgeService == null || job == null) return;
+        try {
+            jobKnowledgeService.syncJobProfileDocument(job);
+        } catch (Exception ex) {
+            log.warn("Could not sync RAG knowledge document for job #{}: {}", job.getId(), ex.getMessage());
+        }
     }
 
     public Map<String, String> health() {
@@ -267,6 +282,7 @@ public class JobService {
         }
         replaceStagesInternal(job, stagesOrDefault(request.stages()));
         screening.saveForJob(job, request.cvScreening(), request.gateScreening());
+        syncJobKnowledgeQuietly(job);
         return get(job.getId());
     }
 
@@ -289,6 +305,7 @@ public class JobService {
         if (job.getStatus() == JobStatus.PUBLISHED) {
             scheduleJobExpiry(job);
         }
+        syncJobKnowledgeQuietly(job);
         return get(id);
     }
 
@@ -339,6 +356,7 @@ public class JobService {
                 .toList());
         copyStagesFromJob(source, copy);
         screening.copyTo(copy, screeningConfigs.findById(id).orElse(null));
+        syncJobKnowledgeQuietly(copy);
         return get(copy.getId());
     }
 

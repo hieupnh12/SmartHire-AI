@@ -53,12 +53,18 @@ public class AiInterviewWorkService {
         emails.findTop50ByPurposeAndStatusInAndAttemptsLessThanOrderByIdAsc(JobAlertService.EMAIL_PURPOSE, List.of(NotificationStatus.PENDING, NotificationStatus.FAILED), 3).forEach(e -> result.add(new Pending(e.getId(), "EMAIL")));
         return result;
     }
-    @Transactional
+    @Transactional(noRollbackFor = RuntimeException.class)
     public void sendEmail(long id) {
         var email = emails.findLockedById(id).orElse(null);
         if (email == null || !EMAIL_PURPOSES.contains(email.getPurpose()) || email.getStatus() == NotificationStatus.SENT || email.getAttempts() >= 3) return;
         email.setAttempts(email.getAttempts() + 1);
-        boolean sent = mail.send(email.getToEmail(), email.getSubject(), email.getBody());
+        boolean sent = false;
+        try {
+            sent = mail.send(email.getToEmail(), email.getSubject(), email.getBody());
+        } catch (RuntimeException ex) {
+            email.setStatus(NotificationStatus.FAILED);
+            return;
+        }
         email.setStatus(sent ? NotificationStatus.SENT : NotificationStatus.FAILED);
         if (sent) email.setSentAt(Instant.now());
     }

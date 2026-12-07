@@ -194,7 +194,10 @@ public class DynamicAiConfigProvider {
         try {
             Optional<String> cachedJson = redisService.get(cacheKey);
             if (cachedJson.isPresent() && !cachedJson.get().isBlank()) {
-                return mapper.readValue(cachedJson.get(), ResolvedAiConfig.class);
+                ResolvedAiConfig cached = mapper.readValue(cachedJson.get(), ResolvedAiConfig.class);
+                if (cached.apiKey() != null && !cached.apiKey().isBlank()) {
+                    return cached;
+                }
             }
         } catch (Exception ex) {
             log.warn("Failed to read AI config from Redis for task {}: {}", normalizedTask, ex.getMessage());
@@ -230,11 +233,13 @@ public class DynamicAiConfigProvider {
                         config.getFallbackChain()
                 );
 
-                // Cache in Redis (TTL: 6 hours)
-                try {
-                    redisService.set(cacheKey, mapper.writeValueAsString(resolved), Duration.ofHours(6));
-                } catch (Exception ex) {
-                    log.warn("Failed to cache resolved AI config in Redis: {}", ex.getMessage());
+                // Cache in Redis (TTL: 6 hours) only when an API key is resolved
+                if (apiKey != null && !apiKey.isBlank()) {
+                    try {
+                        redisService.set(cacheKey, mapper.writeValueAsString(resolved), Duration.ofHours(6));
+                    } catch (Exception ex) {
+                        log.warn("Failed to cache resolved AI config in Redis: {}", ex.getMessage());
+                    }
                 }
 
                 return resolved;
@@ -254,6 +259,11 @@ public class DynamicAiConfigProvider {
                 || "CODE_GRADING".equals(normalizedTask)) {
             return new ResolvedAiConfig(normalizedTask, null, null, "", null,
                     new BigDecimal("0.20"), 2048, 30, null, null);
+        }
+        if ("INTERVIEW_EMBEDDING".equals(normalizedTask)) {
+            String geminiKey = decryptOrFallbackKey(findActiveProviderKey("GEMINI"), "GEMINI", normalizedTask);
+            return new ResolvedAiConfig(normalizedTask, "GEMINI", "gemini-embedding-001", geminiKey, null,
+                    BigDecimal.ZERO, 2048, 30, null, null);
         }
         // Preserve environment fallback for existing interview and CV deployments.
         boolean interview = isInterview(normalizedTask);
@@ -626,7 +636,7 @@ public class DynamicAiConfigProvider {
 
     public void evictAll() {
         try {
-            for (String task : new String[]{"CV_PARSING", "GITHUB_ANALYSIS", "INTERVIEW_GEN", "INTERVIEW_NLP", "INTERVIEW_STT", "INTERVIEW_TTS", "CODE_GRADING", "QUESTION_GEN", "MATCHING"}) {
+            for (String task : new String[]{"CV_PARSING", "GITHUB_ANALYSIS", "INTERVIEW_GEN", "INTERVIEW_NLP", "INTERVIEW_STT", "INTERVIEW_TTS", "INTERVIEW_EMBEDDING", "CODE_GRADING", "QUESTION_GEN", "MATCHING"}) {
                 redisService.delete(taskCacheKey(task));
             }
         } catch (Exception ex) {

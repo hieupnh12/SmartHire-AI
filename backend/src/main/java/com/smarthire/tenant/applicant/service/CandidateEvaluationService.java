@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smarthire.common.exception.BusinessException;
 import com.smarthire.domain.enums.AiInterviewStatus;
+import com.smarthire.domain.enums.CvScreeningStatus;
 import com.smarthire.domain.tenant.entity.AiInterview;
 import com.smarthire.domain.tenant.entity.Application;
 import com.smarthire.domain.tenant.entity.MatchScore;
@@ -59,6 +60,7 @@ public class CandidateEvaluationService {
     }
 
     private CvEvaluationView cv(Application application) {
+        if (application.getCvScreeningStatus() != CvScreeningStatus.PASSED) return null;
         MatchScore match = gateScreening.latestMatch(application);
         if (match == null) return null;
         JsonNode breakdown = tree(match.getBreakdownJson());

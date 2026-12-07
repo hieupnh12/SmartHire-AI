@@ -662,9 +662,9 @@ export function CandidateAssessmentSamplePage() {
                                 [currentQ.id]: opt.id,
                               })
                             }
-                            className={`group flex cursor-pointer items-start gap-4 rounded-2xl border p-4.5 transition-all ${
+                            className={`group flex cursor-pointer items-center gap-3.5 rounded-xl border px-4 py-3 transition-all ${
                               isSelected
-                                ? "border-[var(--color-primary)] bg-[var(--color-primary-subtle)]/60 shadow-xs ring-1 ring-[var(--color-primary)]"
+                                ? "border-[var(--color-primary)] bg-[var(--color-primary-subtle)]/60 shadow-sm ring-1 ring-[var(--color-primary)]"
                                 : "border-[var(--color-border-default)] bg-white hover:border-slate-400 hover:bg-slate-50/60"
                             }`}
                           >

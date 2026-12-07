@@ -1,9 +1,9 @@
-import { Bot, Settings2, Users } from "lucide-react";
+import { Bot, BrainCircuit, Settings2, Users } from "lucide-react";
 import { PillNav } from "@/components/ux/PillNav";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 
-export type AiInterviewTab = "sessions" | "tracking" | "config";
+export type AiInterviewTab = "sessions" | "tracking" | "knowledge" | "config";
 
 type Props = {
   jobId: number;
@@ -35,6 +35,12 @@ export function AiInterviewSubNav({
       label: t("recruiter.interviews.ai.subNav.tracking"),
       to: `${basePath}?tab=tracking`,
       icon: Users,
+    },
+    {
+      id: "knowledge" as const,
+      label: "Tài liệu RAG (Knowledge)",
+      to: `${basePath}?tab=knowledge`,
+      icon: BrainCircuit,
     },
     {
       id: "config" as const,

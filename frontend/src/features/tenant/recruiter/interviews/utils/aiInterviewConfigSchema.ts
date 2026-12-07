@@ -50,6 +50,11 @@ export function createAiInterviewConfigSchema(t: TranslateFn = globalT) {
       selectedSkills: z.array(z.string()).max(30, t("recruiter.interviews.ai.configSchema.maxSkills")),
       stages: z.array(stageSchema).max(20, t("recruiter.interviews.ai.configSchema.maxStages")),
       schemaVersion: z.number().int().optional(),
+      hybridScoring: z.object({
+        vectorWeight: z.coerce.number().int().min(0).max(100),
+        llmWeight: z.coerce.number().int().min(0).max(100),
+        similarityThreshold: z.coerce.number().min(0.3).max(0.95).optional(),
+      }).optional(),
     }),
   }).superRefine((value, ctx) => {
     const p = value.policy;
@@ -68,6 +73,9 @@ export function createAiInterviewConfigSchema(t: TranslateFn = globalT) {
       }
     }
     if (total !== 100) issue(["policy", "weights"], t("recruiter.interviews.ai.configSchema.totalWeightMustBe100", { total }));
+    if (p.hybridScoring && p.hybridScoring.vectorWeight + p.hybridScoring.llmWeight !== 100) {
+      issue(["policy", "hybridScoring"], "Tổng tỷ lệ Vector RAG và LLM phải bằng 100%");
+    }
     if (p.miniAssessmentEnabled && (p.weights.TECHNICAL_KNOWLEDGE === 0 || p.selectedSkills.length === 0)) {
       issue(["policy", "miniAssessmentEnabled"], t("recruiter.interviews.ai.configSchema.miniAssessmentRequirement"));
     }
@@ -150,6 +158,13 @@ export function toFormValues(config: AiInterviewConfig): ConfigValues {
       selectedSkills: Array.isArray(rawPolicy.selectedSkills) ? rawPolicy.selectedSkills : [],
       stages: Array.isArray(rawPolicy.stages) ? rawPolicy.stages : [],
       schemaVersion: 2,
+      hybridScoring: rawPolicy.hybridScoring
+        ? {
+            vectorWeight: rawPolicy.hybridScoring.vectorWeight ?? 40,
+            llmWeight: rawPolicy.hybridScoring.llmWeight ?? 60,
+            similarityThreshold: rawPolicy.hybridScoring.similarityThreshold ?? 0.65,
+          }
+        : { vectorWeight: 40, llmWeight: 60, similarityThreshold: 0.65 },
     },
   };
 }

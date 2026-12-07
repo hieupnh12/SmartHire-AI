@@ -64,6 +64,8 @@ public class AiInterviewMapper {
                 getProctorMeetUrl(interview),
                 isProctorApproved(interview),
                 getProctorApprovedAt(interview),
+                isProctorCandidateReady(interview),
+                getProctorCandidateReadyAt(interview),
                 isProctorTerminated(interview),
                 getProctorTerminationReason(interview),
                 interview.getScreenRecordingUrl(),
@@ -103,6 +105,27 @@ public class AiInterviewMapper {
         try {
             var node = InterviewPolicies.tree(interview.getContextSnapshotJson());
             String at = node.path("proctorApprovedAt").asText(null);
+            return at != null && !at.isBlank() ? Instant.parse(at) : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    public static boolean isProctorCandidateReady(AiInterview interview) {
+        if (interview.getContextSnapshotJson() == null) return false;
+        try {
+            var node = InterviewPolicies.tree(interview.getContextSnapshotJson());
+            return node.path("proctorCandidateReady").asBoolean(false);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public static Instant getProctorCandidateReadyAt(AiInterview interview) {
+        if (interview.getContextSnapshotJson() == null) return null;
+        try {
+            var node = InterviewPolicies.tree(interview.getContextSnapshotJson());
+            String at = node.path("proctorCandidateReadyAt").asText(null);
             return at != null && !at.isBlank() ? Instant.parse(at) : null;
         } catch (Exception e) {
             return null;
