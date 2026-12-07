@@ -20,6 +20,7 @@ public class CandidateAssistantLiveWebSocketHandler extends AbstractWebSocketHan
 
     private static final Logger log = LoggerFactory.getLogger(CandidateAssistantLiveWebSocketHandler.class);
     private static final long MAX_SESSION_SECONDS = 300L; // 5-minute cap per candidate session
+    private static final long WORKING_MODEL_CACHE_MS = 15 * 60_000L;
 
     private final MasterAssistantLiveConfigService liveConfigService;
     private final CandidateAssistantPromptBuilder promptBuilder;
@@ -29,6 +30,8 @@ public class CandidateAssistantLiveWebSocketHandler extends AbstractWebSocketHan
     private final Map<String, ScheduledFuture<?>> sessionTimers = new ConcurrentHashMap<>();
     private final ExecutorService toolExecutor = Executors.newCachedThreadPool();
     private final ScheduledExecutorService timerExecutor = Executors.newSingleThreadScheduledExecutor();
+    private volatile String cachedWorkingModel;
+    private volatile long cachedWorkingModelUntilMs;
 
     public CandidateAssistantLiveWebSocketHandler(
             MasterAssistantLiveConfigService liveConfigService,
@@ -72,6 +75,10 @@ public class CandidateAssistantLiveWebSocketHandler extends AbstractWebSocketHan
         var callback = new CandidateGeminiLiveBridge.ClientCallback() {
             @Override
             public void onReady(String modelName) {
+                if (modelName != null && !modelName.isBlank()) {
+                    cachedWorkingModel = modelName;
+                    cachedWorkingModelUntilMs = System.currentTimeMillis() + WORKING_MODEL_CACHE_MS;
+                }
                 sendJson(session, Map.of("type", "ready", "model", modelName));
             }
 
@@ -130,6 +137,13 @@ public class CandidateAssistantLiveWebSocketHandler extends AbstractWebSocketHan
             }
         };
 
+        String preferredPrimary = (cachedWorkingModel != null && System.currentTimeMillis() < cachedWorkingModelUntilMs)
+                ? cachedWorkingModel
+                : liveConfig.modelName();
+        String preferredFallback = preferredPrimary.equalsIgnoreCase(liveConfig.fallbackModelName())
+                ? liveConfig.modelName()
+                : liveConfig.fallbackModelName();
+
         var bridge = new CandidateGeminiLiveBridge(
                 mapper,
                 tools,
@@ -137,8 +151,8 @@ public class CandidateAssistantLiveWebSocketHandler extends AbstractWebSocketHan
                 callback,
                 identity.tenantId(),
                 identity.candidateId(),
-                liveConfig.modelName(),
-                liveConfig.fallbackModelName(),
+                preferredPrimary,
+                preferredFallback,
                 liveConfig.voiceName(),
                 systemInstruction
         );

@@ -4,6 +4,7 @@ import { masterAdminApi } from "@/api/master/masterAdminApi";
 import { useT } from "@/i18n";
 import { getTenantIdFromSubdomain } from "@/lib/tenant";
 import { TenantNotFoundPage } from "@/features/tenant/candidate/jobs/pages/TenantNotFoundPage";
+import { CandidateLiveVoiceOrb } from "@/features/tenant/candidate/assistant/components/CandidateLiveVoiceOrb";
 
 export function TenantSubdomainGuard() {
   const t = useT();
@@ -45,5 +46,10 @@ export function TenantSubdomainGuard() {
     return <TenantNotFoundPage subdomain={subdomain} />;
   }
 
-  return <Outlet />;
+  return (
+    <>
+      <Outlet />
+      <CandidateLiveVoiceOrb />
+    </>
+  );
 }

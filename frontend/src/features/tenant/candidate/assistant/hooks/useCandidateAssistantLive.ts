@@ -168,17 +168,26 @@ export function useCandidateAssistantLive(
     lastActivityRef.current = Date.now();
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
+      // Run mic permission, WS ticket request, and AudioWorklet prep in parallel to minimize startup latency
+      const captureCtx = new AudioContext();
+      captureCtxRef.current = captureCtx;
+      const workletUrl = createPcmWorkletUrl();
+      workletUrlRef.current = workletUrl;
+
+      const [stream, ticketResp] = await Promise.all([
+        navigator.mediaDevices.getUserMedia({
+          audio: {
+            channelCount: 1,
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        }),
+        candidateAssistantApi.issueLiveTicket({ pagePath, locale }),
+        captureCtx.audioWorklet.addModule(workletUrl),
+      ]);
       mediaStreamRef.current = stream;
 
-      const ticketResp = await candidateAssistantApi.issueLiveTicket({ pagePath, locale });
       const wsUrl = buildCandidateAssistantWsUrl(ticketResp.wsPath, ticketResp.ticket);
       const ws = new WebSocket(wsUrl);
       ws.binaryType = "arraybuffer";
@@ -186,15 +195,9 @@ export function useCandidateAssistantLive(
 
       ws.onopen = async () => {
         try {
-          const captureCtx = new AudioContext();
-          captureCtxRef.current = captureCtx;
           if (captureCtx.state === "suspended") {
             await captureCtx.resume();
           }
-
-          const workletUrl = createPcmWorkletUrl();
-          workletUrlRef.current = workletUrl;
-          await captureCtx.audioWorklet.addModule(workletUrl);
 
           const source = captureCtx.createMediaStreamSource(stream);
           const highPass = captureCtx.createBiquadFilter();
