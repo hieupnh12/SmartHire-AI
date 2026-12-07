@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import axios from "axios";
 import { Loader2, Square, Volume2 } from "lucide-react";
 import { aiInterviewApi } from "@/api/tenant/aiInterviewApi";
 import { getApiErrorMessage } from "@/lib/axios";
@@ -78,7 +79,17 @@ export function SpeechPreviewPanel() {
       await player.play();
     } catch (err) {
       stopAll();
-      toast.error(getApiErrorMessage(err, "Cloud TTS (INTERVIEW_TTS) chưa sẵn sàng hoặc cấu hình model không hợp lệ."));
+      let msg = getApiErrorMessage(err, "Cloud TTS (INTERVIEW_TTS) chưa sẵn sàng hoặc cấu hình model không hợp lệ.");
+      if (axios.isAxiosError(err) && err.response?.data instanceof Blob) {
+        try {
+          const raw = await err.response.data.text();
+          const parsed = JSON.parse(raw) as { message?: string };
+          if (parsed?.message) msg = parsed.message;
+        } catch {
+          // ignore non-JSON blob error
+        }
+      }
+      toast.error(msg);
     }
   };
 
