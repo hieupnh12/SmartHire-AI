@@ -48,7 +48,6 @@ export function CandidateLiveVoiceOrb() {
     isMuted,
     micLevel,
     activeToolLabel,
-    liveCaption,
     actions,
     startSession,
     stopSession,
@@ -106,13 +105,6 @@ export function CandidateLiveVoiceOrb() {
               <ArrowUpRight className="size-3.5" />
             </button>
           ))}
-        </div>
-      )}
-
-      {/* Live subtitle bubble when AI is speaking */}
-      {isActive && liveCaption.trim().length > 0 && (
-        <div className="pointer-events-auto max-w-xs rounded-2xl border border-slate-200/80 bg-white/95 px-3.5 py-2 text-xs leading-relaxed text-slate-700 shadow-md backdrop-blur-sm line-clamp-2">
-          {liveCaption.trim()}
         </div>
       )}
 
