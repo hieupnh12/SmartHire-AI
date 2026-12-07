@@ -406,6 +406,100 @@ public class InterviewConversationService {
         var interview = accessible(id, false); requireCandidate(interview); requireActive(interview); requireVoice(interview);
     }
 
+    @Transactional(readOnly = true)
+    public String buildLiveSystemInstruction(long id) {
+        var interview = accessible(id, false);
+        requireCandidate(interview);
+        requireActive(interview);
+        requireVoice(interview);
+        var session = session(interview);
+        var history = messages.findBySession_IdOrderBySequenceNoAsc(session.getId());
+
+        StringBuilder sb = new StringBuilder();
+        sb.append(instruction(interview, session));
+        sb.append("\n[LIVE VOICE MODE RULES]: You are in a real-time two-way voice call with the candidate. ");
+        sb.append("Speak naturally, warmly, and concisely (2-4 sentences per turn). Never output markdown, bullet lists, or stage directions. ");
+        sb.append("Listen to the candidate's answer, briefly acknowledge it, and ask ONE clear follow-up or next question. ");
+        sb.append("Wait silently for the candidate to finish speaking; if they ask you to repeat, repeat your last question clearly without advancing the turn.\n");
+        sb.append("[JOB & CANDIDATE CONTEXT]: ").append(context(interview).toString()).append("\n");
+
+        if (!history.isEmpty()) {
+            sb.append("[CONVERSATION HISTORY SO FAR - DO NOT REPEAT ALREADY ANSWERED QUESTIONS]:\n");
+            for (var msg : history) {
+                sb.append(msg.getRole()).append(": ").append(msg.getContent()).append("\n");
+            }
+            sb.append("Continue naturally from the latest message above when the candidate speaks.\n");
+        }
+        return sb.toString();
+    }
+
+    @Transactional(noRollbackFor = BusinessException.class)
+    public ConversationResponse recordLiveTurn(long id, String userText, String assistantText) {
+        var interview = accessible(id, true);
+        var session = session(interview);
+        if (interview.getStatus() == AiInterviewStatus.IN_PROGRESS
+                && interview.getCompletedAt() == null
+                && InterviewPolicies.expired(interview)) {
+            interview.setCompletedAt(Instant.now());
+            interview.setStatus(AiInterviewStatus.SCORING);
+            end(interview);
+            return response(session);
+        }
+        requireActive(interview);
+        if (session.getEndedAt() != null || session.getCandidateTurns() >= session.getMaxTurns()) {
+            return response(session);
+        }
+
+        String cleanUser = userText != null ? userText.trim() : "";
+        String cleanAssistant = cleanDialogueText(assistantText);
+        if (cleanUser.isEmpty() && cleanAssistant.isEmpty()) {
+            return response(session);
+        }
+
+        var history = messages.findBySession_IdOrderBySequenceNoAsc(session.getId());
+        int nextSeq = history.isEmpty() ? 0 : history.getLast().getSequenceNo() + 1;
+        var paper = questions != null
+                ? questions.findByAiInterview_IdOrderByQuestionOrderAscIdAsc(interview.getId())
+                : List.<AiQuestion>of();
+
+        if (!cleanUser.isEmpty()) {
+            boolean isRepeat = isRepeatRequest(cleanUser);
+            if (!isRepeat) {
+                int currentTurn = session.getCandidateTurns();
+                if (!paper.isEmpty() && currentTurn < paper.size() && answers != null) {
+                    try {
+                        AiQuestion q = paper.get(currentTurn);
+                        AiAnswer ans = answers.findByAiQuestion_Id(q.getId())
+                                .orElse(AiAnswer.builder().aiQuestion(q).build());
+                        ans.setAnswerText(cleanUser);
+                        ans.setAnsweredAt(Instant.now());
+                        answers.save(ans);
+                    } catch (Exception ex) {
+                        log.warn("Could not persist live answer for interview {} turn {}: {}", id, currentTurn, ex.getMessage());
+                    }
+                }
+                session.setCandidateTurns(currentTurn + 1);
+            }
+            messages.save(InterviewMessage.builder()
+                    .session(session)
+                    .sequenceNo(nextSeq++)
+                    .role("USER")
+                    .content(cleanUser)
+                    .clientRequestId("live-" + java.util.UUID.randomUUID())
+                    .build());
+        }
+
+        if (!cleanAssistant.isEmpty()) {
+            messages.save(InterviewMessage.builder()
+                    .session(session)
+                    .sequenceNo(nextSeq)
+                    .role("ASSISTANT")
+                    .content(cleanAssistant)
+                    .build());
+        }
+        return response(session);
+    }
+
     AiInterview accessible(long id, boolean lock) {
         if (access.candidate()) access.candidateActor(); else access.actor();
         var interview = (lock ? interviews.findByIdForUpdate(id) : interviews.findById(id))
