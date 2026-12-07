@@ -14,7 +14,8 @@ function isRestrictedExamOrInterviewRoute(pathname: string): boolean {
     /^\/assessments\/[^/]+\/take(?:\/|$)/.test(pathname) ||
     /^\/interviews\/\d+(?:\/|$)/.test(pathname) ||
     /^\/meet\/human\//.test(pathname) ||
-    /^\/proctor-camera\//.test(pathname)
+    /^\/proctor-camera\//.test(pathname) ||
+    /^\/(login|register|internal\/login|invite\/accept)(?:\/|$)/.test(pathname)
   );
 }
 
