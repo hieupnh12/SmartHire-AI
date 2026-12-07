@@ -105,7 +105,7 @@ class CandidateAssistantToolsTest {
         js.setSkill(javaSkill);
 
         when(jobs.findByStatusAndDeletedAtIsNullOrderByIdDesc(JobStatus.PUBLISHED)).thenReturn(List.of(job));
-        when(jobSkills.findByJob_IdOrderByIdAsc(32L)).thenReturn(List.of(js));
+        when(jobSkills.findByJob_IdIn(List.of(32L))).thenReturn(List.of(js));
 
         var res = tools.execute(10L, "list_open_jobs", mapper.readTree("{\"search\":\"java\"}"));
         assertThat(res.data()).containsEntry("matchedCount", 1);

@@ -5,12 +5,48 @@ import { assessmentApi } from "@/api/tenant/assessmentApi";
 import { Button } from "@/components/ux/Button";
 import { useAuthStore } from "@/features/tenant/auth/stores/authStore";
 import { useT } from "@/i18n";
+import { toast } from "@/stores/toastStore";
 import type { ProctorSession } from "@/features/tenant/candidate/interviews/utils/proctorDevices";
 import { expandExamToScreen, examIsFullscreen } from "../utils/examFullscreen";
 import { watchFacePresence, type FacePresenceStatus } from "../utils/facePresence";
 
 const MAX_VIOLATIONS = 3;
 const EXAM_ROOT_ID = "exam-room-root";
+const TAB_EXIT_DEBOUNCE_MS = 800;
+
+type KeyboardLockNavigator = Navigator & {
+  keyboard?: {
+    lock?: (keyCodes?: string[]) => Promise<void>;
+    unlock?: () => void;
+  };
+};
+
+async function acquireKeyboardLock() {
+  const kb = (navigator as KeyboardLockNavigator).keyboard;
+  if (!kb?.lock || !examIsFullscreen()) return;
+  try {
+    // Locks Escape, Tab, and browser tab-switching keys in Chromium fullscreen
+    await kb.lock(["Escape", "Tab", "KeyT", "KeyW", "KeyN", "KeyL", "KeyR"]);
+  } catch {
+    // Unsupported browser or non-fullscreen context
+  }
+}
+
+function releaseKeyboardLock() {
+  try {
+    (navigator as KeyboardLockNavigator).keyboard?.unlock?.();
+  } catch {
+    // Ignore
+  }
+}
+
+export function clearAssessmentViolationStorage(submissionId: number) {
+  try {
+    sessionStorage.removeItem(`smarthire_assessment_violations_${submissionId}`);
+  } catch {
+    // Ignore
+  }
+}
 
 const ProctorChromeContext = createContext<ReactNode>(null);
 const ExpandContext = createContext<(() => Promise<void>) | null>(null);
@@ -67,19 +103,45 @@ export function AssessmentProctorGuard({ submissionId, session = null, children,
   const user = useAuthStore((state) => state.user);
   const videoRef = useRef<HTMLVideoElement>(null);
   const hiddenAt = useRef<number | null>(null);
+  const lastTabExitViolationAt = useRef<number>(0);
   const autoSubmitted = useRef(false);
   const autoSubmitRef = useRef(onAutoSubmit);
-  const violationCount = useRef(0);
+  const violationStorageKey = `smarthire_assessment_violations_${submissionId}`;
+  const initialViolations = (() => {
+    try {
+      const raw = sessionStorage.getItem(violationStorageKey);
+      const parsed = raw ? Number.parseInt(raw, 10) : 0;
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+    } catch {
+      return 0;
+    }
+  })();
+  const violationCount = useRef(initialViolations);
   const ignoreTransient = useRef(false);
   const onScreenEnded = useRef(() => {});
-  const warningOpen = useRef(false);
-  const [violations, setViolations] = useState(0);
-  const [warning, setWarning] = useState<string | null>(null);
+  const warningOpen = useRef(initialViolations >= MAX_VIOLATIONS);
+  const [violations, setViolations] = useState(initialViolations);
+  const [warning, setWarning] = useState<string | null>(
+    initialViolations >= MAX_VIOLATIONS
+      ? t("candidate.assess.proctorGuard.violationWillAutoSubmit", {
+          message: "Phiên thi đã vượt quá giới hạn vi phạm.",
+          count: initialViolations,
+          max: MAX_VIOLATIONS,
+        })
+      : null,
+  );
   const [faceStatus, setFaceStatus] = useState<FacePresenceStatus>("loading");
 
   useEffect(() => {
     autoSubmitRef.current = onAutoSubmit;
   }, [onAutoSubmit]);
+
+  useEffect(() => {
+    if (initialViolations >= MAX_VIOLATIONS && !autoSubmitted.current) {
+      autoSubmitted.current = true;
+      window.setTimeout(() => autoSubmitRef.current(), 500);
+    }
+  }, [initialViolations]);
 
   const report = useCallback((event: string, detail?: string) => {
     void assessmentApi.proctorEvent(submissionId, event, detail).catch(() => undefined);
@@ -90,6 +152,11 @@ export function AssessmentProctorGuard({ submissionId, session = null, children,
     const next = violationCount.current + 1;
     violationCount.current = next;
     setViolations(next);
+    try {
+      sessionStorage.setItem(violationStorageKey, String(next));
+    } catch {
+      // Ignore storage errors
+    }
     warningOpen.current = true;
     setWarning(
       next >= MAX_VIOLATIONS
@@ -101,7 +168,7 @@ export function AssessmentProctorGuard({ submissionId, session = null, children,
       autoSubmitted.current = true;
       window.setTimeout(() => autoSubmitRef.current(), 800);
     }
-  }, [report, t]);
+  }, [report, t, violationStorageKey]);
 
   useEffect(() => {
     if (!session) return;
@@ -174,54 +241,93 @@ export function AssessmentProctorGuard({ submissionId, session = null, children,
   }, [session, violate, t]);
 
   useEffect(() => {
+    void acquireKeyboardLock();
+
+    const recordTabOrFocusExit = (message: string, code: string) => {
+      const now = Date.now();
+      if (now - lastTabExitViolationAt.current < TAB_EXIT_DEBOUNCE_MS) return;
+      lastTabExitViolationAt.current = now;
+      window.focus();
+      violate(message, code);
+    };
+
     const fullscreen = () => {
       if (ignoreTransient.current) return;
-      if (!examIsFullscreen()) violate(t("candidate.assess.proctorGuard.violations.fullscreenExit"), "FULLSCREEN_EXIT");
+      if (examIsFullscreen()) {
+        void acquireKeyboardLock();
+        return;
+      }
+      recordTabOrFocusExit(t("candidate.assess.proctorGuard.violations.fullscreenExit"), "FULLSCREEN_EXIT");
     };
     const visibility = () => {
       if (ignoreTransient.current) return;
       if (document.hidden) {
         hiddenAt.current = Date.now();
-        violate(t("candidate.assess.proctorGuard.violations.pageHidden"), "PAGE_HIDDEN");
+        recordTabOrFocusExit(t("candidate.assess.proctorGuard.violations.pageHidden"), "PAGE_HIDDEN");
       } else {
+        window.focus();
+        if (examIsFullscreen()) void acquireKeyboardLock();
         hiddenAt.current = null;
       }
     };
     const blur = () => {
       if (ignoreTransient.current) return;
-      if (!document.hidden) violate(t("candidate.assess.proctorGuard.violations.windowBlur"), "WINDOW_BLUR");
+      if (!document.hidden) {
+        recordTabOrFocusExit(t("candidate.assess.proctorGuard.violations.windowBlur"), "WINDOW_BLUR");
+      }
     };
     const block = (event: Event, message: string, code: string) => {
       event.preventDefault();
+      event.stopPropagation();
       violate(message, code);
     };
     const contextmenu = (event: MouseEvent) => block(event, t("candidate.assess.proctorGuard.violations.contextMenu"), "CONTEXT_MENU");
     const copy = (event: ClipboardEvent) => block(event, t("candidate.assess.proctorGuard.violations.copyAttempt"), "COPY_ATTEMPT");
+    const cut = (event: ClipboardEvent) => block(event, t("candidate.assess.proctorGuard.violations.copyAttempt"), "COPY_ATTEMPT");
     const paste = (event: ClipboardEvent) => block(event, t("candidate.assess.proctorGuard.violations.pasteAttempt"), "PASTE_ATTEMPT");
     const keydown = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase();
       const isCmdOrCtrl = event.ctrlKey || event.metaKey;
-      const blocked =
+      const isTabSwitchShortcut =
+        (isCmdOrCtrl && ["t", "w", "n", "l", "r", "tab"].includes(key)) ||
+        (isCmdOrCtrl && /^[1-9]$/.test(key)) ||
+        (event.altKey && key === "tab") ||
+        event.key === "F5";
+      const isEscapeInFullscreen = event.key === "Escape" && examIsFullscreen();
+      const isDevOrClipboardBlocked =
         event.key === "F12" ||
-        (isCmdOrCtrl && ["c", "v", "a", "p", "u"].includes(key)) ||
-        (isCmdOrCtrl && event.shiftKey && ["i", "j", "c"].includes(key)) ||
+        (isCmdOrCtrl && ["c", "v", "x", "a", "p", "u"].includes(key)) ||
+        (isCmdOrCtrl && event.shiftKey && ["i", "j", "c", "t", "n"].includes(key)) ||
         (isCmdOrCtrl && event.altKey && ["i", "j", "c"].includes(key));
-      if (blocked) block(event, t("candidate.assess.proctorGuard.violations.blockedShortcut", { key: event.key }), "BLOCKED_SHORTCUT");
+
+      if (isEscapeInFullscreen) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      if (isTabSwitchShortcut || isDevOrClipboardBlocked) {
+        block(event, t("candidate.assess.proctorGuard.violations.blockedShortcut", { key: event.key }), "BLOCKED_SHORTCUT");
+      }
     };
     document.addEventListener("fullscreenchange", fullscreen);
+    document.addEventListener("webkitfullscreenchange", fullscreen as EventListener);
     document.addEventListener("visibilitychange", visibility);
     window.addEventListener("blur", blur);
-    document.addEventListener("contextmenu", contextmenu);
-    document.addEventListener("copy", copy);
-    document.addEventListener("paste", paste);
+    document.addEventListener("contextmenu", contextmenu, true);
+    document.addEventListener("copy", copy, true);
+    document.addEventListener("cut", cut, true);
+    document.addEventListener("paste", paste, true);
     document.addEventListener("keydown", keydown, true);
     return () => {
+      releaseKeyboardLock();
       document.removeEventListener("fullscreenchange", fullscreen);
+      document.removeEventListener("webkitfullscreenchange", fullscreen as EventListener);
       document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("blur", blur);
-      document.removeEventListener("contextmenu", contextmenu);
-      document.removeEventListener("copy", copy);
-      document.removeEventListener("paste", paste);
+      document.removeEventListener("contextmenu", contextmenu, true);
+      document.removeEventListener("copy", copy, true);
+      document.removeEventListener("cut", cut, true);
+      document.removeEventListener("paste", paste, true);
       document.removeEventListener("keydown", keydown, true);
     };
   }, [violate, t]);
@@ -286,24 +392,40 @@ export function AssessmentProctorGuard({ submissionId, session = null, children,
       </ExpandContext.Provider>
       {warning && (
         <div
-          className="fixed inset-0 z-[70] grid place-items-center bg-slate-950/65 p-4"
+          className="fixed inset-0 z-[70] grid place-items-center bg-slate-950/85 p-4 backdrop-blur-md"
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="assessment-proctor-warning-title"
         >
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
-            <TriangleAlert className="size-9 text-amber-600" aria-hidden="true" />
-            <h2 id="assessment-proctor-warning-title" className="mt-3 text-xl font-semibold">
+          <div className="w-full max-w-md rounded-2xl border border-rose-200 bg-white p-6 shadow-2xl">
+            <TriangleAlert className="size-10 text-rose-600" aria-hidden="true" />
+            <h2 id="assessment-proctor-warning-title" className="mt-3 text-xl font-bold text-rose-900">
               {t("candidate.assess.proctorGuard.warningTitle")}
             </h2>
-            <p className="mt-2 text-sm leading-6 text-[var(--color-on-surface-variant)]">{warning}</p>
+            <p className="mt-2 text-sm leading-6 text-slate-700">{warning}</p>
+            <div className="mt-3 rounded-lg bg-rose-50 p-3 text-xs text-rose-800">
+              ⚠️ <strong>Cảnh báo nghiêm ngặt:</strong> Hệ thống cấm chuyển tab, thoát toàn màn hình hoặc dùng phím tắt rời khỏi phòng thi. Vi phạm quá {MAX_VIOLATIONS} lần bài làm sẽ tự động nộp ngay lập tức.
+            </div>
             {violations < MAX_VIOLATIONS && (
               <Button
-                className="mt-5"
+                variant="danger"
+                className="mt-5 w-full"
                 onClick={async () => {
-                  warningOpen.current = false;
-                  setWarning(null);
-                  if (!examIsFullscreen()) await expand().catch(() => undefined);
+                  try {
+                    if (!examIsFullscreen()) {
+                      await expand();
+                    }
+                    if (examIsFullscreen()) {
+                      await acquireKeyboardLock();
+                      window.focus();
+                      warningOpen.current = false;
+                      setWarning(null);
+                    } else {
+                      toast.error("Bắt buộc bật lại chế độ toàn màn hình để tiếp tục làm bài.");
+                    }
+                  } catch {
+                    toast.error("Không thể mở lại chế độ toàn màn hình. Vui lòng thử lại.");
+                  }
                 }}
               >
                 <Expand className="size-4" aria-hidden="true" />

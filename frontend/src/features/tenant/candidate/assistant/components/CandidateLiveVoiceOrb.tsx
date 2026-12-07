@@ -7,7 +7,6 @@ import { workspaceOf } from "@/features/tenant/auth/workspace";
 import { useLocale } from "@/i18n";
 import { getTenantIdFromWindow } from "@/lib/tenant";
 import { cn } from "@/lib/utils";
-import { toast } from "@/stores/toastStore";
 import { useCandidateAssistantLive } from "../hooks/useCandidateAssistantLive";
 
 function isRestrictedExamOrInterviewRoute(pathname: string): boolean {
@@ -37,10 +36,9 @@ export function CandidateLiveVoiceOrb() {
   const isRestricted = isRestrictedExamOrInterviewRoute(location.pathname);
 
   const handleAutoNavigate = useCallback(
-    (path: string, label: string) => {
+    (path: string) => {
       if (!path.startsWith("/") || isRestrictedExamOrInterviewRoute(path)) return;
       navigate(path);
-      toast.info(`Đã chuyển đến ${label}`);
     },
     [navigate]
   );
@@ -50,6 +48,7 @@ export function CandidateLiveVoiceOrb() {
     isMuted,
     micLevel,
     activeToolLabel,
+    liveCaption,
     actions,
     startSession,
     stopSession,
@@ -110,6 +109,13 @@ export function CandidateLiveVoiceOrb() {
         </div>
       )}
 
+      {/* Live subtitle bubble when AI is speaking */}
+      {isActive && liveCaption.trim().length > 0 && (
+        <div className="pointer-events-auto max-w-xs rounded-2xl border border-slate-200/80 bg-white/95 px-3.5 py-2 text-xs leading-relaxed text-slate-700 shadow-md backdrop-blur-sm line-clamp-2">
+          {liveCaption.trim()}
+        </div>
+      )}
+
       {/* Compact live status pill when active */}
       {isActive && (
         <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-slate-200/90 bg-white/95 px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-md backdrop-blur-sm">
@@ -132,7 +138,12 @@ export function CandidateLiveVoiceOrb() {
       )}
 
       {/* Floating Round SmartHire AI Orb */}
-      <div className="relative flex size-16 items-center justify-center pointer-events-auto">
+      <div className="group relative flex size-16 items-center justify-center pointer-events-auto">
+        {!isActive && (
+          <div className="pointer-events-none absolute bottom-1/2 right-[4.5rem] translate-y-1/2 whitespace-nowrap rounded-xl border border-slate-200/90 bg-white/95 px-3 py-1.5 text-xs font-medium text-slate-700 opacity-0 shadow-md backdrop-blur-sm transition-all duration-200 group-hover:opacity-100">
+            Thử nói: &ldquo;Gợi ý việc Java&rdquo; • &ldquo;Mở việc đã lưu&rdquo;
+          </div>
+        )}
         {isActive && (
           <>
             <span
