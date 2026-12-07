@@ -22,6 +22,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
                         "/api/v1/master/**",
                         "/api/v1/public/checkout/**",
                         "/api/v1/public/sepay/**",
-                        "/api/v1/public/contracts/**");
+                        "/api/v1/public/contracts/**",
+                        "/api/v1/public/proctor/**");
     }
 }
