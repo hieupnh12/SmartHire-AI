@@ -10,6 +10,7 @@ import { LanguageSwitcher } from "@/components/ux/LanguageSwitcher";
 import { Tooltip } from "@/components/ux/Tooltip";
 import { authApi } from "@/api/tenant/authApi";
 import { companyApi } from "@/api/tenant/companyApi";
+import { landingApi } from "@/api/tenant/landingApi";
 import { notificationApi } from "@/api/tenant/notificationApi";
 import type { Notification } from "@/api/types/notification";
 import { localizeNotification } from "@/features/tenant/candidate/shared/utils/localizeNotification";
@@ -21,7 +22,7 @@ import { AdminGlobalSearch } from "@/features/tenant/admin/components/AdminGloba
 import { RecruiterGlobalSearch } from "@/features/tenant/recruiter/components/RecruiterGlobalSearch";
 import { formatDateTime, useLocale, useT } from "@/i18n";
 import { getTenantIdFromWindow } from "@/lib/tenant";
-import { getTenantTheme, getTenantThemeStyle } from "@/lib/tenantTheme";
+import { getLandingThemeStyle, getTenantTheme } from "@/lib/tenantTheme";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/uiStore";
 import { useNotifications } from "@/hooks/useNotifications";
@@ -80,7 +81,36 @@ export function RoleShell({ brandKey, basePath, links }: RoleShellProps) {
   const isRecruiterJobForm = isRecruiterJobCreate || isRecruiterJobEdit;
   const isRecruiterBoard = isRecruiterWorkspace && /\/jobs\/\d+\/applicants\/?$/.test(location.pathname) && new URLSearchParams(location.search).get("view") === "board";
   const useWorkspaceHeader = isCandidateWorkspace || isRecruiterWorkspace;
-  const tenantTheme = getTenantTheme(getTenantIdFromWindow() ?? "acme");
+  const rawTenantCode = getTenantIdFromWindow() ?? "acme";
+  const tenantTheme = useMemo(() => getTenantTheme(rawTenantCode), [rawTenantCode]);
+  const themeCacheKey = `smarthire_theme_${rawTenantCode}`;
+  const cachedTheme = useMemo(() => {
+    try {
+      const raw = localStorage.getItem(themeCacheKey);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }, [themeCacheKey]);
+  const publicLandingQuery = useQuery({
+    queryKey: ["public-landing", rawTenantCode],
+    queryFn: () => landingApi.getPublicLanding(),
+    staleTime: 60_000,
+    retry: false,
+  });
+  const customLanding = publicLandingQuery.data?.data;
+  useEffect(() => {
+    if (!customLanding?.theme) return;
+    try {
+      localStorage.setItem(themeCacheKey, JSON.stringify(customLanding.theme));
+    } catch {
+      // Ignore storage quota/access errors.
+    }
+  }, [customLanding?.theme, themeCacheKey]);
+  const tenantThemeStyle = useMemo(
+    () => getLandingThemeStyle(tenantTheme, customLanding ?? (cachedTheme ? { theme: cachedTheme } : undefined)),
+    [tenantTheme, customLanding, cachedTheme],
+  );
   const profileQuery = useQuery({
     queryKey: ["tenant-auth-profile", accessToken],
     queryFn: authApi.me,
@@ -287,7 +317,7 @@ export function RoleShell({ brandKey, basePath, links }: RoleShellProps) {
       location.pathname === `${basePath}/`;
 
     return (
-      <div className={cn("tenant-workspace-theme bg-surface-page", isSingleViewportAdmin ? "h-screen overflow-hidden" : "min-h-screen")} style={getTenantThemeStyle(tenantTheme)}>
+      <div className={cn("tenant-workspace-theme bg-surface-page", isSingleViewportAdmin ? "h-screen overflow-hidden" : "min-h-screen")} style={tenantThemeStyle}>
         <aside
           className="fixed inset-y-0 left-0 z-40 flex w-20 flex-col border-r border-[var(--color-border-default)] bg-white/95 p-3 shadow-sm backdrop-blur-md"
           aria-label={t("a11y.mainNav")}
@@ -489,7 +519,7 @@ export function RoleShell({ brandKey, basePath, links }: RoleShellProps) {
   }
 
   if (isCandidateWorkspace && location.pathname === "/interviews/demo") {
-    return <div className="tenant-workspace-theme min-h-screen bg-surface-page" style={getTenantThemeStyle(tenantTheme)}>
+    return <div className="tenant-workspace-theme min-h-screen bg-surface-page" style={tenantThemeStyle}>
       <main id="main-content" className="mx-auto max-w-[1600px] p-4 sm:p-6"><Outlet /></main>
     </div>;
   }
@@ -499,7 +529,7 @@ export function RoleShell({ brandKey, basePath, links }: RoleShellProps) {
 
   return (
     <NavArcContext.Provider value={navArcContextValue}>
-      <div className={cn("tenant-workspace-theme min-h-screen bg-surface-page", isRecruiterBoard && "h-dvh overflow-hidden", isRecruiterJobForm && "xl:h-dvh xl:overflow-hidden")} style={getTenantThemeStyle(tenantTheme)}>
+      <div className={cn("tenant-workspace-theme min-h-screen bg-surface-page", isRecruiterBoard && "h-dvh overflow-hidden", isRecruiterJobForm && "xl:h-dvh xl:overflow-hidden")} style={tenantThemeStyle}>
         {!isRecruiterQuestionBank && <header className={cn("sticky top-0 z-40 bg-white/95 backdrop-blur-md transition-shadow duration-300", hasArcBridge ? "shadow-none" : "shadow-[0_1px_3px_rgba(15,23,42,0.05)]")}>
           <div className="mx-auto flex min-h-14 max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-10">
             <div className="flex min-w-0 items-center gap-3">

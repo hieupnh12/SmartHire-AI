@@ -60,6 +60,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class ApplicantService {
@@ -599,11 +601,27 @@ public class ApplicantService {
     }
 
     private void triggerAssessmentGeneration(Application application) {
-        if (assessmentGeneration == null) return;
+        if (assessmentGeneration == null || application == null) return;
+        Long applicationId = application.getId();
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            // Run after commit so the REQUIRES_NEW transaction in generateForApplication
+            // does not deadlock on the row lock held by this transaction.
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    runAssessmentGeneration(applicationId);
+                }
+            });
+        } else {
+            runAssessmentGeneration(applicationId);
+        }
+    }
+
+    private void runAssessmentGeneration(long applicationId) {
         try {
-            assessmentGeneration.generateForApplication(application.getId());
+            assessmentGeneration.generateForApplication(applicationId);
         } catch (Exception ex) {
-            log.warn("Automatic assessment generation deferred for application {}: {}", application.getId(), ex.getMessage());
+            log.warn("Automatic assessment generation deferred for application {}: {}", applicationId, ex.getMessage());
         }
     }
 

@@ -23,6 +23,7 @@ export function CvScreeningDecision({ applicationId, onDecided }: { applicationI
   const detail = useQuery({
     queryKey: queryKeys.applicants.detail(applicationId),
     queryFn: () => applicantApi.get(applicationId),
+    refetchInterval: 5_000,
   });
   const decide = useMutation({
     mutationFn: (passed: boolean) => applicantApi.decideCvScreening(applicationId, passed),

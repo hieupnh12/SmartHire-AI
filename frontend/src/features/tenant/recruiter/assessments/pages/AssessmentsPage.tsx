@@ -186,7 +186,7 @@ export function AssessmentsPage() {
   const tests = useQuery({
     queryKey: [...queryKeys.assessments.all(), "job", job.id],
     queryFn: () => assessmentApi.listForJob(job.id, { page: 0, size: 100 }),
-    refetchInterval: 15000,
+    refetchInterval: 5_000,
   });
   const jobMap = useMemo(() => new Map([[job.id, { title: job.title, department: job.department ?? "" }]]), [job]);
 
