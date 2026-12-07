@@ -1,4 +1,5 @@
 import { api } from "@/lib/axios";
+import type { SignedVideoUpload } from "@/lib/screenRecording";
 import type { ApiResponse } from "@/types/api";
 import type { Availability, Evaluation, HumanInterview, InterviewFilters, InterviewOptions, InterviewPage, InterviewSummary, SaveInterview, VideoChapter } from "../types/humanInterview";
 
@@ -30,6 +31,8 @@ export const humanInterviewApi = {
   mine: () => api.get<ApiResponse<HumanInterview[]>>("/interviews/mine").then(r => r.data.data),
   confirm: (id: number) => api.post(`/interviews/${id}/confirm`),
   requestChange: (id: number, body: { start: string; end: string; reason: string }) => api.post(`/interviews/${id}/reschedule-request`, body),
+  recordingUploadSignature: (id: number) =>
+    api.post<ApiResponse<SignedVideoUpload>>(`/interviews/${id}/recording/upload-signature`).then(r => r.data.data),
   uploadRecording: (id: number, file: File | Blob, source: string = "UPLOAD") => {
     const formData = new FormData();
     formData.append("file", file, file instanceof File ? file.name : `recording_${id}.webm`);

@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "@/stores/toastStore";
 import { createAiInterviewConfigSchema, toFormValues, toRequest, type ConfigValues } from "../utils/aiInterviewConfigSchema";
 import { ExerciseStructureConfigurator } from "./ExerciseStructureConfigurator";
+import { SpeechPreviewPanel } from "./SpeechPreviewPanel";
 import {
   createConversationAssessmentSchema,
   defaultProcesses,
@@ -608,6 +609,7 @@ export function InterviewConfigurationTabs({
             </div>
             </div>
           </details>
+          <SpeechPreviewPanel />
           </div>
         </div>
       )}
