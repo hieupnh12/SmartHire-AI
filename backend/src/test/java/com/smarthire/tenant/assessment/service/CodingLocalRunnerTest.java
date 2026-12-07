@@ -66,7 +66,23 @@ class CodingLocalRunnerTest {
         assertThat(result).isNotNull();
         assertThat(result.path("status").path("id").asInt()).isEqualTo(6);
         assertThat(result.path("status").path("description").asText()).isEqualTo("Compilation Error");
-        assertThat(result.path("stderr").asText()).contains("error");
+        assertThat(result.path("compile_output").asText()).contains("error");
+    }
+
+    @Test
+    void catchesJavaRuntimeError() {
+        CodingProblem problem = new CodingProblem();
+        ObjectNode harness = json.createObjectNode();
+        harness.put("java", "import java.util.Scanner;\n{{SOURCE}}\npublic class Main {\n    public static void main(String[] args) {\n        System.out.println(Solution.solve(5));\n    }\n}\n");
+        problem.setHarnessJson(harness);
+
+        String solution = "public class Solution { public static int solve(int n) { return n / 0; } }";
+        JsonNode result = runner.run(problem, "java", solution, "5", "15");
+
+        assertThat(result).isNotNull();
+        assertThat(result.path("status").path("id").asInt()).isEqualTo(11);
+        assertThat(result.path("status").path("description").asText()).isEqualTo("Runtime Error");
+        assertThat(result.path("stderr").asText()).contains("ArithmeticException");
     }
 
     @Test
@@ -84,6 +100,29 @@ class CodingLocalRunnerTest {
 
         // Even in python if runner executes or demo fallback evaluates, it should be Wrong Answer
         assertThat(result.path("status").path("id").asInt()).isNotEqualTo(3);
+    }
+
+    @Test
+    void runsAllDemoSampleSolutionsWithVietnameseComments() {
+        CodingProblem problem = new CodingProblem();
+        ObjectNode harness = json.createObjectNode();
+        harness.put("python", "{{SOURCE}}\nprint(solve(int(input().strip())))\n");
+        harness.put("javascript", "{{SOURCE}}\nconst fs=require('fs'); const n=Number(fs.readFileSync(0,'utf8').trim()); console.log(solve(n));\n");
+        harness.put("java", "import java.util.Scanner;\n{{SOURCE}}\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        int n = sc.nextInt();\n        System.out.println(Solution.solve(n));\n    }\n}\n");
+        problem.setHarnessJson(harness);
+
+        String py = "def solve(n):\n    # Code mẫu: tính tổng các số từ 1 đến n\n    return n * (n + 1) // 2\n";
+        String js = "function solve(n) {\n  // Code mẫu: tính tổng các số từ 1 đến n\n  return (n * (n + 1)) / 2;\n}\n";
+        String java = "public class Solution {\n    // Code mẫu: tính tổng các số từ 1 đến n\n    public static int solve(int n) {\n        return n * (n + 1) / 2;\n    }\n}\n";
+
+        JsonNode pyRes = runner.run(problem, "python", py, "3", "6");
+        assertThat(pyRes.path("status").path("id").asInt()).as("Python: " + pyRes).isEqualTo(3);
+
+        JsonNode jsRes = runner.run(problem, "javascript", js, "3", "6");
+        assertThat(jsRes.path("status").path("id").asInt()).as("JS: " + jsRes).isEqualTo(3);
+
+        JsonNode javaRes = runner.run(problem, "java", java, "3", "6");
+        assertThat(javaRes.path("status").path("id").asInt()).as("Java: " + javaRes).isEqualTo(3);
     }
 }
 

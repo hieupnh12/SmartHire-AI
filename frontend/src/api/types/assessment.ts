@@ -133,7 +133,15 @@ export type GradingReview = {
   language: string | null; rubric: EssayRubric | null; evaluation: Record<string, unknown> | null;
   suggestedScore: number | null; score: number | null; reviewedAt: string | null
 };
-export type SampleResult = { status: { id: number; description: string }; stdout?: string; stderr?: string; compile_output?: string };
+export type SampleResult = {
+  status: { id: number; description: string };
+  stdout?: string | null;
+  stderr?: string | null;
+  compile_output?: string | null;
+  message?: string | null;
+  time?: string | null;
+  memory?: number | null;
+};
 
 export type ProctorEventSummary = {
   id: number;
