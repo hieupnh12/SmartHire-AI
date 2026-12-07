@@ -109,11 +109,28 @@ export interface SubscriptionChangePreview {
   warnings: string[];
 }
 
+export type AiLanguageCode = "vi" | "en" | "ja";
+
+export interface TenantAiSettings {
+  aiLanguage: AiLanguageCode;
+}
+
 export const companyApi = {
   getProfile: () =>
     api.get<ApiResponse<CompanyProfile>>("/tenant/company/profile").then((r) => r.data),
   updateProfile: (body: UpdateCompanyProfileRequest) =>
     api.put<ApiResponse<CompanyProfile>>("/tenant/company/profile", body).then((r) => r.data),
+  uploadLogo: (file: File) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return api
+      .post<ApiResponse<{ url: string; filename: string; size: number; contentType: string }>>(
+        "/tenant/company/profile/logo",
+        formData,
+        { headers: { "Content-Type": "multipart/form-data" } },
+      )
+      .then((r) => r.data);
+  },
   getDirectory: () =>
     api.get<ApiResponse<CompanyDirectory>>("/tenant/company/directory").then((r) => r.data),
   updateDirectory: (body: CompanyDirectory) =>
@@ -164,4 +181,8 @@ export const companyApi = {
     api
       .delete<ApiResponse<TenantSubscriptionQuota>>("/tenant/company/subscription/scheduled-downgrade")
       .then((r) => r.data),
+  getAiSettings: () =>
+    api.get<ApiResponse<TenantAiSettings>>("/tenant/company/ai-settings").then((r) => r.data),
+  updateAiSettings: (aiLanguage: AiLanguageCode) =>
+    api.put<ApiResponse<TenantAiSettings>>("/tenant/company/ai-settings", { aiLanguage }).then((r) => r.data),
 };

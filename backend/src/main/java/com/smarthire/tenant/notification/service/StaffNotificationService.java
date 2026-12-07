@@ -62,14 +62,14 @@ public class StaffNotificationService {
     public List<User> jobRecipients(Job job, Application application) {
         var recipients = new LinkedHashMap<Long, User>();
         if (job != null) {
-            add(recipients, job.getCreatedBy());
+            add(recipients, job.getCreatedBy(), false);
             if (job.getId() != null) {
                 for (var row : assignments.findByJob_IdOrderByIdAsc(job.getId())) {
-                    if (row.isCanView()) add(recipients, row.getUser());
+                    if (row.isCanView()) add(recipients, row.getUser(), false);
                 }
             }
         }
-        if (application != null) add(recipients, application.getAssignee());
+        if (application != null) add(recipients, application.getAssignee(), true);
         return List.copyOf(recipients.values());
     }
 
@@ -112,9 +112,10 @@ public class StaffNotificationService {
         }
     }
 
-    private static void add(Map<Long, User> recipients, User user) {
+    private static void add(Map<Long, User> recipients, User user, boolean allowTenantAdmin) {
         if (user == null || user.getId() == null) return;
         if (user.getStatus() != UserStatus.ACTIVE || UserRole.isCandidate(user.getRole())) return;
+        if (!allowTenantAdmin && UserRole.TENANT_ADMIN.name().equalsIgnoreCase(user.getRole())) return;
         recipients.putIfAbsent(user.getId(), user);
     }
 

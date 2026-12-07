@@ -2,7 +2,6 @@ import { useMemo, type ComponentType } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
-  BadgeCheck,
   BriefcaseBusiness,
   Building2,
   CalendarClock,
@@ -145,9 +144,6 @@ function QuotaMiniBar({
 
 function profileGaps(profile: CompanyProfile, t: TranslateFn): Array<{ title: string; to: string; type: "alert" | "setup" }> {
   const gaps: Array<{ title: string; to: string; type: "alert" | "setup" }> = [];
-  if (!profile.verified) {
-    gaps.push({ title: t("tenantAdmin.overview.gapsCard.unverifiedTitle"), to: "/internal/admin/company", type: "alert" });
-  }
   if (!profile.description?.trim()) {
     gaps.push({ title: t("tenantAdmin.overview.gapsCard.noDescriptionTitle"), to: "/internal/admin/company", type: "setup" });
   }
@@ -259,12 +255,6 @@ export function HomePage() {
               <Sparkles className="size-2.5" />
               {profile?.subdomain ? `${profile.subdomain}.smarthire.top` : "Enterprise"}
             </span>
-            {profile?.verified && (
-              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
-                <BadgeCheck className="size-2.5" />
-                {t("tenantAdmin.overview.companyCard.verified")}
-              </span>
-            )}
           </div>
           <h1 className="font-display text-xl font-bold tracking-tight text-[var(--color-text-primary)] sm:text-2xl">
             {profile?.companyName || t("tenantAdmin.overview.title")}
@@ -374,17 +364,6 @@ export function HomePage() {
                         <h3 className="font-display text-base font-bold text-[var(--color-text-primary)] truncate">
                           {profile.companyName}
                         </h3>
-                        {profile.verified ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 border border-emerald-200">
-                            <BadgeCheck className="size-3" />
-                            {t("tenantAdmin.overview.companyCard.verified")}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 border border-amber-200">
-                            <ShieldAlert className="size-3" />
-                            {t("tenantAdmin.overview.companyCard.unverified")}
-                          </span>
-                        )}
                       </div>
                       <p className="mt-0.5 flex items-center gap-1 text-[11px] text-[var(--color-text-secondary)]">
                         <span className="font-medium text-slate-700">{profile.subdomain}</span>

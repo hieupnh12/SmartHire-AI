@@ -46,6 +46,7 @@ tới database MySQL riêng của họ.
 | `company_legal_name` | VARCHAR(255) | | Có | NULL | Tên pháp nhân trên đăng ký kinh doanh |
 | `billing_address` | VARCHAR(512) | | Có | NULL | Địa chỉ xuất hoá đơn tài chính |
 | `environment_type` | VARCHAR(32) | | Không | `'PRODUCTION'` | Môi trường triển khai (`PRODUCTION`, `STAGING`, `SANDBOX`) |
+| `ai_language` | VARCHAR(16) | | Không | `'vi'` | Ngôn ngữ đầu ra mặc định cho AI (`vi`, `en`, `ja`) |
 | `is_deleted` | BOOLEAN | | Không | FALSE | Cờ xoá mềm (Soft delete) |
 | `deleted_at` | TIMESTAMP | | Có | NULL | Thời điểm xoá mềm |
 | `created_at` | TIMESTAMP | | Không | now | Thời điểm onboarding |

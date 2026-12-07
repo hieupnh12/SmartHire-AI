@@ -16,6 +16,7 @@ import com.smarthire.tenant.auth.dto.InviteMemberResponse;
 import com.smarthire.tenant.auth.dto.PendingInvitationResponse;
 import com.smarthire.tenant.auth.dto.UserResponse;
 import com.smarthire.tenant.auth.mapper.AuthMapper;
+import com.smarthire.tenant.notification.service.TenantAdminNotificationService;
 import com.smarthire.tenant.company.service.CompanyEmailSettingService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -42,6 +43,9 @@ public class MemberInvitationService {
     private final MemberInvitationRepository invitationRepository;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private TenantAdminNotificationService tenantAdminNotifications;
     private final AuthMapper authMapper;
     private final InviteMailSender inviteMailSender;
     private final CompanyEmailSettingService companyEmailSettingService;
@@ -236,6 +240,18 @@ public class MemberInvitationService {
 
         invitation.setStatus(InvitationStatus.ACCEPTED);
         invitationRepository.save(invitation);
+        if (tenantAdminNotifications != null) {
+            try {
+                tenantAdminNotifications.notifyCompanyAdmins(
+                        "ADMIN_STAFF_ACTIVATED",
+                        "Nhân sự mới đã kích hoạt tài khoản",
+                        saved.getFullName() + " (" + saved.getEmail() + ") đã kích hoạt tài khoản với vai trò " + saved.getRole() + ".",
+                        java.util.Map.of("path", "/internal/admin/users", "userId", saved.getId()),
+                        null);
+            } catch (Exception ignored) {
+                // Notification failure must not block invitation acceptance.
+            }
+        }
         UserResponse response = authMapper.toUserResponse(saved);
         response.setWorkspace(UserRole.workspaceOf(saved.getRole()));
         return response;
