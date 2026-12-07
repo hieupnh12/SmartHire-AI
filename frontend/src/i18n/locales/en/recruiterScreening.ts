@@ -322,7 +322,7 @@ export const recruiterScreeningEn = {
     backToList: "Back to CV list",
     jobFallback: "Job #{id}",
     breadcrumbPrefix: "CV Screening: {jobTitle}",
-    cvCode: "(CV #{id})",
+    cvCode: "",
     cvPassed: "CV Passed",
     cvFailed: "CV Failed",
     submittedAt: "Submitted {date}",
@@ -359,7 +359,7 @@ export const recruiterScreeningEn = {
       done: "Done",
     },
     overview: {
-      cardTitle: "CV Screening Result · CV #{id}",
+      cardTitle: "CV Screening Result",
       passed: "Passed",
       failed: "Not met",
       extractedWith: "{jobTitle} · Updated from {model} extraction",
@@ -570,7 +570,8 @@ export const recruiterScreeningEn = {
     emptyDesc:
       "{name} has not completed an AI interview session or no session has been triggered for application #{id}.",
     manageLink: "Manage Job AI Interviews",
-    headerTitle: "AI Interview Result · Session #{id}",
+    headerTitle: "AI Interview Result",
+    candidateMeta: "Candidate: {name}",
     conversationalBadge: "Live Dialogue (Voice / Chat)",
     fallbackJobTitle: "AI Competency Evaluation",
     startedAt: "Started at {time}",
@@ -635,7 +636,7 @@ export const recruiterScreeningEn = {
       GRADED: "Finalized",
       SUBMITTED: "Submitted",
     },
-    submissionMeta: "Submission ID #{id} · Candidate: {name}",
+    submissionMeta: "Candidate: {name}",
     scoreBoxLabel: "SUBMISSION SCORE",
     passingScoreLabel: "Passing score",
     totalQuestionsLabel: "Total questions",
@@ -795,7 +796,7 @@ export const recruiterScreeningEn = {
   },
   scheduling: {
     headerTitle: "Live Panel Interview Schedule",
-    candidateMeta: "Candidate: {name} · Application #{id}",
+    candidateMeta: "Candidate: {name}",
     updateScheduleBtn: "Update / Reschedule Interview",
     scheduleNowBtn: "Schedule Interview Now",
     ineligibleTitle:

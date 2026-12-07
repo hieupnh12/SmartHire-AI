@@ -30,7 +30,7 @@
         .quota-grid td.label { color: #64748b; }
         .quota-grid td.val { font-weight: 700; color: #581c87; text-align: right; }
         
-        .badge { display: inline-block; background-color: #dbeafe; color: #1e40af; font-size: 11px; font-weight: 700; padding: 2px 8px; rounded: 4px; }
+        .badge { display: inline-block; background-color: #dbeafe; color: #1e40af; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px; }
         
         .terms { background-color: #fefce8; border: 1px solid #fef08a; border-radius: 8px; padding: 14px 18px; font-size: 12px; color: #854d0e; margin-bottom: 24px; }
         .terms ul { margin: 6px 0 0 16px; padding: 0; }
@@ -132,7 +132,7 @@
 
         <div class="cta-container">
             <p style="font-size: 13px; color: #475569; margin-bottom: 12px;">Quý khách vui lòng phản hồi email này hoặc liên hệ hotline để xác nhận tiến hành ký kết hợp đồng:</p>
-            <a th:href="'mailto:' + (${supportEmail} ?: 'support@smarthire.top') + '?subject=Xác nhận báo giá SmartHire-AI'" href="mailto:support@smarthire.top?subject=Xác nhận báo giá SmartHire-AI" class="btn">Phản Hồi Đồng Ý Báo Giá</a>
+            <a th:href="|mailto:${supportEmail ?: 'support@smarthire.top'}?subject=X%C3%A1c%20nh%E1%BA%ADn%20b%C3%A1o%20gi%C3%A1%20SmartHire-AI|" href="mailto:support@smarthire.top?subject=X%C3%A1c%20nh%E1%BA%ADn%20b%C3%A1o%20gi%C3%A1%20SmartHire-AI" class="btn">Phản Hồi Đồng Ý Báo Giá</a>
         </div>
     </div>
 

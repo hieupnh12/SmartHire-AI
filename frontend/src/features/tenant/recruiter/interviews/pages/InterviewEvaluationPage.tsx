@@ -33,6 +33,7 @@ import {
   Video,
   Volume2,
   VolumeX,
+  XCircle,
 } from "lucide-react";
 import { humanInterviewApi } from "@/api/tenant/humanInterviewApi";
 import type { VideoChapter } from "@/api/types/humanInterview";
@@ -125,6 +126,20 @@ export function InterviewEvaluationPage() {
   const [myRecommendation, setMyRecommendation] = useState<"STRONG_HIRE" | "HIRE" | "NO_HIRE" | "STRONG_NO_HIRE">("HIRE");
   const [finalizeDecision, setFinalizeDecision] = useState(false);
 
+  // Hiring Decision Package State (Item 4)
+  const [proposedTitle, setProposedTitle] = useState("");
+  const [proposedSalary, setProposedSalary] = useState("25,000,000 VNĐ / tháng");
+  const [proposedStartDate, setProposedStartDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 14);
+    return d.toISOString().split("T")[0];
+  });
+  const [offerPdf, setOfferPdf] = useState<File | null>(null);
+  const [rejectionTemplate, setRejectionTemplate] = useState("EXPERIENCE");
+  const [constructiveFeedback, setConstructiveFeedback] = useState(
+    "Cảm ơn bạn đã tham gia buổi phỏng vấn. Hội đồng đánh giá cao tinh thần cầu tiến và kiến thức nền tảng của bạn, tuy nhiên vị trí hiện tại đòi hỏi kinh nghiệm thực chiến sâu hơn về kiến trúc phân tán. Chúc bạn thành công và rất mong có cơ hội hợp tác trong tương lai!"
+  );
+
   // Queries
   const interviewQuery = useQuery({
     queryKey: ["human-interviews", "detail", interviewId],
@@ -141,15 +156,28 @@ export function InterviewEvaluationPage() {
     enabled: Boolean(interview?.applicationId),
   });
 
-  // Check if current user is participant
+  // Check if current user is participant or host/recruiter
   const myParticipant = useMemo(
     () => interview?.participants.find((p) => p.userId === user?.id || p.email === user?.email),
     [interview, user],
   );
-  const isLead = myParticipant?.role === "LEAD";
-  const canEvaluate = Boolean(myParticipant && myParticipant.role !== "NOTE_TAKER");
+  // Người nào mời / Recruiter quản lý / Lead interviewer làm chủ và có quyền quyết định
+  const isLead = Boolean(
+    myParticipant?.role === "LEAD" ||
+    user?.role === "RECRUITER" ||
+    user?.role === "ADMIN" ||
+    user?.role === "WORKSPACE_ADMIN" ||
+    !interview?.participants?.length
+  );
+  const canEvaluate = Boolean(!myParticipant || myParticipant.role !== "NOTE_TAKER");
   const myExistingEval = useMemo(
-    () => interview?.evaluations.find((e) => e.evaluatorId === user?.id || (myParticipant && e.evaluatorName === myParticipant.name)),
+    () =>
+      interview?.evaluations.find(
+        (e) =>
+          e.evaluatorId === user?.id ||
+          (myParticipant && e.evaluatorName === myParticipant.name) ||
+          e.evaluatorName === user?.fullName,
+      ),
     [interview, user, myParticipant],
   );
 
@@ -203,19 +231,38 @@ export function InterviewEvaluationPage() {
     ? Math.round(evaluations.reduce((acc, e) => acc + e.cultureScore, 0) / evaluations.length)
     : null;
 
+  const isHiring = myRecommendation === "STRONG_HIRE" || myRecommendation === "HIRE";
+
   // Submit Evaluation Mutation
   const evaluateMutation = useMutation({
-    mutationFn: () =>
-      humanInterviewApi.evaluate(interviewId, {
+    mutationFn: () => {
+      let finalComments = myComments.trim();
+      if (finalizeDecision && isLead) {
+        if (isHiring) {
+          finalComments += `\n\n[FORMAL OFFER PACKAGE]\n- Vị trí đề xuất: ${proposedTitle || interview?.jobTitle || "Nhân viên Phát triển Phần mềm"}\n- Mức lương cơ bản: ${proposedSalary}\n- Ngày bắt đầu dự kiến: ${proposedStartDate}${offerPdf ? `\n- Văn bản đính kèm: ${offerPdf.name} (${(offerPdf.size / 1024).toFixed(1)} KB)` : ""}`;
+        } else {
+          finalComments += `\n\n[CONSTRUCTIVE FEEDBACK FOR REJECTION]\n${constructiveFeedback}`;
+        }
+      }
+      return humanInterviewApi.evaluate(interviewId, {
         technicalScore: SCORE_BY_RATING[myTechRating],
         communicationScore: SCORE_BY_RATING[myCommRating],
         cultureScore: SCORE_BY_RATING[myCultureRating],
-        comments: myComments.trim(),
+        comments: finalComments,
         recommendation: myRecommendation,
         finalizeDecision: Boolean(finalizeDecision && isLead && !applicantClosed),
-      }),
+      });
+    },
     onSuccess: async () => {
-      toast.success(myExistingEval ? "Đã cập nhật phiếu đánh giá thành công!" : "Đã ghi nhận phiếu đánh giá thành công!");
+      if (finalizeDecision && isLead) {
+        toast.success(
+          isHiring
+            ? "Đã phê duyệt tuyển dụng! Thư mời nhận việc (Offer Letter) đã được gửi đến email ứng viên."
+            : "Đã gửi thông báo từ chối kèm phản hồi mang tính xây dựng đến email ứng viên."
+        );
+      } else {
+        toast.success(myExistingEval ? "Đã cập nhật phiếu đánh giá thành công!" : "Đã ghi nhận phiếu đánh giá thành công!");
+      }
       await client.invalidateQueries({ queryKey: ["human-interviews"] });
       await client.invalidateQueries({ queryKey: ["human-interviews", "detail", interviewId] });
       await client.invalidateQueries({ queryKey: ["applications", interview?.applicationId] });
@@ -1959,7 +2006,7 @@ export function InterviewEvaluationPage() {
                     </p>
                   </div>
                 ) : (
-                  <div className="rounded-xl border border-rose-200 bg-rose-50/60 p-3.5 space-y-2 dark:border-rose-900/40 dark:bg-rose-950/20">
+                  <div className="rounded-xl border border-rose-200 bg-rose-50/60 p-4 space-y-3 dark:border-rose-900/40 dark:bg-rose-950/20">
                     <p className="text-xs font-bold text-rose-800 uppercase tracking-wide">Quyền hạn Hội đồng trưởng (Lead)</p>
                     <label className="flex items-start gap-2.5 text-xs text-rose-900 cursor-pointer">
                       <input
@@ -1970,11 +2017,146 @@ export function InterviewEvaluationPage() {
                       />
                       <span>
                         <span className="inline-flex items-center gap-1.5">
-                          <strong>Ra quyết định tuyển dụng cuối cùng (Finalize Hiring Decision)</strong>
-                          <InfoHint text="Đồng bộ trạng thái hồ sơ ứng viên sang OFFER (nếu Đậu) hoặc REJECTED (nếu Không đạt)." />
+                          <strong>Ra quyết định tuyển dụng chính thức (Finalize Hiring Decision)</strong>
+                          <InfoHint text="Đồng bộ hồ sơ sang OFFER (nếu Đạt) hoặc REJECTED (nếu Từ chối), đồng thời chuẩn bị tài liệu gửi email cho ứng viên." />
                         </span>
                       </span>
                     </label>
+
+                    {finalizeDecision && (
+                      <div className="mt-3 space-y-4 rounded-xl border border-rose-200/80 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+                        {isHiring ? (
+                          <div className="space-y-3">
+                            <div className="flex items-center gap-2 border-b border-emerald-100 pb-2 text-xs font-bold text-emerald-800 uppercase tracking-wider">
+                              <FileCheck className="size-4 text-emerald-600" />
+                              <span>Gói thư mời nhận việc (Formal Offer Package)</span>
+                            </div>
+                            <div className="grid gap-3 sm:grid-cols-2">
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                                  Proposed Job Title (Chức danh công việc đề xuất) *
+                                </label>
+                                <input
+                                  type="text"
+                                  value={proposedTitle || interview?.jobTitle || ""}
+                                  onChange={(e) => setProposedTitle(e.target.value)}
+                                  placeholder="VD: Senior Backend Engineer (Java / Spring)"
+                                  className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none focus:border-brand-primary focus:bg-white focus:ring-1 focus:ring-brand-primary dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                                  Base Salary (Mức lương cơ bản thỏa thuận) *
+                                </label>
+                                <input
+                                  type="text"
+                                  value={proposedSalary}
+                                  onChange={(e) => setProposedSalary(e.target.value)}
+                                  placeholder="VD: 25,000,000 VNĐ / tháng (Gross)"
+                                  className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none focus:border-brand-primary focus:bg-white focus:ring-1 focus:ring-brand-primary dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                                />
+                              </div>
+                            </div>
+
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                                Start Date (Ngày dự kiến nhận việc) *
+                              </label>
+                              <input
+                                type="date"
+                                value={proposedStartDate}
+                                onChange={(e) => setProposedStartDate(e.target.value)}
+                                className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none focus:border-brand-primary focus:bg-white focus:ring-1 focus:ring-brand-primary dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                              />
+                            </div>
+
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                                Formal Offer Letter PDF (Tải lên văn bản Offer Letter chính thức) *
+                              </label>
+                              <div className="mt-1 flex flex-wrap items-center gap-3">
+                                <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-700 hover:border-brand-primary hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                                  <Upload className="size-4 text-brand-primary" />
+                                  <span>{offerPdf ? offerPdf.name : "Tải lên Offer Letter (.PDF)..."}</span>
+                                  <input
+                                    type="file"
+                                    accept=".pdf,application/pdf"
+                                    className="hidden"
+                                    onChange={(e) => {
+                                      const f = e.target.files?.[0];
+                                      if (f) setOfferPdf(f);
+                                    }}
+                                  />
+                                </label>
+                                {offerPdf && (
+                                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                                    <CheckCircle2 className="size-3.5 text-emerald-600" />
+                                    <span>{(offerPdf.size / 1024).toFixed(1)} KB</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => setOfferPdf(null)}
+                                      className="ml-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                      title="Xóa tệp"
+                                    >
+                                      <Trash2 className="size-3.5" />
+                                    </button>
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-3">
+                            <div className="flex items-center gap-2 border-b border-rose-100 pb-2 text-xs font-bold text-rose-800 uppercase tracking-wider">
+                              <XCircle className="size-4 text-rose-600" />
+                              <span>Mẫu thư từ chối & Phản hồi mang tính xây dựng</span>
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                                Mẫu phản hồi (Personalized Template) *
+                              </label>
+                              <select
+                                value={rejectionTemplate}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setRejectionTemplate(val);
+                                  if (val === "EXPERIENCE") {
+                                    setConstructiveFeedback("Cảm ơn bạn đã tham gia buổi phỏng vấn. Hội đồng đánh giá cao tinh thần cầu tiến và kiến thức nền tảng của bạn, tuy nhiên vị trí hiện tại đòi hỏi kinh nghiệm thực chiến sâu hơn về kiến trúc phân tán. Chúc bạn thành công và rất mong có cơ hội hợp tác trong tương lai!");
+                                  } else if (val === "CODING") {
+                                    setConstructiveFeedback("Cảm ơn bạn đã tham gia buổi phỏng vấn. Kiến thức tổng quan của bạn khá tốt, tuy nhiên ở phần live coding và xử lý thuật toán tối ưu hóa cơ sở dữ liệu chưa đạt yêu cầu khắt khe của dự án. Chúc bạn tiếp tục rèn luyện và gặt hái nhiều thành công!");
+                                  } else if (val === "CULTURE") {
+                                    setConstructiveFeedback("Cảm ơn bạn đã dành thời gian trao đổi cùng công ty. Qua buổi phỏng vấn, chúng tôi nhận thấy phong cách và định hướng làm việc của bạn ở thời điểm hiện tại chưa thực sự đồng điệu với lộ trình của đội ngũ. Chúc bạn sớm tìm được môi trường phát huy tối đa thế mạnh!");
+                                  }
+                                }}
+                                className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs outline-none focus:border-brand-primary focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                              >
+                                <option value="EXPERIENCE">Kinh nghiệm chuyên môn chưa đáp ứng yêu cầu kiến trúc</option>
+                                <option value="CODING">Thuật toán & tối ưu hóa mã nguồn chưa đạt chuẩn</option>
+                                <option value="CULTURE">Định hướng phong cách & văn hóa làm việc chưa đồng điệu</option>
+                              </select>
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300">
+                                Góp ý mang tính xây dựng gửi ứng viên (Constructive Feedback Notes) *
+                              </label>
+                              <textarea
+                                rows={3}
+                                value={constructiveFeedback}
+                                onChange={(e) => setConstructiveFeedback(e.target.value)}
+                                className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs leading-relaxed outline-none focus:border-brand-primary focus:bg-white dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                              />
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="flex items-center gap-2 rounded-lg bg-sky-50 p-2.5 text-xs text-sky-800 border border-sky-200/80 dark:bg-sky-950/30 dark:border-sky-800/40 dark:text-sky-300">
+                          <Mail className="size-4 shrink-0 text-sky-600 dark:text-sky-400" />
+                          <span>
+                            <strong>Thông báo tự động:</strong> Official decision notifications and documents are dispatched to the candidate's registered email ({interview?.candidateEmail || "email ứng viên"}).
+                          </span>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )
               )}
@@ -1984,16 +2166,24 @@ export function InterviewEvaluationPage() {
                 <button
                   type="button"
                   disabled={evaluateMutation.isPending || myComments.trim().length < 10}
-                  onClick={() => evaluateMutation.mutate()}
+                  onClick={() => {
+                    if (finalizeDecision && isHiring && !proposedSalary.trim()) {
+                      toast.warning("Vui lòng nhập mức lương cơ bản đề xuất (Base Salary)");
+                      return;
+                    }
+                    evaluateMutation.mutate();
+                  }}
                   className="inline-flex h-10 items-center gap-2 rounded-xl bg-brand-primary px-5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-brand-primary-hover disabled:opacity-50 cursor-pointer"
                 >
                   <Send className="size-4" />
                   <span>
                     {evaluateMutation.isPending
-                      ? "Đang lưu phiếu..."
-                      : myExistingEval
-                        ? "Cập nhật phiếu đánh giá"
-                        : "Lưu & Nộp phiếu đánh giá"}
+                      ? "Đang gửi quyết định..."
+                      : finalizeDecision && isLead
+                        ? "Send Decision (Gửi quyết định & Bàn giao tài liệu)"
+                        : myExistingEval
+                          ? "Cập nhật phiếu đánh giá"
+                          : "Lưu & Nộp phiếu đánh giá"}
                   </span>
                 </button>
               </div>

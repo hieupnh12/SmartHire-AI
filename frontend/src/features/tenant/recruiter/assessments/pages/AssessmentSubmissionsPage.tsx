@@ -34,7 +34,7 @@ import { toast } from "@/stores/toastStore";
 import { isDemoAssessmentTitle } from "@/lib/assessmentTitle";
 import { useRecruitmentJob } from "../../jobs/components/JobRecruitmentWorkspace";
 
-type StatusTab = "ALL" | "IN_PROGRESS" | "DONE" | "EXPIRED";
+type StatusTab = "ALL" | "IN_PROGRESS" | "DONE" | "EXPIRED" | "VIOLATED";
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const;
 const REFRESH_MS = 15_000;
@@ -58,11 +58,12 @@ function getPaginationItems(current: number, total: number): (number | "ellipsis
   return [1, "ellipsis-start", current - 1, current, current + 1, "ellipsis-end", total];
 }
 
-const tabs: { id: StatusTab; labelKey: string; match: (status: SubmissionStatus) => boolean }[] = [
+const tabs: { id: StatusTab; labelKey: string; match: (status: SubmissionStatus, violated: boolean) => boolean }[] = [
   { id: "ALL", labelKey: "recruiter.assessments.submissions.tabs.all", match: () => true },
   { id: "IN_PROGRESS", labelKey: "recruiter.assessments.submissions.tabs.inProgress", match: (status) => status === "IN_PROGRESS" || status === "NOT_STARTED" },
   { id: "DONE", labelKey: "recruiter.assessments.submissions.tabs.done", match: (status) => status === "SUBMITTED" || status === "GRADED" },
   { id: "EXPIRED", labelKey: "recruiter.assessments.submissions.tabs.expired", match: (status) => status === "EXPIRED" },
+  { id: "VIOLATED", labelKey: "recruiter.assessments.submissions.tabs.violated", match: (_status, violated) => violated },
 ];
 
 function formatTime(iso: string | null, locale: Locale, t: TranslateFn) {
@@ -173,7 +174,7 @@ export function AssessmentSubmissionsPage() {
   const requestedSize = (PAGE_SIZE_OPTIONS as readonly number[]).includes(rawSize) ? rawSize : 10;
   const requestedQ = params.get("q") ?? "";
   const requestedTab = (params.get("tab") as StatusTab) ?? "ALL";
-  const initialTab: StatusTab = ["ALL", "IN_PROGRESS", "DONE", "EXPIRED"].includes(requestedTab) ? requestedTab : "ALL";
+  const initialTab: StatusTab = ["ALL", "IN_PROGRESS", "DONE", "EXPIRED", "VIOLATED"].includes(requestedTab) ? requestedTab : "ALL";
 
   const [tab, setTab] = useState<StatusTab>(initialTab);
   const [query, setQuery] = useState(requestedQ);
@@ -189,7 +190,7 @@ export function AssessmentSubmissionsPage() {
     const s = (PAGE_SIZE_OPTIONS as readonly number[]).includes(rs) ? rs : 10;
     const q = params.get("q") ?? "";
     const t = (params.get("tab") as StatusTab) ?? "ALL";
-    const validTab: StatusTab = ["ALL", "IN_PROGRESS", "DONE", "EXPIRED"].includes(t) ? t : "ALL";
+    const validTab: StatusTab = ["ALL", "IN_PROGRESS", "DONE", "EXPIRED", "VIOLATED"].includes(t) ? t : "ALL";
 
     if (p !== page) setPage(p);
     if (s !== pageSize) setPageSize(s);
@@ -203,6 +204,22 @@ export function AssessmentSubmissionsPage() {
     refetchInterval: REFRESH_MS,
   });
   const items = submissions.data ?? [];
+
+  const reportQuery = useQuery({
+    queryKey: [...queryKeys.assessments.all(), "job-report", job.id],
+    queryFn: () => assessmentApi.jobReport(job.id),
+    refetchInterval: REFRESH_MS,
+  });
+
+  const proctorMap = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const a of reportQuery.data?.attempts ?? []) {
+      if ((a.proctorEventCount ?? 0) > 0) {
+        map.set(a.submissionId, a.proctorEventCount);
+      }
+    }
+    return map;
+  }, [reportQuery.data?.attempts]);
 
   // Group attempts by candidateId + testId to accurately label "Lần 1", "Lần 2"
   const attemptMap = useMemo(() => {
@@ -230,23 +247,35 @@ export function AssessmentSubmissionsPage() {
   const counts = useMemo(
     () =>
       Object.fromEntries(
-        tabs.map((item) => [item.id, items.filter((row) => item.match(row.status)).length]),
+        tabs.map((item) => [
+          item.id,
+          items.filter((row) => {
+            const violated =
+              Math.max(row.proctorViolationsCount ?? 0, proctorMap.get(row.id) ?? 0) > 0 ||
+              Boolean(row.proctorTerminatedReason);
+            return item.match(row.status, violated);
+          }).length,
+        ]),
       ) as Record<StatusTab, number>,
-    [items],
+    [items, proctorMap],
   );
 
   const filtered = useMemo(() => {
     const matcher = tabs.find((item) => item.id === tab)!.match;
     const q = query.trim().toLowerCase();
-    return items.filter(
-      (item) =>
-        matcher(item.status) &&
+    return items.filter((item) => {
+      const violated =
+        Math.max(item.proctorViolationsCount ?? 0, proctorMap.get(item.id) ?? 0) > 0 ||
+        Boolean(item.proctorTerminatedReason);
+      return (
+        matcher(item.status, violated) &&
         (!q ||
           item.candidateName.toLowerCase().includes(q) ||
           item.candidateEmail.toLowerCase().includes(q) ||
-          item.testTitle.toLowerCase().includes(q)),
-    );
-  }, [items, tab, query]);
+          item.testTitle.toLowerCase().includes(q))
+      );
+    });
+  }, [items, proctorMap, tab, query]);
 
   const totalItems = filtered.length;
   const pageCount = Math.max(1, Math.ceil(totalItems / pageSize));
@@ -531,6 +560,7 @@ export function AssessmentSubmissionsPage() {
                       key={row.id}
                       row={row}
                       attemptInfo={attemptMap.get(row.id)}
+                      violationsCount={Math.max(row.proctorViolationsCount ?? 0, proctorMap.get(row.id) ?? 0)}
                       density={density}
                       onPrefetch={() => prefetchSubmission(row.id)}
                       onReview={() => navigate(`/recruiter/jobs/${job.id}/assessments/submissions/${row.id}`)}
@@ -724,6 +754,7 @@ export function AssessmentSubmissionsPage() {
 function SubmissionRow({
   row,
   attemptInfo,
+  violationsCount = 0,
   density,
   onPrefetch,
   onReview,
@@ -732,6 +763,7 @@ function SubmissionRow({
 }: {
   row: SubmissionSummary;
   attemptInfo?: { attempt: number; totalAttempts: number };
+  violationsCount?: number;
   density: "compact" | "normal";
   onPrefetch?: () => void;
   onReview: () => void;
@@ -768,15 +800,35 @@ function SubmissionRow({
             {initials(row.candidateName)}
           </div>
           <div className="min-w-0 flex-1">
-            <span
-              className={cn(
-                "block truncate font-semibold text-slate-900 dark:text-slate-100",
-                density === "compact" ? "text-xs" : "text-[13.5px]",
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span
+                className={cn(
+                  "font-semibold text-slate-900 dark:text-slate-100",
+                  density === "compact" ? "text-xs" : "text-[13.5px]",
+                )}
+                title={row.candidateName}
+              >
+                {row.candidateName}
+              </span>
+              {(violationsCount > 0 || row.proctorTerminatedReason) && (
+                <span
+                  className="inline-flex shrink-0 items-center justify-center size-5 rounded-full bg-rose-100 text-rose-600 border border-rose-300 dark:bg-rose-950 dark:border-rose-900 dark:text-rose-400"
+                  title={row.proctorTerminatedReason || `${violationsCount} cảnh báo gian lận (đổi tab / rời màn hình)`}
+                  aria-label={row.proctorTerminatedReason ? "Đình chỉ gian lận" : `${violationsCount} cảnh báo gian lận`}
+                >
+                  <ShieldAlert className="size-3" />
+                </span>
               )}
-              title={row.candidateName}
-            >
-              {row.candidateName}
-            </span>
+              {row.screenRecordingUrl && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.2 text-[10px] font-semibold dark:bg-blue-950/40 dark:border-blue-800 dark:text-blue-300"
+                  title="Có video quay màn hình bài làm"
+                >
+                  <Video className="size-2.5" />
+                  Video
+                </span>
+              )}
+            </div>
             <span
               className={cn(
                 "block truncate text-slate-500 dark:text-slate-400",

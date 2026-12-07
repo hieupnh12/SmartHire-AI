@@ -819,10 +819,10 @@ export function ExcelQuestionTemplatePage() {
       } catch {}
       await client.invalidateQueries({ queryKey: queryKeys.assessments.all() });
       toast.success(
-        t("recruiter.assessments.bank.general.importSuccessTitle", { defaultValue: "Lưu vào ngân hàng thành công" }),
+        t("recruiter.assessments.bank.general.importSuccessTitle"),
         t("recruiter.assessments.bank.general.importSuccessDesc", {
           count: questions.length,
-          defaultValue: `Đã lưu ${questions.length} câu hỏi vào ngân hàng của ${job.title}`,
+          jobTitle: job.title,
         }),
       );
       navigate(`/recruiter/jobs/${job.id}/assessments/question-bank`, { state: { savedQuestions: questions.length } });
@@ -855,6 +855,7 @@ type GeneralBankEditor = {
   busy: boolean;
   error: unknown;
   customBankPath?: string;
+  singleEdit?: boolean;
 };
 
 export function ExcelQuestionEditor({ job, generalBank }: {
@@ -863,6 +864,7 @@ export function ExcelQuestionEditor({ job, generalBank }: {
 }) {
   const t = useT();
   const dictionaryRows = useMemo(() => getDictionaryRows(t), [t]);
+  const singleEdit = Boolean(generalBank?.singleEdit);
   const jobId = job?.id ?? 0;
   const basePath = generalBank ? "/recruiter" : `/recruiter/jobs/${jobId}/assessments`;
   const bankPath = generalBank?.customBankPath ?? (generalBank ? "/recruiter/question-bank" : `${basePath}/question-bank`);
@@ -1429,6 +1431,7 @@ export function ExcelQuestionEditor({ job, generalBank }: {
   }
 
   function addQuestion(kind: QuestionKind = "TRAC_NGHIEM_DON") {
+    if (singleEdit) return;
     if (questions.length >= MAX_QUESTIONS) {
       setCapacityNote(t("recruiter.assessments.excel.maxQuestionsNote", { max: MAX_QUESTIONS }));
       return;
@@ -1518,12 +1521,12 @@ export function ExcelQuestionEditor({ job, generalBank }: {
     }} />;
 
   return (
-    <section className="flex flex-col gap-3 text-[var(--color-on-surface)]">
-      <header className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-2xs dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <div className="flex min-w-0 items-center gap-3">
+    <section className="flex flex-col gap-2.5 text-[var(--color-on-surface)]">
+      <header className="flex flex-col gap-2.5 rounded-2xl border border-slate-200/80 bg-white px-3.5 py-2.5 shadow-2xs dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-center gap-2.5">
           <Link
             to={bankPath}
-            className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+            className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 transition-colors cursor-pointer"
             title={t("recruiter.assessments.excel.backToBankTitle")}
             aria-label={t("recruiter.assessments.excel.backToBankTitle")}
           >
@@ -1533,23 +1536,15 @@ export function ExcelQuestionEditor({ job, generalBank }: {
             <h1 className="text-sm font-bold text-slate-900 dark:text-white sm:text-base">
               {t("recruiter.assessments.excel.pageTitle")}
             </h1>
-            {job?.title && (
+            {(job?.title || generalBank) && (
               <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                {job.title}
+                {[job?.title, generalBank ? t("recruiter.assessments.excel.generalBankHint") : ""].filter(Boolean).join(" · ")}
               </p>
             )}
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="ghost" size="sm" onClick={() => setShowHelpModal(true)}>
-            <HelpCircle className="size-3.5 text-[var(--color-primary)]" aria-hidden="true" />
-            {t("recruiter.assessments.excel.helpShortcutsBtn")}
-          </Button>
-          <Button type="button" variant="secondary" size="sm" onClick={handleValidate}>
-            <ListChecks className="size-3.5 text-[var(--color-primary)]" aria-hidden="true" />
-            {t("recruiter.assessments.excel.validateBtn")}
-          </Button>
           <Button type="button" variant="secondary" size="sm" onClick={handleSaveDraft}>
             <Save className="size-3.5" aria-hidden="true" />
             {t("recruiter.assessments.excel.saveDraftBtn")}
@@ -1560,12 +1555,6 @@ export function ExcelQuestionEditor({ job, generalBank }: {
           </Button>
         </div>
       </header>
-
-      {generalBank && (
-        <p className="text-xs text-[var(--color-on-surface-variant)]">
-          {t("recruiter.assessments.excel.generalBankHint")}
-        </p>
-      )}
 
       {validation.length > 0 && (
         <div
@@ -1615,106 +1604,97 @@ export function ExcelQuestionEditor({ job, generalBank }: {
       )}
 
       <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 bg-slate-50/75 p-2 dark:border-slate-800 dark:bg-slate-900/60">
-          <div className="flex flex-wrap items-center gap-1 rounded-xl bg-slate-200/70 p-1 dark:bg-slate-800/80">
-            {filterTabs.map((tab) => {
-              const active = view === "all" && typeFilter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => {
-                    setView("all");
-                    setTypeFilter(tab.id);
-                    const first = questions.findIndex((q) => {
-                      if (tab.id === "ALL") return true;
-                      if (tab.id === "SUBJECTIVE") return isSubjectiveKind(q.kind);
-                      return q.kind === tab.id;
-                    });
-                    if (first >= 0) {
-                      setSelectedIndex(first);
-                      setActiveEdit({ rowIndex: first, field: "content" });
-                      setActiveCell("A2");
-                    }
-                  }}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-all",
-                    active
-                      ? "bg-white font-semibold text-[var(--color-primary-hover)] shadow-2xs dark:bg-slate-900 dark:text-[var(--color-primary)]"
-                      : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200",
-                  )}
-                >
-                  {tab.label}
-                  <span
+        {!singleEdit && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 bg-slate-50/75 p-2 dark:border-slate-800 dark:bg-slate-900/60">
+            <div className="flex flex-wrap items-center gap-1 rounded-xl bg-slate-200/70 p-1 dark:bg-slate-800/80">
+              {filterTabs.map((tab) => {
+                const active = view === "all" && typeFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setView("all");
+                      setTypeFilter(tab.id);
+                      const first = questions.findIndex((q) => {
+                        if (tab.id === "ALL") return true;
+                        if (tab.id === "SUBJECTIVE") return isSubjectiveKind(q.kind);
+                        return q.kind === tab.id;
+                      });
+                      if (first >= 0) {
+                        setSelectedIndex(first);
+                        setActiveEdit({ rowIndex: first, field: "content" });
+                        setActiveCell("A2");
+                      }
+                    }}
                     className={cn(
-                      "rounded-full px-1.5 py-0.2 text-[10px] font-semibold",
+                      "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-all",
                       active
-                        ? "bg-[var(--color-primary-soft)] text-[var(--color-primary-hover)]"
-                        : "bg-slate-300/60 text-slate-600 dark:bg-slate-700/60 dark:text-slate-300",
+                        ? "bg-white font-semibold text-[var(--color-primary-hover)] shadow-2xs dark:bg-slate-900 dark:text-[var(--color-primary)]"
+                        : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200",
                     )}
                   >
-                    {tab.count}
-                  </span>
-                </button>
-              );
-            })}
-            <div className="mx-0.5 h-4 w-px bg-slate-300 dark:bg-slate-700" />
-            <button
-              type="button"
-              onClick={() => setView("schema")}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-all",
-                view === "schema"
-                  ? "bg-white font-semibold text-[var(--color-primary-hover)] shadow-2xs dark:bg-slate-900 dark:text-[var(--color-primary)]"
-                  : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200",
-              )}
-            >
-              {t("recruiter.assessments.excel.schemaDictTab")}
-              <span
+                    {tab.label}
+                    <span
+                      className={cn(
+                        "rounded-full px-1.5 py-0.2 text-[10px] font-semibold",
+                        active
+                          ? "bg-[var(--color-primary-soft)] text-[var(--color-primary-hover)]"
+                          : "bg-slate-300/60 text-slate-600 dark:bg-slate-700/60 dark:text-slate-300",
+                      )}
+                    >
+                      {tab.count}
+                    </span>
+                  </button>
+                );
+              })}
+              <div className="mx-0.5 h-4 w-px bg-slate-300 dark:bg-slate-700" />
+              <button
+                type="button"
+                onClick={() => setView("schema")}
                 className={cn(
-                  "rounded-full px-1.5 py-0.2 text-[10px] font-semibold",
+                  "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-all",
                   view === "schema"
-                    ? "bg-[var(--color-primary-soft)] text-[var(--color-primary-hover)]"
-                    : "bg-slate-300/60 text-slate-600 dark:bg-slate-700/60 dark:text-slate-300",
+                    ? "bg-white font-semibold text-[var(--color-primary-hover)] shadow-2xs dark:bg-slate-900 dark:text-[var(--color-primary)]"
+                    : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200",
                 )}
               >
-                {t("recruiter.assessments.excel.schemaColumnsCount", { count: dictionaryRows.length })}
-              </span>
-            </button>
+                {t("recruiter.assessments.excel.schemaDictTab")}
+                <span
+                  className={cn(
+                    "rounded-full px-1.5 py-0.2 text-[10px] font-semibold",
+                    view === "schema"
+                      ? "bg-[var(--color-primary-soft)] text-[var(--color-primary-hover)]"
+                      : "bg-slate-300/60 text-slate-600 dark:bg-slate-700/60 dark:text-slate-300",
+                  )}
+                >
+                  {t("recruiter.assessments.excel.schemaColumnsCount", { count: dictionaryRows.length })}
+                </span>
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              {view === "all" && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() =>
+                    addQuestion(
+                      typeFilter === "SUBJECTIVE"
+                        ? "TINH_HUONG_SYSTEM"
+                        : typeFilter === "NHIEU_DAP_AN"
+                          ? "NHIEU_DAP_AN"
+                          : "TRAC_NGHIEM_DON",
+                    )
+                  }
+                >
+                  <Plus className="size-3.5" aria-hidden="true" />
+                  {t("recruiter.assessments.excel.addRowBtn")}
+                </Button>
+              )}
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="text-xs text-slate-600 hover:text-slate-900 dark:text-slate-400"
-              onClick={() => setShowHelpModal(true)}
-              title={t("recruiter.assessments.excel.guideTooltip")}
-            >
-              <HelpCircle className="size-3.5 text-[var(--color-primary)]" aria-hidden="true" />
-              <span className="hidden sm:inline">{t("recruiter.assessments.excel.guideShortBtn")}</span>
-            </Button>
-            {view === "all" && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() =>
-                  addQuestion(
-                    typeFilter === "SUBJECTIVE"
-                      ? "TINH_HUONG_SYSTEM"
-                      : typeFilter === "NHIEU_DAP_AN"
-                        ? "NHIEU_DAP_AN"
-                        : "TRAC_NGHIEM_DON",
-                  )
-                }
-              >
-                <Plus className="size-3.5" aria-hidden="true" />
-                {t("recruiter.assessments.excel.addRowBtn")}
-              </Button>
-            )}
-          </div>
-        </div>
+        )}
 
         {view === "all" && (
           <>
@@ -1733,21 +1713,57 @@ export function ExcelQuestionEditor({ job, generalBank }: {
                     placeholder={t("recruiter.assessments.excel.formulaPlaceholder")}
                     aria-label={t("recruiter.assessments.excel.formulaInputAria")}
                   />
-                  <div className="flex shrink-0 items-center gap-2">
-                    {savedNote && (
+                  {savedNote && (
+                    <div className="flex shrink-0 items-center gap-2">
                       <span className="hidden items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 sm:inline-flex">
                         <Check className="size-3" aria-hidden="true" />
                         {t("recruiter.assessments.excel.autoDraftSavedBadge")}
                       </span>
-                    )}
-                    <span className="font-mono text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                      {t("recruiter.assessments.excel.totalSlashMax", { count: questions.length, max: MAX_QUESTIONS })}
-                    </span>
-                  </div>
+                    </div>
+                  )}
                 </div>
 
             <div className="overflow-x-auto" onPasteCapture={handleTablePaste}>
               <table className="w-full min-w-[880px] table-fixed border-collapse text-[11px] leading-snug">
+                <colgroup>
+                  <col className="w-8" />
+                  {showAllColumns && (
+                    <>
+                      <col className="w-[30%]" />
+                      <col className="w-[15%]" />
+                      <col className="w-[7%]" />
+                      <col className="w-[10%]" />
+                      <col className="w-[12%]" />
+                      <col className="w-[26%]" />
+                    </>
+                  )}
+                  {showChoiceColumns && (
+                    <>
+                      <col className="w-[22%]" />
+                      <col className="w-[12%]" />
+                      <col className="w-[8.5%]" />
+                      <col className="w-[8.5%]" />
+                      <col className="w-[8.5%]" />
+                      <col className="w-[8.5%]" />
+                      <col className="w-[6%]" />
+                      <col className="w-[6%]" />
+                      <col className="w-[8%]" />
+                      <col className="w-[10%]" />
+                      <col className="w-[12%]" />
+                    </>
+                  )}
+                  {showSubjectiveColumns && (
+                    <>
+                      <col className="w-[30%]" />
+                      <col className="w-[14%]" />
+                      <col className="w-[14%]" />
+                      <col className="w-[16%]" />
+                      <col className="w-[8%]" />
+                      <col className="w-[8%]" />
+                      <col className="w-[10%]" />
+                    </>
+                  )}
+                </colgroup>
                 <thead className="bg-[var(--color-surface-container-low)]">
                   <tr className="h-5 font-mono text-[10px] uppercase text-[var(--color-on-surface-variant)]">
                     <th className="w-8 bg-[var(--color-surface-container-high)]">&nbsp;</th>
@@ -2118,114 +2134,112 @@ export function ExcelQuestionEditor({ job, generalBank }: {
 
             {selectedQuestion && isChoiceKind(selectedQuestion.kind) && typeFilter === "ALL" && (
               <div className="border-t border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-900/60">
-                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-semibold", typeBadgeClass(selectedQuestion.kind))}>
-                      {t("recruiter.assessments.excel.choicePanelBadge", { index: selectedIndex + 1, label: typeMeta(selectedQuestion.kind, t).label })}
-                    </span>
-                    <span className="text-xs text-slate-500 dark:text-slate-400">
-                      {t("recruiter.assessments.excel.choicePanelSubtitle")}
-                    </span>
-                  </div>
-                  <span className="text-[11px] text-slate-400">
-                    {t("recruiter.assessments.excel.choicePanelSwitchHint")}
+                <div className="mb-2.5 flex items-center gap-2">
+                  <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-semibold", typeBadgeClass(selectedQuestion.kind))}>
+                    {t("recruiter.assessments.excel.choicePanelBadge", { index: selectedIndex + 1, label: typeMeta(selectedQuestion.kind, t).label })}
                   </span>
                 </div>
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-6">
-                  {(["optionA", "optionB", "optionC", "optionD"] as const).map((field, optionIndex) => {
-                    const letter = String.fromCharCode(65 + optionIndex);
-                    return (
-                      <div
-                        key={field}
-                        className="flex items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 shadow-2xs dark:border-slate-700 dark:bg-slate-900"
-                      >
-                        <span className="mr-2 flex size-5 shrink-0 items-center justify-center rounded bg-slate-100 font-mono text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                          {letter}
-                        </span>
-                        <input
-                          value={selectedQuestion[field]}
-                          onChange={(event) => patchQuestion(selectedIndex, { [field]: event.target.value })}
-                          onPasteCapture={(event) => handleChoiceFormPaste(field, event)}
-                          className="min-w-0 flex-1 bg-transparent text-xs text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-100"
-                          placeholder={t("recruiter.assessments.excel.optionPlaceholder", { letter })}
-                          aria-label={t("recruiter.assessments.excel.optionAria", { letter })}
-                        />
-                      </div>
-                    );
-                  })}
-                  <div className="flex items-center rounded-lg border border-emerald-300 bg-emerald-50/80 px-2.5 py-1.5 shadow-2xs dark:border-emerald-800 dark:bg-emerald-950/40">
-                    <span className="mr-2 flex h-5 shrink-0 items-center justify-center rounded bg-emerald-200 px-1 font-mono text-[10px] font-bold text-emerald-800 dark:bg-emerald-800 dark:text-emerald-200">
-                      {t("recruiter.assessments.excel.answerShortTag")}
-                    </span>
-                    <input
-                      value={selectedQuestion.answer}
-                      onChange={(event) => patchQuestion(selectedIndex, { answer: event.target.value })}
-                      onPasteCapture={(event) => handleChoiceFormPaste("answer", event)}
-                      className="min-w-0 flex-1 bg-transparent text-center font-mono text-xs font-bold text-emerald-900 outline-none placeholder:text-emerald-500 dark:text-emerald-200"
-                      placeholder={selectedQuestion.kind === "NHIEU_DAP_AN" ? "A,C" : "A"}
-                      aria-label={t("recruiter.assessments.excel.correctAnswerAria")}
-                    />
+                <div className="space-y-2">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                    {(["optionA", "optionB", "optionC", "optionD"] as const).map((field, optionIndex) => {
+                      const letter = String.fromCharCode(65 + optionIndex);
+                      return (
+                        <div
+                          key={field}
+                          className="flex items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 shadow-2xs dark:border-slate-700 dark:bg-slate-900"
+                        >
+                          <span className="mr-2 flex size-5 shrink-0 items-center justify-center rounded bg-slate-100 font-mono text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                            {letter}
+                          </span>
+                          <input
+                            value={selectedQuestion[field]}
+                            onChange={(event) => patchQuestion(selectedIndex, { [field]: event.target.value })}
+                            onPasteCapture={(event) => handleChoiceFormPaste(field, event)}
+                            className="min-w-0 flex-1 bg-transparent text-xs text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-100"
+                            placeholder={t("recruiter.assessments.excel.optionPlaceholder", { letter })}
+                            aria-label={t("recruiter.assessments.excel.optionAria", { letter })}
+                          />
+                        </div>
+                      );
+                    })}
                   </div>
-                  <div className="flex items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 shadow-2xs dark:border-slate-700 dark:bg-slate-900">
-                    <span className="mr-2 shrink-0 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                      {selectedQuestion.kind === "NHIEU_DAP_AN" ? t("recruiter.assessments.excel.policyLabel") : t("recruiter.assessments.excel.explanationLabel")}
-                    </span>
-                    <input
-                      value={
-                        selectedQuestion.kind === "NHIEU_DAP_AN"
-                          ? selectedQuestion.policyNote
-                          : selectedQuestion.explanation
-                      }
-                      onChange={(event) =>
-                        patchQuestion(
-                          selectedIndex,
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-[150px_1fr]">
+                    <div className="flex items-center rounded-lg border border-emerald-300 bg-emerald-50/80 px-2.5 py-1.5 shadow-2xs dark:border-emerald-800 dark:bg-emerald-950/40">
+                      <span className="mr-2 flex h-5 shrink-0 items-center justify-center rounded bg-emerald-200 px-1.5 font-mono text-[10px] font-bold text-emerald-800 dark:bg-emerald-800 dark:text-emerald-200">
+                        {t("recruiter.assessments.excel.answerShortTag")}
+                      </span>
+                      <input
+                        value={selectedQuestion.answer}
+                        onChange={(event) => patchQuestion(selectedIndex, { answer: event.target.value })}
+                        onPasteCapture={(event) => handleChoiceFormPaste("answer", event)}
+                        className="min-w-0 flex-1 bg-transparent text-center font-mono text-xs font-bold text-emerald-900 outline-none placeholder:text-emerald-500 dark:text-emerald-200"
+                        placeholder={selectedQuestion.kind === "NHIEU_DAP_AN" ? "A,C" : "A"}
+                        aria-label={t("recruiter.assessments.excel.correctAnswerAria")}
+                      />
+                    </div>
+                    <div className="flex items-center rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 shadow-2xs dark:border-slate-700 dark:bg-slate-900">
+                      <span className="mr-2 shrink-0 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                        {selectedQuestion.kind === "NHIEU_DAP_AN" ? t("recruiter.assessments.excel.policyLabel") : t("recruiter.assessments.excel.explanationLabel")}
+                      </span>
+                      <input
+                        value={
                           selectedQuestion.kind === "NHIEU_DAP_AN"
-                            ? { policyNote: event.target.value }
-                            : { explanation: event.target.value, warning: undefined },
-                        )
-                      }
-                      onPasteCapture={(event) => handleChoiceFormPaste("detail", event)}
-                      className="min-w-0 flex-1 bg-transparent text-xs text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-100"
-                      placeholder={t("recruiter.assessments.excel.detailPlaceholder")}
-                      aria-label={t("recruiter.assessments.excel.detailAria")}
-                    />
+                            ? selectedQuestion.policyNote
+                            : selectedQuestion.explanation
+                        }
+                        onChange={(event) =>
+                          patchQuestion(
+                            selectedIndex,
+                            selectedQuestion.kind === "NHIEU_DAP_AN"
+                              ? { policyNote: event.target.value }
+                              : { explanation: event.target.value, warning: undefined },
+                          )
+                        }
+                        onPasteCapture={(event) => handleChoiceFormPaste("detail", event)}
+                        className="min-w-0 flex-1 bg-transparent text-xs text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-100"
+                        placeholder={t("recruiter.assessments.excel.detailPlaceholder")}
+                        aria-label={t("recruiter.assessments.excel.detailAria")}
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
             )}
 
             </>}
-            {typeFilter === "SUBJECTIVE" && <section className="space-y-4 border-b border-[var(--color-border-default)] p-4 sm:p-6" aria-label={t("recruiter.assessments.excel.subjectiveSectionAria")}>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div><h2 className="font-semibold">{t("recruiter.assessments.excel.subjectiveHeading")}</h2><p className="mt-1 text-xs text-[var(--color-on-surface-variant)]">{t("recruiter.assessments.excel.subjectiveSubtitle")}</p></div>
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="secondary" size="sm" onClick={() => addQuestion("TINH_HUONG_SYSTEM")}><Plus className="size-4" aria-hidden="true" />{t("recruiter.assessments.excel.addTheoryBtn")}</Button>
-                  <Button size="sm" onClick={() => addQuestion("TU_LUAN_CODE")}><Code2 className="size-4" aria-hidden="true" />{t("recruiter.assessments.excel.addCodingBtn")}</Button>
-                </div>
+            {typeFilter === "SUBJECTIVE" && <section className="space-y-3 border-b border-[var(--color-border-default)] p-3.5 sm:p-4" aria-label={t("recruiter.assessments.excel.subjectiveSectionAria")}>
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div><h2 className="text-sm font-semibold">{t("recruiter.assessments.excel.subjectiveHeading")}</h2><p className="mt-0.5 text-xs text-[var(--color-on-surface-variant)]">{t("recruiter.assessments.excel.subjectiveSubtitle")}</p></div>
+                {!singleEdit && (
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="secondary" size="sm" onClick={() => addQuestion("TINH_HUONG_SYSTEM")}><Plus className="size-4" aria-hidden="true" />{t("recruiter.assessments.excel.addTheoryBtn")}</Button>
+                    <Button size="sm" onClick={() => addQuestion("TU_LUAN_CODE")}><Code2 className="size-4" aria-hidden="true" />{t("recruiter.assessments.excel.addCodingBtn")}</Button>
+                  </div>
+                )}
               </div>
               <div className="overflow-x-auto rounded-xl border border-[var(--color-border-default)]">
                 <table className="w-full min-w-[600px] text-left text-xs">
-                  <thead className="bg-[var(--color-surface-container-low)] text-[var(--color-on-surface-variant)]"><tr><th className="p-3">{t("recruiter.assessments.excel.colIndex")}</th><th className="p-3">{t("recruiter.assessments.excel.colContent")}</th><th className="p-3">{t("recruiter.assessments.excel.colType")}</th><th className="p-3">{t("recruiter.assessments.excel.colDifficulty")}</th><th className="p-3">{t("recruiter.assessments.excel.colSkill")}</th></tr></thead>
+                  <thead className="bg-[var(--color-surface-container-low)] text-[var(--color-on-surface-variant)]"><tr><th className="px-3 py-2">{t("recruiter.assessments.excel.colIndex")}</th><th className="px-3 py-2">{t("recruiter.assessments.excel.colContent")}</th><th className="px-3 py-2">{t("recruiter.assessments.excel.colType")}</th><th className="px-3 py-2">{t("recruiter.assessments.excel.colDifficulty")}</th><th className="px-3 py-2">{t("recruiter.assessments.excel.colSkill")}</th></tr></thead>
                   <tbody>{questions.map((question, index) => isSubjectiveKind(question.kind) && <tr key={question.id} className={cn("border-t border-[var(--color-border-default)]", selectedIndex === index && "bg-[var(--color-primary-subtle)]")}>
-                    <td className="p-3 font-mono">{index + 1}</td><td className="max-w-md p-3"><button type="button" aria-pressed={selectedIndex === index} className="w-full truncate text-left font-semibold text-[var(--color-primary)] focus-visible:outline focus-visible:outline-2" onClick={() => setSelectedIndex(index)}>{question.content || t("recruiter.assessments.excel.untitledQuestion")}</button></td><td className="p-3">{typeMeta(question.kind, t).label}</td><td className="p-3">{question.difficulty || t("recruiter.assessments.common.dash")}</td><td className="p-3">{question.skill || t("recruiter.assessments.common.dash")}</td>
+                    <td className="px-3 py-2 font-mono">{index + 1}</td><td className="max-w-md px-3 py-2"><button type="button" aria-pressed={selectedIndex === index} className="w-full truncate text-left font-semibold text-[var(--color-primary)] focus-visible:outline focus-visible:outline-2" onClick={() => setSelectedIndex(index)}>{question.content || t("recruiter.assessments.excel.untitledQuestion")}</button></td><td className="px-3 py-2">{typeMeta(question.kind, t).label}</td><td className="px-3 py-2">{question.difficulty || t("recruiter.assessments.common.dash")}</td><td className="px-3 py-2">{question.skill || t("recruiter.assessments.common.dash")}</td>
                   </tr>)}</tbody>
                 </table>
-                {counts.subjective === 0 && <p className="p-6 text-center text-sm text-[var(--color-on-surface-variant)]">{t("recruiter.assessments.excel.emptySubjective")}</p>}
+                {counts.subjective === 0 && <p className="p-4 text-center text-xs text-[var(--color-on-surface-variant)]">{t("recruiter.assessments.excel.emptySubjective")}</p>}
               </div>
             </section>}
             {typeFilter === "SUBJECTIVE" && selectedQuestion && isSubjectiveKind(selectedQuestion.kind) && (
-              <div className="border-t border-[var(--color-border-default)] bg-[var(--color-surface-card)] p-4 sm:p-8">
-                <div className="mb-6 border-b border-[var(--color-border-default)] pb-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="border-t border-[var(--color-border-default)] bg-[var(--color-surface-card)] p-3.5 sm:p-4">
+                <div className="mb-4 border-b border-[var(--color-border-default)] pb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--color-primary-subtle)] px-3 py-2 text-xs font-semibold text-[var(--color-primary)]">
+                    <span className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--color-primary-subtle)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-primary)]">
                       <Code2 className="size-3.5" aria-hidden="true" />
                       {selectedQuestion.kind === "TU_LUAN_CODE" ? t("recruiter.assessments.excel.codingFormBadge") : t("recruiter.assessments.excel.theoryFormBadge")}
                     </span>
                     <div>
-                      <h2 className="text-base font-semibold text-[var(--color-on-surface)]">
+                      <h2 className="text-sm font-semibold text-[var(--color-on-surface)]">
                         {selectedQuestion.kind === "TU_LUAN_CODE" ? t("recruiter.assessments.excel.codingFormHeading") : t("recruiter.assessments.excel.theoryFormHeading")}
                       </h2>
-                      <p className="mt-1 text-xs text-[var(--color-on-surface-variant)]">{t("recruiter.assessments.excel.subjectiveFormDesc")}</p>
+                      <p className="mt-0.5 text-xs text-[var(--color-on-surface-variant)]">{t("recruiter.assessments.excel.subjectiveFormDesc")}</p>
                     </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 text-[11px]">
@@ -2248,10 +2262,10 @@ export function ExcelQuestionEditor({ job, generalBank }: {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                  <div className="min-w-0 flex flex-col gap-4 rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] p-4 sm:p-5">
-                    <div className="flex items-center gap-3 border-b border-[var(--color-border-default)] pb-4">
-                      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[var(--color-primary-soft)] text-sm font-semibold text-[var(--color-primary)]">01</span>
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                  <div className="min-w-0 flex flex-col gap-3 rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] p-3.5 sm:p-4">
+                    <div className="flex items-center gap-2.5 border-b border-[var(--color-border-default)] pb-2.5">
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[var(--color-primary-soft)] text-xs font-semibold text-[var(--color-primary)]">01</span>
                       <div>
                         <h3 className="text-sm font-semibold">
                           {selectedQuestion.kind === "TU_LUAN_CODE" ? t("recruiter.assessments.excel.step01CodeHeading") : t("recruiter.assessments.excel.step01TheoryHeading")}
@@ -2381,12 +2395,12 @@ export function ExcelQuestionEditor({ job, generalBank }: {
                 </div>
 
                 {selectedQuestion.kind === "TU_LUAN_CODE" ? (
-                  <div className="mt-6 border-t border-[var(--color-border-default)] pt-6">
-                    <div className="mb-5 flex items-center gap-3">
-                      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[var(--color-primary-soft)] text-sm font-semibold text-[var(--color-primary)]">02</span>
+                  <div className="mt-4 border-t border-[var(--color-border-default)] pt-4">
+                    <div className="mb-3.5 flex items-center gap-2.5">
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[var(--color-primary-soft)] text-xs font-semibold text-[var(--color-primary)]">02</span>
                       <div>
                         <h3 className="text-sm font-semibold">{t("recruiter.assessments.excel.step02CodeHeading")}</h3>
-                        <p className="mt-1 text-xs text-[var(--color-on-surface-variant)]">{t("recruiter.assessments.excel.step02CodeDesc")}</p>
+                        <p className="mt-0.5 text-xs text-[var(--color-on-surface-variant)]">{t("recruiter.assessments.excel.step02CodeDesc")}</p>
                       </div>
                     </div>
                     <QuestionContentFields
@@ -2395,7 +2409,7 @@ export function ExcelQuestionEditor({ job, generalBank }: {
                       value={codingAuthoringValue(selectedQuestion.codingJsonText, selectedQuestion.language, selectedQuestion.snippet)}
                       onChange={value => patchQuestion(selectedIndex, { codingJsonText: value })}
                     />
-                    <div className="mt-4">
+                    <div className="mt-3">
                       <CodingTestVerification
                         value={codingAuthoringValue(selectedQuestion.codingJsonText, selectedQuestion.language, selectedQuestion.snippet)}
                         solution={selectedQuestion.sample}
@@ -2403,16 +2417,16 @@ export function ExcelQuestionEditor({ job, generalBank }: {
                     </div>
                   </div>
                 ) : (
-                  <div className="mt-6 border-t border-[var(--color-border-default)] pt-6">
-                    <div className="mb-5 flex items-center gap-3">
-                      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[var(--color-primary-soft)] text-sm font-semibold text-[var(--color-primary)]">
+                  <div className="mt-4 border-t border-[var(--color-border-default)] pt-4">
+                    <div className="mb-3.5 flex items-center gap-2.5">
+                      <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[var(--color-primary-soft)] text-xs font-semibold text-[var(--color-primary)]">
                         02
                       </span>
                       <div>
                         <h3 className="text-sm font-semibold">
                           {t("recruiter.assessments.excel.step02TheoryHeading")}
                         </h3>
-                        <p className="mt-1 text-xs text-[var(--color-on-surface-variant)]">
+                        <p className="mt-0.5 text-xs text-[var(--color-on-surface-variant)]">
                           {t("recruiter.assessments.excel.step02TheoryDesc")}
                         </p>
                       </div>
@@ -2437,7 +2451,7 @@ export function ExcelQuestionEditor({ job, generalBank }: {
                 )}
 
                 {/* Thanh thao tác nhanh chân Form (Action Footer) */}
-                <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border-default)] pt-5">
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--color-border-default)] pt-3.5">
                   <div className="flex items-center gap-2 text-xs text-[var(--color-on-surface-variant)]">
                     <CheckCircle2 className="size-4 text-emerald-600" />
                     <span>{t("recruiter.assessments.excel.autoSyncHintPrefix")}<strong>{t("recruiter.assessments.excel.autoSyncHintQuestion", { index: selectedIndex + 1 })}</strong>{t("recruiter.assessments.excel.autoSyncHintSuffix")}</span>
@@ -2482,6 +2496,16 @@ export function ExcelQuestionEditor({ job, generalBank }: {
         {view === "schema" && (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[880px] table-fixed border-collapse text-[11px] leading-snug">
+              <colgroup>
+                <col className="w-8" />
+                <col className="w-12" />
+                <col className="w-28" />
+                <col className="w-24" />
+                <col className="w-20" />
+                <col className="w-[19%]" />
+                <col className="w-[26%]" />
+                <col className="w-[24%]" />
+              </colgroup>
               <thead className="bg-[var(--color-surface-container-low)]">
                 <tr className="h-5 font-mono text-[10px] uppercase text-[var(--color-on-surface-variant)]">
                   <th className="w-8 bg-[var(--color-surface-container-high)]">&nbsp;</th>
@@ -2544,50 +2568,23 @@ export function ExcelQuestionEditor({ job, generalBank }: {
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/80 bg-slate-50/80 px-3.5 py-2 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
-              <CheckCircle2 className="size-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-              <span>
-                {view === "schema"
-                  ? t("recruiter.assessments.excel.footerSchemaStatus")
-                  : capacityNote || (savedNote ? t("recruiter.assessments.excel.footerDraftStatus") : t("recruiter.assessments.excel.footerReadyStatus"))}
-              </span>
+          <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
+            <CheckCircle2 className="size-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+            <span>
+              {view === "schema"
+                ? t("recruiter.assessments.excel.footerSchemaStatus")
+                : capacityNote || (savedNote ? t("recruiter.assessments.excel.footerDraftStatus") : t("recruiter.assessments.excel.footerReadyStatus"))}
             </span>
-            <span className="text-slate-300 dark:text-slate-700">|</span>
-            <div className="hidden items-center gap-2 md:flex">
-              <span className="inline-flex items-center gap-1">
-                <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] shadow-2xs dark:border-slate-700 dark:bg-slate-800">Ctrl+C</kbd>
-                <span>{t("recruiter.assessments.excel.shortcutCopyLabel")}</span>
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] shadow-2xs dark:border-slate-700 dark:bg-slate-800">Ctrl+V</kbd>
-                <span>{t("recruiter.assessments.excel.shortcutPasteLabel")}</span>
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] shadow-2xs dark:border-slate-700 dark:bg-slate-800">Ctrl+Z</kbd>
-                <span>{t("recruiter.assessments.excel.shortcutUndoLabel")}</span>
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] shadow-2xs dark:border-slate-700 dark:bg-slate-800">{t("recruiter.assessments.excel.shortcutDragKey")}</kbd>
-                <span>{t("recruiter.assessments.excel.shortcutDragLabel")}</span>
-              </span>
-            </div>
-          </div>
+          </span>
 
           <div className="flex items-center gap-3">
-            <span className="font-mono text-[11px]">
-              {t("recruiter.assessments.excel.footerTotalSummary", {
-                total: questions.length,
-                max: MAX_QUESTIONS,
-                single: counts.single,
-                multi: counts.multi,
-                subjective: counts.subjective,
-              })}
+            <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+              {questions.length}/{MAX_QUESTIONS}
             </span>
             <button
               type="button"
               onClick={() => setShowHelpModal(true)}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-primary)] hover:text-[var(--color-primary-hover)]"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-primary)] hover:text-[var(--color-primary-hover)] cursor-pointer"
             >
               <HelpCircle className="size-3.5" aria-hidden="true" />
               {t("recruiter.assessments.excel.guideModalBtn")}

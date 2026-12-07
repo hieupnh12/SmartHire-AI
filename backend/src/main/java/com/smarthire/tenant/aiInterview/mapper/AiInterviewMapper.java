@@ -67,7 +67,10 @@ public class AiInterviewMapper {
                 isProctorCandidateReady(interview),
                 getProctorCandidateReadyAt(interview),
                 isProctorTerminated(interview),
-                getProctorTerminationReason(interview));
+                getProctorTerminationReason(interview),
+                interview.getScreenRecordingUrl(),
+                interview.getScreenRecordingDurationSeconds(),
+                interview.getScreenRecordingUploadedAt());
     }
 
     public static String getProctorMeetUrl(AiInterview interview) {

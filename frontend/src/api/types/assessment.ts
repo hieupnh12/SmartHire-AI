@@ -23,12 +23,14 @@ export type JobTest = {
   autoGradingEnabled?: boolean;
   strictProctorEnabled?: boolean;
   proctorMeetUrl?: string | null;
+  proctorViolationsCount?: number;
 };
 export type TestRequest = Pick<JobTest, "jobId" | "title" | "description" | "durationMinutes" | "passingScore" | "objectiveDurationMinutes"> & {
   codingTestWeightPercent?: number | null;
   autoGradingEnabled?: boolean;
   strictProctorEnabled?: boolean;
   proctorMeetUrl?: string | null;
+  proctorViolationsCount?: number;
 };
 export type TestPage = { items: JobTest[]; total: number; page: number; size: number };
 export type QuestionRequest = {
@@ -73,6 +75,9 @@ export type Submission = {
   proctorMeetUrl?: string | null;
   proctorViolationsCount?: number;
   proctorTerminatedReason?: string | null;
+  screenRecordingUrl?: string | null;
+  screenRecordingDurationSeconds?: number | null;
+  screenRecordingUploadedAt?: string | null;
   questions: CandidateQuestion[]; answers: SavedAnswer[];
 };
 export type SubmissionSummary = {
@@ -85,6 +90,9 @@ export type SubmissionSummary = {
   proctorTerminatedReason?: string | null;
   strictProctorEnabled?: boolean;
   proctorMeetUrl?: string | null;
+  proctorViolationsCount?: number;
+  screenRecordingUrl?: string | null;
+  screenRecordingDurationSeconds?: number | null;
 };
 export type SendAssessmentResult = { testId: number; applicationId: number; applicationStatus: string; emailSent: boolean };
 export type AvailableAssessment = Pick<JobTest, "id" | "title" | "description" | "durationMinutes" | "passingScore"> & {
@@ -148,6 +156,9 @@ export type SubmissionGradingDetail = {
     riskLevel?: "LOW" | "MEDIUM" | "HIGH";
     eventCounts?: Record<string, number>;
   };
+  screenRecordingUrl?: string | null;
+  screenRecordingDurationSeconds?: number | null;
+  screenRecordingUploadedAt?: string | null;
 };
 
 export type AssessmentJobReport = {

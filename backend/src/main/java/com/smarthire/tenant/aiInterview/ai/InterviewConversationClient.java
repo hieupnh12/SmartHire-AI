@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.smarthire.common.exception.BusinessException;
 import com.smarthire.config.ai.AiRateLimiterService;
 import com.smarthire.config.ai.AiUsageMeteringService;
+import com.smarthire.config.ai.AnthropicMessagesClient;
 import com.smarthire.config.ai.DynamicAiConfigProvider;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -168,6 +169,31 @@ public class InterviewConversationClient {
         boolean success = false;
         long[] tokenHolder = new long[]{0L, 0L};
         try {
+            if (AnthropicMessagesClient.isAnthropic(config.provider())) {
+                var messages = history.stream()
+                        .map(m -> new AnthropicMessagesClient.ChatMessage(m.role(), m.content()))
+                        .toList();
+                var anthropicResult = AnthropicMessagesClient.complete(
+                        chatHttp.clone().build(),
+                        mapper,
+                        config.endpointUrl(),
+                        key(config),
+                        effectiveModel,
+                        instruction,
+                        messages,
+                        new java.math.BigDecimal("0.4"),
+                        config.maxTokens() != null && config.maxTokens() > 0 ? config.maxTokens() : 2048);
+                String out = anthropicResult.text() == null ? "" : anthropicResult.text().trim();
+                if (out.isBlank()) throw new IllegalStateException("Incomplete AI dialogue");
+                if (out.length() > 12000) throw new IllegalStateException("AI dialogue too long");
+                onDelta.accept(out);
+                tokenHolder[0] = anthropicResult.inputTokens() > 0 ? anthropicResult.inputTokens()
+                        : Math.max(1L, (instruction.length() + history.stream().mapToInt(m -> m.content().length()).sum()) / 4L);
+                tokenHolder[1] = anthropicResult.outputTokens() > 0 ? anthropicResult.outputTokens()
+                        : Math.max(1L, out.length() / 4L);
+                success = true;
+                return out;
+            }
             var prompt = new ArrayList<org.springframework.ai.chat.messages.Message>();
             prompt.add(new SystemMessage(instruction));
             for (var message : history) prompt.add("ASSISTANT".equals(message.role())
@@ -245,6 +271,32 @@ public class InterviewConversationClient {
         long[] tokens = new long[]{0L, 0L};
         try {
             if (rateLimiterService != null) rateLimiterService.checkAndAcquire("INTERVIEW_NLP");
+            if (AnthropicMessagesClient.isAnthropic(config.provider())) {
+                String systemPrompt = instruction + "\nReturn valid JSON only without markdown code fences or commentary.";
+                var anthropicResult = AnthropicMessagesClient.complete(
+                        chatHttp.clone().build(),
+                        mapper,
+                        config.endpointUrl(),
+                        key(config),
+                        effectiveModel,
+                        systemPrompt,
+                        List.of(new AnthropicMessagesClient.ChatMessage("user", transcript.toString())),
+                        new java.math.BigDecimal("0.1"),
+                        config.maxTokens() != null && config.maxTokens() > 0 ? config.maxTokens() : 8192);
+                String rawText = anthropicResult.text() == null ? "" : anthropicResult.text().trim();
+                String cleaned = rawText.replaceAll("(?i)```(?:json)?", " ").replace("```", " ").trim();
+                int start = cleaned.indexOf('{');
+                int end = cleaned.lastIndexOf('}');
+                if (start < 0 || end <= start) throw new IllegalStateException("Invalid transcript evaluation");
+                var result = mapper.readTree(cleaned.substring(start, end + 1));
+                if (result == null || !result.isObject()) throw new IllegalStateException("Invalid transcript evaluation");
+                tokens[0] = anthropicResult.inputTokens() > 0 ? anthropicResult.inputTokens()
+                        : Math.max(1L, (instruction.length() + transcript.toString().length()) / 4L);
+                tokens[1] = anthropicResult.outputTokens() > 0 ? anthropicResult.outputTokens()
+                        : Math.max(1L, rawText.length() / 4L);
+                success = true;
+                return result;
+            }
             var complete = new java.util.concurrent.atomic.AtomicBoolean();
             // Local models may take longer than the non-streaming socket timeout to finish a report.
             // Collect privately; publish no score until the complete JSON report has been validated.

@@ -144,24 +144,32 @@ class AiInterviewEvaluationServiceTest {
 
 
 
-    @Test void passingScoreMovesApplicationToAssessmentRound() {
-        var assessmentStage = new RecruitmentStage();
-        assessmentStage.setStageCode("ASSESSMENT");
-        assessmentStage.setName("Assessment");
-        when(stages.findByJob_IdOrderBySortOrderAsc(13L)).thenReturn(List.of(assessmentStage));
+    @Test void passingScoreMovesApplicationToHumanInterviewRound() {
+        var humanStage = new RecruitmentStage();
+        humanStage.setStageCode("HUMAN_INTERVIEW");
+        humanStage.setName("Human Interview");
+        when(stages.findByJob_IdOrderBySortOrderAsc(13L)).thenReturn(List.of(humanStage));
+        var paper = new JobTest();
+        paper.setTitle("Backend Tech Test");
+        paper.setPassingScore(new BigDecimal("60.00"));
+        var passedSubmission = new Submission();
+        passedSubmission.setTest(paper);
+        passedSubmission.setStatus(com.smarthire.domain.enums.TestSubmissionStatus.GRADED);
+        passedSubmission.setScore(new BigDecimal("80.00"));
+        when(rankingData.submissions(7L)).thenReturn(List.of(passedSubmission));
         interview.setStatus(AiInterviewStatus.SCORING);
         interview.setPassingScoreSnapshot(new BigDecimal("70.00"));
 
         service.finish(interview, new BigDecimal("78.00"));
 
         assertThat(interview.getStatus()).isEqualTo(AiInterviewStatus.PASSED);
-        assertThat(application.getStatus()).isEqualTo(ApplicationStatus.ASSESSMENT);
-        assertThat(application.getStage()).isSameAs(assessmentStage);
+        assertThat(application.getStatus()).isEqualTo(ApplicationStatus.HUMAN_INTERVIEW);
+        assertThat(application.getStage()).isSameAs(humanStage);
         var row = ArgumentCaptor.forClass(ApplicationStatusHistory.class);
         verify(history).save(row.capture());
         assertThat(row.getValue().getFromStatus()).isEqualTo("INTERVIEW");
-        assertThat(row.getValue().getToStatus()).isEqualTo("ASSESSMENT");
-        verify(activity).record(eq(interview), eq("ASSESSMENT_UNLOCKED"), anyString());
+        assertThat(row.getValue().getToStatus()).isEqualTo("HUMAN_INTERVIEW");
+        verify(activity).record(eq(interview), eq("HUMAN_INTERVIEW_UNLOCKED"), anyString());
     }
 
     @Test void scoreBelowThresholdFailsApplication() {

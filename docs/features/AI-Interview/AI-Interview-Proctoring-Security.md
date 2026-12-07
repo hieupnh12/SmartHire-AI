@@ -100,6 +100,8 @@ sequenceDiagram
 | `POST` | `/api/tenant/ai-interviews/{id}/proctor/meet-link` | Staff (HR/Admin) | Cập nhật đường dẫn phòng Google Meet |
 | `POST` | `/api/tenant/ai-interviews/{id}/proctor/terminate` | Staff (HR/Admin) | Dừng phiên khẩn cấp do phát hiện gian lận |
 | `POST` | `/api/tenant/ai-interviews/{id}/proctor-events` | Candidate | Gửi sự kiện vi phạm (`KEYBOARD_TOUCH`, `MOUSE_TOUCH`, `PROCTOR_EARLY_EXIT`,...) |
+| `POST` | `/api/v1/ai-interviews/{id}/screen-recording/upload-signature` | Candidate | Tạo chữ ký upload trực tiếp video quay màn hình lên Cloudinary (`smarthire/{tenant}/ai-interviews`) |
+| `POST` | `/api/v1/ai-interviews/{id}/screen-recording` | Candidate | Lưu URL & thời lượng video quay màn hình vào `ai_interviews` |
 | `POST` | `/api/tenant/ai-interviews/{id}/start` | Candidate | Bắt đầu phỏng vấn (yêu cầu `proctorApproved == true`) |
 
 ---

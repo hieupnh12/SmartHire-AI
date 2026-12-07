@@ -153,6 +153,10 @@ public class TenantSchemaBootstrap {
             ensureJobAssignmentPermissions(statement);
             ensureAssessmentOpsHardening(statement);
             ensureCodingAuthoringAids(statement);
+            ensureAssessmentSectionsAndGrading(statement);
+            ensureTestFlagsAndProctoring(statement);
+            ensureScreenRecordings(statement);
+            ensureSavedJobsAlertsAndAiTables(statement);
         } catch (SQLException ex) {
             log.error("Failed to ensure tenant role tables", ex);
             throw new IllegalStateException("Failed to ensure tenant role tables", ex);
@@ -192,12 +196,143 @@ public class TenantSchemaBootstrap {
 
     /** Mirrors V56 for tenants whose Flyway history skipped authoring-aid columns. */
     private static void ensureCodingAuthoringAids(Statement statement) throws SQLException {
-        if (tableExists(statement, "coding_problems")
-                && !columnExists(statement, "coding_problems", "constraints_text")) {
-            statement.execute("ALTER TABLE coding_problems ADD COLUMN constraints_text TEXT NULL");
+        addColumnIfMissing(statement, "coding_problems", "constraints_text", "TEXT NULL");
+        addColumnIfMissing(statement, "test_cases", "explanation", "TEXT NULL");
+    }
+
+    /** Mirrors V53 for tenants whose Flyway history skipped section/grading columns. */
+    private static void ensureAssessmentSectionsAndGrading(Statement statement) throws SQLException {
+        addColumnIfMissing(statement, "tests", "objective_duration_minutes", "INT NULL");
+        addColumnIfMissing(statement, "questions", "rubric_json", "JSON NULL");
+        addColumnIfMissing(statement, "submissions", "objective_completed_at", "TIMESTAMP NULL");
+        addColumnIfMissing(statement, "answers", "language", "VARCHAR(32) NULL");
+        addColumnIfMissing(statement, "answers", "evaluation_json", "JSON NULL");
+        addColumnIfMissing(statement, "answers", "suggested_score", "DECIMAL(10,2) NULL");
+        addColumnIfMissing(statement, "answers", "reviewed_by", "BIGINT NULL");
+        addColumnIfMissing(statement, "answers", "reviewed_at", "TIMESTAMP NULL");
+        addColumnIfMissing(statement, "coding_problems", "question_id", "BIGINT NULL");
+        addColumnIfMissing(statement, "coding_problems", "category", "VARCHAR(32) NOT NULL DEFAULT 'CODING_ALGORITHM'");
+        addColumnIfMissing(statement, "coding_problems", "starter_code_json", "JSON NULL");
+        addColumnIfMissing(statement, "coding_problems", "harness_json", "JSON NULL");
+    }
+
+    /** Mirrors V58, V59 and V63 for tenants whose Flyway history skipped test/proctoring columns. */
+    private static void ensureTestFlagsAndProctoring(Statement statement) throws SQLException {
+        if (tableExists(statement, "tests") && !columnExists(statement, "tests", "origin")) {
+            statement.execute("ALTER TABLE `tests` ADD COLUMN `origin` VARCHAR(32) NOT NULL DEFAULT 'AUTHORED'");
+            statement.execute("""
+                    UPDATE tests SET origin = 'GENERATED'
+                    WHERE description = 'Tạo tự động từ ngân hàng câu hỏi theo cấu hình của job.'
+                    """);
         }
-        if (tableExists(statement, "test_cases") && !columnExists(statement, "test_cases", "explanation")) {
-            statement.execute("ALTER TABLE test_cases ADD COLUMN explanation TEXT NULL");
+        addColumnIfMissing(statement, "tests", "auto_grading_enabled", "BOOLEAN NOT NULL DEFAULT FALSE");
+        addColumnIfMissing(statement, "tests", "strict_proctor_enabled", "BOOLEAN NOT NULL DEFAULT FALSE");
+        addColumnIfMissing(statement, "tests", "proctor_meet_url", "VARCHAR(512) NULL");
+        addColumnIfMissing(statement, "submissions", "proctor_approved", "BOOLEAN NOT NULL DEFAULT FALSE");
+        addColumnIfMissing(statement, "submissions", "proctor_approved_at", "TIMESTAMP NULL");
+        addColumnIfMissing(statement, "submissions", "proctor_candidate_ready", "BOOLEAN NOT NULL DEFAULT FALSE");
+        addColumnIfMissing(statement, "submissions", "proctor_meet_url", "VARCHAR(512) NULL");
+        addColumnIfMissing(statement, "submissions", "proctor_violations_count", "INT NOT NULL DEFAULT 0");
+        addColumnIfMissing(statement, "submissions", "proctor_terminated_reason", "VARCHAR(255) NULL");
+    }
+
+    /** Mirrors V64 for tenants whose Flyway history skipped screen recording columns. */
+    private static void ensureScreenRecordings(Statement statement) throws SQLException {
+        for (String table : new String[] {"submissions", "ai_interviews"}) {
+            addColumnIfMissing(statement, table, "screen_recording_url", "VARCHAR(512) NULL");
+            addColumnIfMissing(statement, table, "screen_recording_public_id", "VARCHAR(255) NULL");
+            addColumnIfMissing(statement, table, "screen_recording_duration_seconds", "INT NULL");
+            addColumnIfMissing(statement, table, "screen_recording_uploaded_at", "TIMESTAMP NULL");
+        }
+    }
+
+    /** Mirrors V60, V61 and V62 for tenants whose Flyway history skipped newer tables/indexes. */
+    private static void ensureSavedJobsAlertsAndAiTables(Statement statement) throws SQLException {
+        if (tableExists(statement, "candidates") && tableExists(statement, "jobs")) {
+            statement.execute("""
+                    CREATE TABLE IF NOT EXISTS saved_jobs (
+                        id           BIGINT NOT NULL AUTO_INCREMENT,
+                        candidate_id BIGINT NOT NULL,
+                        job_id       BIGINT NOT NULL,
+                        created_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        PRIMARY KEY (id),
+                        CONSTRAINT fk_saved_jobs_candidate FOREIGN KEY (candidate_id) REFERENCES candidates (id) ON DELETE CASCADE,
+                        CONSTRAINT fk_saved_jobs_job FOREIGN KEY (job_id) REFERENCES jobs (id) ON DELETE CASCADE,
+                        CONSTRAINT uk_saved_jobs_candidate_job UNIQUE (candidate_id, job_id),
+                        KEY idx_saved_jobs_candidate (candidate_id, created_at DESC),
+                        KEY idx_saved_jobs_job (job_id)
+                    )
+                    """);
+            statement.execute("""
+                    CREATE TABLE IF NOT EXISTS job_alerts (
+                        id              BIGINT NOT NULL AUTO_INCREMENT,
+                        candidate_id    BIGINT NOT NULL,
+                        keyword         VARCHAR(255) NULL,
+                        department      VARCHAR(128) NULL,
+                        location        VARCHAR(255) NULL,
+                        work_mode       VARCHAR(32) NULL,
+                        employment_type VARCHAR(32) NULL,
+                        web_enabled     BOOLEAN NOT NULL DEFAULT TRUE,
+                        email_enabled   BOOLEAN NOT NULL DEFAULT TRUE,
+                        active          BOOLEAN NOT NULL DEFAULT TRUE,
+                        created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        updated_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                        PRIMARY KEY (id),
+                        CONSTRAINT fk_job_alerts_candidate FOREIGN KEY (candidate_id) REFERENCES candidates (id) ON DELETE CASCADE,
+                        KEY idx_job_alerts_candidate (candidate_id),
+                        KEY idx_job_alerts_active (active)
+                    )
+                    """);
+        }
+        createIndexIfMissing(statement, "recommendations", "idx_rec_subject_target",
+                "subject_type, subject_id, target_type, score DESC");
+        statement.execute("""
+                CREATE TABLE IF NOT EXISTS ai_localized_contents (
+                    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                    entity_type VARCHAR(64) NOT NULL,
+                    entity_id BIGINT NOT NULL,
+                    content_hash VARCHAR(64) NOT NULL,
+                    locale VARCHAR(16) NOT NULL,
+                    source_locale VARCHAR(16) NOT NULL DEFAULT 'vi',
+                    localized_json JSON NOT NULL,
+                    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    CONSTRAINT uk_ai_loc_content UNIQUE (entity_type, entity_id, content_hash, locale)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                """);
+        createIndexIfMissing(statement, "ai_localized_contents", "idx_ai_loc_lookup",
+                "entity_type, entity_id, locale");
+        if (tableExists(statement, "ai_interviews") && tableExists(statement, "ai_questions")) {
+            statement.execute("""
+                    CREATE TABLE IF NOT EXISTS ai_interview_rag_audits (
+                        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                        ai_interview_id BIGINT NOT NULL,
+                        ai_question_id BIGINT NULL,
+                        candidate_answer TEXT,
+                        similarity_score DECIMAL(5, 4),
+                        threshold_used DECIMAL(5, 4) NOT NULL DEFAULT 0.6500,
+                        matched_keypoints_json JSON,
+                        missing_keypoints_json JSON,
+                        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        CONSTRAINT fk_rag_audit_interview FOREIGN KEY (ai_interview_id) REFERENCES ai_interviews(id) ON DELETE CASCADE,
+                        CONSTRAINT fk_rag_audit_question FOREIGN KEY (ai_question_id) REFERENCES ai_questions(id) ON DELETE CASCADE
+                    )
+                    """);
+            createIndexIfMissing(statement, "ai_interview_rag_audits", "idx_rag_audit_interview", "ai_interview_id");
+        }
+    }
+
+    private static void addColumnIfMissing(Statement statement, String table, String column, String definition)
+            throws SQLException {
+        if (tableExists(statement, table) && !columnExists(statement, table, column)) {
+            statement.execute("ALTER TABLE `" + table + "` ADD COLUMN `" + column + "` " + definition);
+        }
+    }
+
+    private static void createIndexIfMissing(Statement statement, String table, String index, String columnsSql)
+            throws SQLException {
+        if (tableExists(statement, table) && !indexExists(statement, table, index)) {
+            statement.execute("CREATE INDEX `" + index + "` ON `" + table + "` (" + columnsSql + ")");
         }
     }
 

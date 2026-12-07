@@ -99,7 +99,7 @@ export function JobAlertsPanel({
 
   return (
     <section
-      className="rounded-2xl border border-[var(--color-border-default)] bg-white p-5 shadow-sm sm:p-6"
+      className="career-job-detail-card rounded-2xl border border-[var(--color-border-default)] bg-white p-5 sm:p-6"
       aria-labelledby="job-alerts-heading"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">

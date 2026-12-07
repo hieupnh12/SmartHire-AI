@@ -68,6 +68,10 @@ public class MasterNotificationService {
     private static final String IDEMPOTENCY_KEY = "email_sent:%s:%s:%s"; // tenantCode:type:yyyyMMdd
 
     public void sendInvoiceCreated(String tenantCode, Invoice invoice) {
+        sendInvoiceCreated(tenantCode, invoice, null, null);
+    }
+
+    public void sendInvoiceCreated(String tenantCode, Invoice invoice, String planName, byte[] pdfBytes) {
         if (invoice == null || !StringUtils.hasText(tenantCode)) {
             return;
         }
@@ -90,28 +94,54 @@ public class MasterNotificationService {
         DecimalFormatSymbols symbols = new DecimalFormatSymbols(Locale.of("vi", "VN"));
         symbols.setGroupingSeparator('.');
         DecimalFormat formatter = new DecimalFormat("#,###", symbols);
-        String formattedAmount = formatter.format(invoice.getAmount() != null ? invoice.getAmount() : BigDecimal.ZERO);
+        BigDecimal invoiceAmount = invoice.getAmount() != null ? invoice.getAmount() : BigDecimal.ZERO;
+        String formattedAmount = formatter.format(invoiceAmount);
         String formattedDueDate = invoice.getDueDate() != null
                 ? invoice.getDueDate().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
                 : LocalDate.now().plusDays(14).format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
 
+        PlatformProperties props = getPlatformProperties();
+        PlatformProperties.Legal legal = props.getLegal();
+        PlatformProperties.Payment.Bank bank = props.getPayment().getBank();
+        String transferSyntax = "SH " + invoiceCode;
+        String qrUrl = bank.buildVietQrUrl(invoiceAmount, transferSyntax);
+
         Map<String, Object> vars = new HashMap<>();
-        vars.put("tenantName", tenant.getName());
+        vars.put("tenantName", StringUtils.hasText(tenant.getCompanyLegalName()) ? tenant.getCompanyLegalName() : tenant.getName());
+        vars.put("taxCode", tenant.getTaxCode());
         vars.put("invoiceCode", invoiceCode);
+        vars.put("planName", StringUtils.hasText(planName) ? planName : "Gói dịch vụ B2B SmartHire-AI");
         vars.put("amount", formattedAmount);
         vars.put("dueDate", formattedDueDate);
+        vars.put("bankName", bank.getName());
+        vars.put("bankBranch", bank.getBranch());
+        vars.put("accountNumber", bank.getAccountNumber());
+        vars.put("accountName", bank.getAccountName());
+        vars.put("transferSyntax", transferSyntax);
+        vars.put("qrUrl", qrUrl);
+        vars.put("hasAttachment", pdfBytes != null && pdfBytes.length > 0);
+        vars.put("platformCompanyName", legal.getCompanyName());
+        vars.put("platformAddress", legal.getAddress());
+        vars.put("supportHotline", legal.getHotline());
+        vars.put("supportEmail", legal.getSupportEmail());
 
-        MasterEmailPayload payload = MasterEmailPayload.builder()
+        MasterEmailPayload.MasterEmailPayloadBuilder payloadBuilder = MasterEmailPayload.builder()
                 .tenantCode(tenant.getCode())
-                .toEmail(recipient)
-                .subject("SmartHire-AI - Thông báo phát hành hóa đơn #" + invoiceCode)
+                .toEmail(recipient.trim())
+                .subject("SmartHire-AI - Thông báo phát hành hóa đơn B2B #" + invoiceCode)
                 .templateName("invoice-created")
                 .templateVariables(vars)
-                .notificationType("INVOICE_CREATED")
-                .build();
+                .notificationType("INVOICE_CREATED");
 
-        publisher.publishEmail(payload);
-        log.info("Queued invoice-created email for invoice #{} to {} (tenant={})", invoiceCode, recipient, tenant.getCode());
+        if (pdfBytes != null && pdfBytes.length > 0) {
+            payloadBuilder
+                    .attachmentData(pdfBytes)
+                    .attachmentFilename("Hoa don " + invoiceCode + ".pdf");
+        }
+
+        publisher.publishEmail(payloadBuilder.build());
+        log.info("Queued invoice-created email (pdf={}) for invoice #{} to {} (tenant={})",
+                pdfBytes != null && pdfBytes.length > 0, invoiceCode, recipient, tenant.getCode());
     }
 
     public void sendCheckoutOrderCreated(OrderPdfData orderData, byte[] pdfBytes, String recipientEmail) {
@@ -280,10 +310,11 @@ public class MasterNotificationService {
         BigDecimal discount = request.getDiscount() != null ? request.getDiscount() : BigDecimal.ZERO;
         BigDecimal totalQuote = request.getTotalQuote() != null ? request.getTotalQuote() : BigDecimal.ZERO;
 
+        String recipientEmail = request.getRecipientEmail().trim();
         Map<String, Object> vars = new HashMap<>();
         vars.put("companyName", request.getCompanyName());
         vars.put("contactName", request.getContactName());
-        vars.put("recipientEmail", request.getRecipientEmail());
+        vars.put("recipientEmail", recipientEmail);
         vars.put("phoneNumber", request.getPhoneNumber());
 
         vars.put("planName", plan != null && StringUtils.hasText(plan.getName()) ? plan.getName() : "Gói Doanh Nghiệp Tùy Chỉnh (Enterprise Custom)");
@@ -307,7 +338,7 @@ public class MasterNotificationService {
 
         MasterEmailPayload payload = MasterEmailPayload.builder()
                 .tenantCode("PLATFORM")
-                .toEmail(request.getRecipientEmail())
+                .toEmail(recipientEmail)
                 .subject("SmartHire-AI - Bảng Báo Giá Thương Mại B2B [" + request.getCompanyName() + "]")
                 .templateName("quotation-proposal")
                 .templateVariables(vars)
@@ -315,7 +346,7 @@ public class MasterNotificationService {
                 .build();
 
         publisher.publishEmail(payload);
-        log.info("Queued commercial quotation email for company {} to {}", request.getCompanyName(), request.getRecipientEmail());
+        log.info("Queued commercial quotation email for company {} to {}", request.getCompanyName(), recipientEmail);
     }
 
     public void sendConsultationReceived(ConsultationRequest request) {

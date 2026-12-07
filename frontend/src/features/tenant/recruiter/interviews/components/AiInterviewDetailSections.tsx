@@ -113,13 +113,9 @@ export function PipelineStrip({
 }) {
   const t = useT();
   const cvState = rounds ? roundState(rounds.cv.passed, rounds.cv.status) : "done";
+  const assessState = rounds ? roundState(rounds.assessment.passed, rounds.assessment.status) : "done";
   const aiState: "done" | "failed" | "active" = passed ? "done" : failed ? "failed" : "active";
-  const assessState = rounds
-    ? roundState(rounds.assessment.passed, rounds.assessment.status)
-    : passed
-      ? "done"
-      : "locked";
-  const offerState = cvState === "done" && aiState === "done" && assessState === "done" ? "done" : "locked";
+  const offerState = cvState === "done" && assessState === "done" && aiState === "done" ? "done" : "locked";
 
   const steps = [
     {
@@ -135,18 +131,6 @@ export function PipelineStrip({
       state: cvState,
     },
     {
-      id: "ai",
-      label: t("recruiter.interviews.ai.detail.pipeline.aiLabel"),
-      meta:
-        aiState === "done"
-          ? t("recruiter.interviews.ai.detail.pipeline.aiDone")
-          : aiState === "failed"
-            ? t("recruiter.interviews.ai.detail.pipeline.aiFailed")
-            : t("recruiter.interviews.ai.detail.pipeline.aiActive"),
-      icon: Bot,
-      state: aiState,
-    },
-    {
       id: "assess",
       label: t("recruiter.interviews.ai.detail.pipeline.assessLabel"),
       meta:
@@ -159,6 +143,18 @@ export function PipelineStrip({
               : t("recruiter.interviews.ai.detail.pipeline.assessLocked"),
       icon: assessState === "done" ? CheckCircle2 : assessState === "failed" ? XCircle : LockKeyhole,
       state: assessState,
+    },
+    {
+      id: "ai",
+      label: t("recruiter.interviews.ai.detail.pipeline.aiLabel"),
+      meta:
+        aiState === "done"
+          ? t("recruiter.interviews.ai.detail.pipeline.aiDone")
+          : aiState === "failed"
+            ? t("recruiter.interviews.ai.detail.pipeline.aiFailed")
+            : t("recruiter.interviews.ai.detail.pipeline.aiActive"),
+      icon: Bot,
+      state: aiState,
     },
     {
       id: "offer",
@@ -177,64 +173,84 @@ export function PipelineStrip({
       aria-label={t("recruiter.interviews.ai.detail.pipeline.ariaLabel")}
       className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] p-5 shadow-2xs"
     >
-      <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-        <h3 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
-          <Network className="size-4 text-[var(--color-primary)]" aria-hidden="true" />
-          {t("recruiter.interviews.ai.detail.pipeline.title")}
-        </h3>
-        <p className="text-xs text-slate-400">{t("recruiter.interviews.ai.detail.pipeline.subtitle")}</p>
+      <div className="mb-4 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-slate-100">
+            <Network className="size-4 text-[var(--color-primary)]" aria-hidden="true" />
+            {t("recruiter.interviews.ai.detail.pipeline.title")}
+          </h3>
+          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+            {t("recruiter.interviews.ai.detail.pipeline.subtitle")}
+          </p>
+        </div>
       </div>
-      <ol className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {steps.map((step, index) => {
-          const Icon = step.icon;
           const isCurrent = step.id === "ai";
+          const isDone = step.state === "done";
+          const isFailed = step.state === "failed";
+
           return (
-            <li
+            <div
               key={step.id}
               className={cn(
-                "flex min-h-16 items-center gap-3 rounded-xl border p-3 transition-all",
+                "relative flex flex-col justify-between rounded-xl border p-3.5 transition-all",
                 isCurrent
-                  ? "border-[var(--color-primary)] bg-[var(--color-primary-subtle)] shadow-2xs"
-                  : "border-slate-200/70 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-800/40",
+                  ? "border-[var(--color-primary)] bg-[var(--color-primary-subtle)]/60 shadow-2xs ring-1 ring-[var(--color-primary)]/20"
+                  : isDone
+                    ? "border-emerald-200/80 bg-emerald-50/40 dark:border-emerald-900/40 dark:bg-emerald-950/20"
+                    : isFailed
+                      ? "border-rose-200 bg-rose-50/40 dark:border-rose-900/40 dark:bg-rose-950/20"
+                      : "border-slate-200/70 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-900/40"
               )}
             >
-              <span
-                className={cn(
-                  "grid size-8 shrink-0 place-items-center rounded-xl text-xs font-bold",
-                  step.state === "done"
-                    ? "border border-emerald-200/60 bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400"
-                    : step.state === "failed"
-                      ? "border border-rose-200/60 bg-rose-50 text-rose-600 dark:bg-rose-950 dark:text-rose-400"
-                      : isCurrent
-                        ? "bg-[var(--color-primary)] text-white"
-                        : "bg-slate-200 text-slate-400 dark:bg-slate-700",
-                )}
-              >
-                {isCurrent && step.state === "active" ? index + 1 : <Icon className="size-4" aria-hidden="true" />}
-              </span>
-              <span className="min-w-0">
+              <div className="flex items-center justify-between gap-2 mb-2">
                 <span
                   className={cn(
-                    "block text-[10px] font-bold uppercase tracking-wider",
-                    isCurrent
-                      ? step.state === "failed"
-                        ? "text-rose-600"
-                        : step.state === "done"
-                          ? "text-emerald-600"
-                          : "text-[var(--color-primary-hover)]"
-                      : "text-slate-400",
+                    "grid size-7 shrink-0 place-items-center rounded-lg text-xs font-bold",
+                    isDone
+                      ? "bg-emerald-600 text-white"
+                      : isFailed
+                        ? "bg-rose-600 text-white"
+                        : isCurrent
+                          ? "bg-[var(--color-primary)] text-white shadow-2xs"
+                          : "bg-slate-200 text-slate-500 dark:bg-slate-700 dark:text-slate-400"
+                  )}
+                >
+                  {isDone ? <CheckCircle2 className="size-4" /> : isFailed ? <XCircle className="size-4" /> : index + 1}
+                </span>
+                <span
+                  className={cn(
+                    "rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider",
+                    isDone
+                      ? "bg-emerald-100/80 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"
+                      : isFailed
+                        ? "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300"
+                        : isCurrent
+                          ? "bg-[var(--color-primary-soft)] text-[var(--color-primary-hover)] border border-[var(--color-primary)]/20"
+                          : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"
                   )}
                 >
                   {step.meta}
                 </span>
-                <span className="mt-0.5 block truncate text-xs font-semibold text-slate-800 dark:text-slate-200">
-                  {step.label}
-                </span>
-              </span>
-            </li>
+              </div>
+              <div>
+                <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">{step.label}</h4>
+                <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  {step.id === "cv"
+                    ? "Vòng 1: Kiểm tra hồ sơ"
+                    : step.id === "ai"
+                      ? "Vòng 2: Phỏng vấn AI thực chiến"
+                      : step.id === "assess"
+                        ? "Vòng 3: Bài thi chuyên môn"
+                        : "Vòng 4: Phỏng vấn & Đề nghị"}
+                </p>
+              </div>
+            </div>
           );
         })}
-      </ol>
+      </div>
     </section>
   );
 }
@@ -659,42 +675,24 @@ function StageQuestionGroup({
       : stage.kind === "OPEN"
         ? t("recruiter.interviews.ai.detail.questionsSection.kindOpen")
         : t("recruiter.interviews.ai.detail.questionsSection.kindMixed");
-  const complete = stage.questions.length >= stage.configuredCount && stage.configuredCount > 0;
-  const stageNum = String(stageIndex + 1).padStart(2, "0");
+  const stageNum = stageIndex + 1;
 
   return (
     <li className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xs transition-all dark:border-slate-800 dark:bg-slate-900">
-      <header className="flex flex-col gap-3 border-b border-slate-100 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-800/40 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex min-w-0 items-start gap-3">
-          <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-[var(--color-primary)]/25 bg-[var(--color-primary-soft)] text-xs font-bold text-[var(--color-primary-hover)]">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/50 px-4 py-3 dark:border-slate-800 dark:bg-slate-800/30">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-[var(--color-primary-soft)] text-xs font-bold text-[var(--color-primary-hover)]">
             {stageNum}
           </span>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-[var(--color-primary-soft)] px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--color-primary-hover)]">
-                {t("recruiter.interviews.ai.detail.questionsSection.stageLabel", { num: stageNum })}
-              </span>
-              <span className="rounded-md bg-slate-200/60 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-600 dark:bg-slate-700 dark:text-slate-300">
-                {kindLabel}
-              </span>
-            </div>
-            <h4 className="mt-1 text-sm font-bold leading-tight text-slate-900 dark:text-slate-100">{stage.title}</h4>
-            <p className="mt-0.5 text-xs text-slate-400">
-              {t("recruiter.interviews.ai.detail.questionsSection.stageHint")}
-            </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <h4 className="text-sm font-bold text-slate-900 dark:text-slate-100">{stage.title}</h4>
+            <span className="rounded-md bg-slate-200/60 px-2 py-0.5 text-[10px] font-semibold uppercase text-slate-600 dark:bg-slate-700 dark:text-slate-300">
+              {kindLabel}
+            </span>
           </div>
         </div>
-        <span
-          className={cn(
-            "inline-flex w-fit shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold",
-            complete ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" : "bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
-          )}
-        >
-          <span className="size-1.5 rounded-full bg-current" />
-          {t("recruiter.interviews.ai.detail.questionsSection.generatedProgress", {
-            created: stage.questions.length,
-            total: stage.configuredCount,
-          })}
+        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+          {stage.questions.length} câu hỏi
         </span>
       </header>
       <div className="space-y-3 p-4">
@@ -713,16 +711,9 @@ function StageQuestionGroup({
             ))}
           </ol>
         ) : (
-          <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/40 px-4 py-8 text-center dark:border-slate-800 dark:bg-slate-900/40">
-            <Sparkles className="mx-auto size-5 text-[var(--color-primary)]" aria-hidden="true" />
-            <p className="mt-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
-              {t("recruiter.interviews.ai.detail.questionsSection.noQuestionsYet")}
-            </p>
-            <p className="mt-0.5 text-xs text-slate-400">
-              {t("recruiter.interviews.ai.detail.questionsSection.expectedQuestions", {
-                count: stage.configuredCount,
-                kind: kindLabel,
-              })}
+          <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/30 px-4 py-5 text-center dark:border-slate-800 dark:bg-slate-900/30">
+            <p className="text-xs text-slate-400">
+              Chưa có câu hỏi cho giai đoạn này
             </p>
           </div>
         )}

@@ -38,6 +38,20 @@ package "FrontEnd\n(frontend/src)" as FE #F1FAF5 {
   }
 }
 
+package "Mobile App\n(smarthire-app/lib)" as MOB #EFF6FF {
+  package "Presentation & State" as MOB_Pres #D9F3F6 {
+    package "features/*/views" as mobViews
+    package "features/*/bloc" as mobBloc #F0E3FA
+  }
+  package "Core & Shared" as MOB_Core #E5EAF0 {
+    package "core/* (routes, auth, storage, di)" as mobCore
+  }
+  package "Api / Data access" as MOB_Api #DFEBFF {
+    package "features/*/repositories" as mobRepo #F0E3FA
+    package "core/network (DioClient)" as mobDio #DFEBFF
+  }
+}
+
 package "BackEnd\n(com.smarthire)" as BE #F8FAFC {
   package "Controller layer" as BE_Ctrl #DFEBFF {
     package "config" as beConfig
@@ -74,7 +88,8 @@ package "Stores" as STORES #E0EAFE {
 ' FrontEnd
 ' =========================
 
-users ..> FE_Pres : <<Use>>
+users ..> FE_Pres : <<Use>> Web
+users ..> MOB_Pres : <<Use>> Mobile
 
 feMain ..> feApp : <<access>>
 feApp ..> feComp : <<access>>
@@ -87,8 +102,14 @@ FE_Pres ..> FE_Api : <<dependency>>
 apiMaster ..> feLib
 apiTenant ..> feLib
 
+mobViews ..> mobBloc : <<observes>>
+MOB_Pres ..> MOB_Core : <<usage>>
+MOB_Pres ..> MOB_Api : <<dependency>>
+mobRepo ..> mobDio
+
 apiMaster ..> beMasterCtrl : <<HTTPS / JSON>>
 apiTenant ..> beTenantCtrl : <<HTTPS / JSON>>\nJWT + Tenant Context
+mobDio ..> beTenantCtrl : <<HTTPS / JSON>>\nJWT + X-Tenant-ID (incl. tenant.mobile)
 
 
 ' =========================

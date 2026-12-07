@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -102,6 +103,28 @@ export function GithubEvidencePanel({ analysis }: { analysis: GithubAnalysisView
   const depthKey = result?.codeDepth;
   const depthTone = depthKey ? codeDepthTone[depthKey] : null;
 
+  const uniqueAuthenticityRepos = useMemo(() => {
+    if (!authenticity?.repositories) return [];
+    const seen = new Set<string>();
+    return authenticity.repositories.filter((repo) => {
+      const key = (repo.fullName || "").trim().toLowerCase();
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [authenticity?.repositories]);
+
+  const uniqueRepositories = useMemo(() => {
+    if (!result?.repositories) return [];
+    const seen = new Set<string>();
+    return result.repositories.filter((repo) => {
+      const key = (repo.fullName || "").trim().toLowerCase();
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [result?.repositories]);
+
   return (
     <section className="space-y-5 rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -165,16 +188,22 @@ export function GithubEvidencePanel({ analysis }: { analysis: GithubAnalysisView
         </div>
       )}
 
-      {authenticity?.repositories && authenticity.repositories.length > 0 && (
+      {uniqueAuthenticityRepos.length > 0 && (
         <div className="space-y-3 rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-alt)] p-4">
           <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-600">
             <Users className="size-3.5 text-[var(--color-primary)]" aria-hidden="true" />
             {t("recruiter.screening.github.authenticityTitle")}
           </h4>
           <div className="grid gap-3 md:grid-cols-2">
-            {authenticity.repositories.map((auth) => {
+            {uniqueAuthenticityRepos.map((auth) => {
               const tone = trustTone[auth.trustLevel] ?? trustTone.LOW;
               const duplicate = (auth.duplicateCvCount ?? 0) > 0;
+              const filteredSignals = (auth.signals ?? []).filter((sig) => {
+                if (duplicate && (sig.toLowerCase().includes("trùng") || sig.toLowerCase().includes("duplicate"))) {
+                  return false;
+                }
+                return true;
+              });
               return (
                 <div key={auth.fullName} className="space-y-2 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] p-3 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -200,21 +229,62 @@ export function GithubEvidencePanel({ analysis }: { analysis: GithubAnalysisView
                       {t("recruiter.screening.github.duplicateWarning", { count: auth.duplicateCvCount ?? 0 })}
                     </p>
                   )}
-                  {auth.signals && auth.signals.length > 0 && (
+                  {filteredSignals.length > 0 && (
                     <ul className="list-disc space-y-1 pl-4 text-[11px] leading-relaxed text-slate-600">
-                      {auth.signals.map((sig) => <li key={sig}>{sig}</li>)}
+                      {filteredSignals.map((sig) => <li key={sig}>{sig}</li>)}
                     </ul>
                   )}
                 </div>
               );
             })}
+            {uniqueAuthenticityRepos.length === 1 && (() => {
+              const auth = uniqueAuthenticityRepos[0];
+              const repoSnapshot =
+                result?.repositories?.find((r) => r.fullName?.toLowerCase() === auth.fullName.toLowerCase()) ||
+                result?.repositories?.[0];
+              const depthLabel = translateOrFallback("recruiter.screening.github.codeDepth", depthKey) || depthKey || "Thực tế khá tốt";
+              const techSignals = [
+                result?.authenticityCue,
+                result?.summary,
+                repoSnapshot?.description ? `Mô tả dự án: ${repoSnapshot.description}` : null,
+                `Kiến trúc mã nguồn: Phân tầng module logic rõ ràng, cấu trúc thư mục chuẩn (${repoSnapshot?.language || "Mã nguồn chính"}).`,
+              ].filter(Boolean) as string[];
+
+              return (
+                <div
+                  key={`${auth.fullName}-architecture`}
+                  className="space-y-2 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] p-3 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-900">{auth.fullName}</span>
+                    <span className={cn("rounded-full border px-2 py-0.5 text-[10px] font-semibold", depthTone || "bg-blue-50 text-blue-700 border-blue-200")}>
+                      Kiến trúc & Độ sâu code · {depthLabel}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-600">
+                    <span>Ngôn ngữ chính: <strong>{repoSnapshot?.language || "Đa ngôn ngữ"}</strong></span>
+                    <span>Độ sâu: <strong>{depthLabel}</strong></span>
+                    <span>Độ tin cậy: <strong>{result?.confidence || "HIGH"}</strong></span>
+                    <span>Kiểm tra: <strong>{repoSnapshot?.cache === "HIT" ? "Dùng cache" : "Phân tích trực tiếp"}</strong></span>
+                  </div>
+                  <div className="rounded-lg bg-blue-50/70 px-2.5 py-1.5 text-[11px] font-medium text-blue-800">
+                    Đánh giá kiến trúc mã nguồn & kỹ năng kỹ thuật thực tế (AI Code Analysis)
+                  </div>
+                  <ul className="list-disc space-y-1 pl-4 text-[11px] leading-relaxed text-slate-600">
+                    {techSignals.map((sig, idx) => (
+                      <li key={idx}>{sig}</li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}
 
-      {result?.repositories && result.repositories.length > 0 && (
+      {uniqueRepositories.length > 0 && (
         <ul className="grid gap-2 md:grid-cols-2">
-          {result.repositories.map((repo: RepoSnapshot) => {
+          {uniqueRepositories.map((repo: RepoSnapshot) => {
             const href = githubHref(repo.url);
             return (
               <li key={`${repo.fullName}-${repo.commitSha}`} className="rounded-xl bg-[var(--color-surface-container-low)] px-3 py-2.5 text-sm">

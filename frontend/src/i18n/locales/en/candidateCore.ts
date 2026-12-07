@@ -113,8 +113,7 @@ export const candidateCoreEn = {
         manageCv: "Manage CVs",
         uploadCv: "Upload CV",
         cvGuide: "CV writing guide",
-        manageCoverLetter: "Manage Cover Letters",
-        coverLetterTemplates: "Cover Letter templates",
+        coverLetterGuide: "Cover Letter guide",
       },
       tools: {
         label: "Tools",
@@ -1200,7 +1199,7 @@ export const candidateCoreEn = {
       AI_INTERVIEW_PASSED: {
         title: "AI Interview result",
         bodyUnlockHuman: "AI Interview result for {jobTitle}: {score}/100. You passed the evaluation rounds. The live interview stage is now unlocked.",
-        bodyPassed: "AI Interview result for {jobTitle}: {score}/100. You passed the AI Interview. Complete the required Assessment to unlock the live interview.",
+        bodyPassed: "AI Interview result for {jobTitle}: {score}/100. You passed the evaluation rounds. The live interview stage is now unlocked.",
       },
       AI_INTERVIEW_FAILED: {
         title: "AI Interview result",

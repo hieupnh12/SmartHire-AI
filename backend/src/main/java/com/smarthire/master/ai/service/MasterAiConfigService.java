@@ -1,6 +1,7 @@
 package com.smarthire.master.ai.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.smarthire.config.ai.AnthropicMessagesClient;
 import com.smarthire.config.ai.DynamicAiConfigProvider;
 import com.smarthire.domain.master.entity.AiModelConfig;
 import com.smarthire.domain.master.entity.AiModelPricing;
@@ -291,8 +292,29 @@ public class MasterAiConfigService {
             provider = "GEMINI";
         }
 
+        Long effectiveKeyId = request.getKeyId();
         if (apiKey == null || apiKey.isBlank()) {
             apiKey = configProvider.resolveApiKeyForProvider(provider);
+        }
+        if (endpointUrl == null || endpointUrl.isBlank()) {
+            endpointUrl = configProvider.resolveEndpointUrlForProvider(provider);
+        }
+        if (apiKey == null || apiKey.isBlank()) {
+            var fallbackKeyOpt = providerKeyRepository.findByProvider(provider).stream()
+                    .filter(k -> k.getApiKeyEncrypted() != null && !k.getApiKeyEncrypted().isBlank())
+                    .sorted((a, b) -> Boolean.compare(Boolean.TRUE.equals(b.getIsDefault()), Boolean.TRUE.equals(a.getIsDefault())))
+                    .findFirst();
+            if (fallbackKeyOpt.isPresent()) {
+                var k = fallbackKeyOpt.get();
+                try {
+                    apiKey = credentialService.decrypt("MASTER_AI_KEY", k.getApiKeyEncrypted());
+                    if (effectiveKeyId == null) effectiveKeyId = k.getId();
+                    if (endpointUrl == null || endpointUrl.isBlank()) {
+                        endpointUrl = k.getEndpointUrl();
+                    }
+                } catch (Exception ignored) {
+                }
+            }
         }
 
         if (apiKey == null || apiKey.isBlank()) {
@@ -481,24 +503,17 @@ public class MasterAiConfigService {
                         .modelVersion(provider.toLowerCase() + ":" + model)
                         .build();
 
-            } else if ("ANTHROPIC".equalsIgnoreCase(provider)) {
-                String defaultEndpoint = "https://api.anthropic.com/v1/messages";
-                String targetUrl = (endpointUrl != null && !endpointUrl.isBlank())
-                        ? endpointUrl.trim()
-                        : defaultEndpoint;
-
-                String body = """
-                        {"model":"%s","max_tokens":10,"messages":[{"role":"user","content":"ping"}]}
-                        """.formatted(model);
-
-                restClient.post()
-                        .uri(targetUrl)
-                        .header("x-api-key", apiKey.trim())
-                        .header("anthropic-version", "2023-06-01")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(body)
-                        .retrieve()
-                        .body(String.class);
+            } else if (AnthropicMessagesClient.isAnthropic(provider)) {
+                AnthropicMessagesClient.complete(
+                        restClient,
+                        mapper,
+                        endpointUrl,
+                        apiKey,
+                        model,
+                        null,
+                        java.util.List.of(new AnthropicMessagesClient.ChatMessage("user", "ping")),
+                        null,
+                        10);
 
                 long latency = System.currentTimeMillis() - start;
                 updateKeyLastTested(request.getKeyId(), true, 200, provider, model);

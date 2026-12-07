@@ -16,6 +16,7 @@ import { contractApi } from "@/api/master/contractApi";
 import { consultationApi } from "@/api/master/consultationApi";
 import { useSubscriptions, useCreateSubscription, masterQueryKeys } from "@/api/master/queries";
 import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "@/stores/toastStore";
 import { getApiErrorMessage } from "@/lib/axios";
 import { formatQuotaLimit } from "@/lib/quotaFormatters";
 import { formatNumber, useLocale, useT, type TranslateFn } from "@/i18n";
@@ -81,6 +82,99 @@ function createWizardSchema(t: TranslateFn) {
 }
 
 type FormValues = z.infer<ReturnType<typeof createWizardSchema>>;
+
+function formatDotNumber(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return "";
+  return Math.trunc(value)
+    .toString()
+    .replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+
+function FormattedNumberInput({
+  value,
+  onChange,
+  className,
+  placeholder = "0",
+  allowZero = false,
+}: {
+  value: number;
+  onChange: (next: number) => void;
+  className?: string;
+  placeholder?: string;
+  allowZero?: boolean;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState<string>(() =>
+    value === 0 ? (allowZero ? "0" : "") : formatDotNumber(value),
+  );
+  const lastNumericRef = useRef<number>(value);
+
+  useEffect(() => {
+    if (value !== lastNumericRef.current) {
+      lastNumericRef.current = value;
+      setText(value === 0 ? (allowZero ? "0" : "") : formatDotNumber(value));
+    }
+  }, [value, allowZero]);
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const raw = e.target.value;
+    const caret = e.target.selectionStart ?? raw.length;
+    const digitsBeforeCaret = raw.slice(0, caret).replace(/\D/g, "").length;
+
+    const rawDigits = raw.replace(/\D/g, "");
+    if (rawDigits === "") {
+      lastNumericRef.current = 0;
+      setText("");
+      onChange(0);
+      return;
+    }
+
+    const normalizedDigits = rawDigits.replace(/^0+(?=\d)/, "");
+    const numeric = Number(normalizedDigits);
+    const formatted =
+      numeric === 0
+        ? allowZero
+          ? "0"
+          : ""
+        : normalizedDigits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+
+    lastNumericRef.current = numeric;
+    setText(formatted);
+    onChange(numeric);
+
+    const removedLeadingZeros = rawDigits.length - normalizedDigits.length;
+    const targetDigitsBeforeCaret = Math.max(0, digitsBeforeCaret - removedLeadingZeros);
+
+    requestAnimationFrame(() => {
+      const el = inputRef.current;
+      if (!el) return;
+      let seenDigits = 0;
+      let nextPos = formatted.length;
+      for (let i = 0; i < formatted.length; i++) {
+        if (seenDigits === targetDigitsBeforeCaret) {
+          nextPos = i;
+          break;
+        }
+        if (/\d/.test(formatted[i])) {
+          seenDigits++;
+        }
+      }
+      el.setSelectionRange(nextPos, nextPos);
+    });
+  };
+
+  return (
+    <input
+      ref={inputRef}
+      type="text"
+      inputMode="numeric"
+      value={text}
+      onChange={handleChange}
+      placeholder={placeholder}
+      className={className}
+    />
+  );
+}
 
 function HelpTip({ content, label }: { content: string; label: string }) {
   return (
@@ -430,11 +524,9 @@ function CreatePlanInlineForm({ onCancel, onSuccess }: {
                 <label className="text-[11px] font-semibold text-slate-600 block mb-1">
                   {t("master.commerce.cpq.jobsLabel", { base: STANDARD_TEMPLATE_PLANS[selectedTemplate]?.baseJobs })}
                 </label>
-                <input
-                  type="number"
-                  min={1}
+                <FormattedNumberInput
                   value={customJobs}
-                  onChange={(e) => setCustomJobs(Number(e.target.value || 0))}
+                  onChange={setCustomJobs}
                   className={inputClass}
                 />
                 <span className="text-[10px] text-slate-500 mt-1 block">
@@ -453,12 +545,9 @@ function CreatePlanInlineForm({ onCancel, onSuccess }: {
                 <label className="text-[11px] font-semibold text-slate-600 block mb-1">
                   {t("master.commerce.cpq.cvMonthlyLabel", { base: formatNumber(STANDARD_TEMPLATE_PLANS[selectedTemplate]?.baseCvParsesMonthly ?? 0, undefined, locale) })}
                 </label>
-                <input
-                  type="number"
-                  min={100}
-                  step={500}
+                <FormattedNumberInput
                   value={customCvMonthly}
-                  onChange={(e) => setCustomCvMonthly(Number(e.target.value || 0))}
+                  onChange={setCustomCvMonthly}
                   className={inputClass}
                 />
                 <span className="text-[10px] text-slate-500 mt-1 block">
@@ -477,11 +566,9 @@ function CreatePlanInlineForm({ onCancel, onSuccess }: {
                 <label className="text-[11px] font-semibold text-slate-600 block mb-1">
                   {t("master.commerce.cpq.aiMonthlyLabel", { base: STANDARD_TEMPLATE_PLANS[selectedTemplate]?.baseAiHoursMonthly })}
                 </label>
-                <input
-                  type="number"
-                  min={1}
+                <FormattedNumberInput
                   value={customAiMonthly}
-                  onChange={(e) => setCustomAiMonthly(Number(e.target.value || 0))}
+                  onChange={setCustomAiMonthly}
                   className={inputClass}
                 />
                 <span className="text-[10px] text-slate-500 mt-1 block">
@@ -500,12 +587,9 @@ function CreatePlanInlineForm({ onCancel, onSuccess }: {
                 <label className="text-[11px] font-semibold text-slate-600 block mb-1">
                   {t("master.commerce.cpq.storageLabel", { base: STANDARD_TEMPLATE_PLANS[selectedTemplate]?.baseStorageGb })}
                 </label>
-                <input
-                  type="number"
-                  min={5}
-                  step={5}
+                <FormattedNumberInput
                   value={customStorage}
-                  onChange={(e) => setCustomStorage(Number(e.target.value || 0))}
+                  onChange={setCustomStorage}
                   className={inputClass}
                 />
                 <span className="text-[10px] text-slate-500 mt-1 block">
@@ -531,13 +615,11 @@ function CreatePlanInlineForm({ onCancel, onSuccess }: {
               <span className="text-[11px] text-slate-500">{t("master.commerce.cpq.discountTemplateHint")}</span>
             </div>
             <div className="relative">
-              <input
-                type="number"
-                min={0}
-                step={500000}
+              <FormattedNumberInput
                 value={templateDiscount}
-                onChange={(e) => setTemplateDiscount(Number(e.target.value || 0))}
-                className={`${inputClass} text-base font-bold text-emerald-800`}
+                onChange={setTemplateDiscount}
+                allowZero
+                className={`${inputClass} pr-14 text-base font-bold text-emerald-800`}
                 placeholder={t("master.commerce.cpq.discountPlaceholder")}
               />
               <div className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
@@ -576,11 +658,9 @@ function CreatePlanInlineForm({ onCancel, onSuccess }: {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
               <div>
                 <label className="text-[11px] font-semibold text-slate-600 block mb-1">{t("master.commerce.cpq.scratchMaxJobsLabel")}</label>
-                <input
-                  type="number"
-                  min={1}
+                <FormattedNumberInput
                   value={scratchJobs}
-                  onChange={(e) => setScratchJobs(Number(e.target.value || 0))}
+                  onChange={setScratchJobs}
                   className={inputClass}
                 />
                 <span className="text-[10px] text-indigo-700 mt-1 block font-semibold">
@@ -590,12 +670,9 @@ function CreatePlanInlineForm({ onCancel, onSuccess }: {
 
               <div>
                 <label className="text-[11px] font-semibold text-slate-600 block mb-1">{t("master.commerce.cpq.scratchYearlyCvLabel")}</label>
-                <input
-                  type="number"
-                  min={100}
-                  step={1000}
+                <FormattedNumberInput
                   value={scratchYearlyCv}
-                  onChange={(e) => setScratchYearlyCv(Number(e.target.value || 0))}
+                  onChange={setScratchYearlyCv}
                   className={inputClass}
                 />
                 <span className="text-[10px] text-indigo-700 mt-1 block font-semibold">
@@ -610,11 +687,9 @@ function CreatePlanInlineForm({ onCancel, onSuccess }: {
 
               <div>
                 <label className="text-[11px] font-semibold text-slate-600 block mb-1">{t("master.commerce.cpq.scratchYearlyAiLabel")}</label>
-                <input
-                  type="number"
-                  min={1}
+                <FormattedNumberInput
                   value={scratchYearlyAiHours}
-                  onChange={(e) => setScratchYearlyAiHours(Number(e.target.value || 0))}
+                  onChange={setScratchYearlyAiHours}
                   className={inputClass}
                 />
                 <span className="text-[10px] text-indigo-700 mt-1 block font-semibold">
@@ -629,12 +704,9 @@ function CreatePlanInlineForm({ onCancel, onSuccess }: {
 
               <div>
                 <label className="text-[11px] font-semibold text-slate-600 block mb-1">{t("master.commerce.cpq.scratchStorageLabel")}</label>
-                <input
-                  type="number"
-                  min={5}
-                  step={10}
+                <FormattedNumberInput
                   value={scratchStorage}
-                  onChange={(e) => setScratchStorage(Number(e.target.value || 0))}
+                  onChange={setScratchStorage}
                   className={inputClass}
                 />
                 <span className="text-[10px] text-indigo-700 mt-1 block font-semibold">
@@ -704,13 +776,11 @@ function CreatePlanInlineForm({ onCancel, onSuccess }: {
               <span className="text-[11px] text-slate-500">{t("master.commerce.cpq.discountScratchHint")}</span>
             </div>
             <div className="relative">
-              <input
-                type="number"
-                min={0}
-                step={500000}
+              <FormattedNumberInput
                 value={scratchDiscount}
-                onChange={(e) => setScratchDiscount(Number(e.target.value || 0))}
-                className={`${inputClass} text-base font-bold text-emerald-800`}
+                onChange={setScratchDiscount}
+                allowZero
+                className={`${inputClass} pr-14 text-base font-bold text-emerald-800`}
                 placeholder={t("master.commerce.cpq.discountPlaceholder")}
               />
               <div className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
@@ -1171,6 +1241,19 @@ export function B2bDealWizardPageContent() {
     }
   };
 
+  const onInvalid = (errors: Record<string, any>) => {
+    const firstKey = Object.keys(errors)[0];
+    const firstMessage = firstKey ? errors[firstKey]?.message : undefined;
+    toast.error(firstMessage || t("master.commerce.dealWizard.errors.createFailed"));
+    if (firstKey) {
+      const el = document.querySelector<HTMLElement>(`[name="${firstKey}"]`);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.focus?.();
+      }
+    }
+  };
+
   const inputClass = "w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-all focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20";
   const labelClass = "mb-1.5 block text-sm font-semibold text-slate-600";
 
@@ -1225,7 +1308,7 @@ export function B2bDealWizardPageContent() {
 
       <main className="mx-auto max-w-5xl">
           <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-10 shadow-xl shadow-slate-200/40">
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-10">
+            <form onSubmit={form.handleSubmit(onSubmit, onInvalid)} className="space-y-10">
 
               {/* API Error Alert */}
               {apiError && (

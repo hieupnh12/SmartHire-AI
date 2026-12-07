@@ -266,6 +266,32 @@ class RecruiterAnalyticsServiceTest {
         assertThat(insights.aiInterviews().completedSessions()).isEqualTo(2L);
     }
 
+    @Test
+    void returnsPipelineCandidatesForStageAndSlaModes() {
+        Job job = job(30L);
+        when(jobs.findWithOwnerById(30L)).thenReturn(Optional.of(job));
+        Instant now = Instant.now();
+        when(repository.findSlaAlertCandidates(eq(7L), eq(30L), any(), any(), eq("HUMAN_INTERVIEW")))
+                .thenReturn(List.<Object[]>of(new Object[]{
+                        44L, 30L, "Senior Backend Engineer", "Le Phuc Tien", "tien@test.com",
+                        "HUMAN_INTERVIEW", 1, 1800L, 1440L, new BigDecimal("72.5"),
+                        Timestamp.from(now.minus(5, ChronoUnit.DAYS)),
+                        Timestamp.from(now.minus(30, ChronoUnit.HOURS))
+                }));
+
+        PipelineCandidatesResponse res = service.pipelineCandidates(
+                new Filter(now.minus(30, ChronoUnit.DAYS), now, 30L),
+                "HUMAN_INTERVIEW",
+                "SLA");
+
+        assertThat(res.stageCode()).isEqualTo("HUMAN_INTERVIEW");
+        assertThat(res.mode()).isEqualTo("SLA");
+        assertThat(res.totalCount()).isEqualTo(1L);
+        assertThat(res.candidates()).hasSize(1);
+        assertThat(res.candidates().get(0).candidateName()).isEqualTo("Le Phuc Tien");
+        assertThat(res.candidates().get(0).slaOverdue()).isTrue();
+    }
+
     private static Job job(long id) {
         Job job = new Job();
         job.setId(id);

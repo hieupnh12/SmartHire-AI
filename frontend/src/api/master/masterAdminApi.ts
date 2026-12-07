@@ -46,6 +46,7 @@ export interface SubscriptionPlan {
   custom?: boolean;
   targetTenantId?: number | null;
   archived?: boolean;
+  superseded?: boolean;
   subscriberCount?: number;
 }
 
@@ -206,6 +207,7 @@ export const masterAdminApi = {
     payload: {
       targetTenantId: number;
       name?: string;
+      description?: string;
       priceYearly?: number;
       maxJobs?: number;
       maxCvParses?: number;

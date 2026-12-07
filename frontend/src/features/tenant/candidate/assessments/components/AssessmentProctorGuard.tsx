@@ -58,10 +58,11 @@ type Props = {
   session?: ProctorSession | null;
   children: ReactNode;
   onAutoSubmit: () => void;
+  isRecordingScreen?: boolean;
 };
 
 /** Client-side exam proctoring (fullscreen, tab, copy/paste, device tracks). */
-export function AssessmentProctorGuard({ submissionId, session = null, children, onAutoSubmit }: Props) {
+export function AssessmentProctorGuard({ submissionId, session = null, children, onAutoSubmit, isRecordingScreen = false }: Props) {
   const t = useT();
   const user = useAuthStore((state) => state.user);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -257,6 +258,12 @@ export function AssessmentProctorGuard({ submissionId, session = null, children,
         <span className={`size-2 rounded-full ${hasCamera ? faceDot : "bg-emerald-400"}`} />
         {hasCamera ? t(`candidate.assess.proctorGuard.face.${faceStatus}`) : t("candidate.assess.proctorGuard.fullscreenLabel")}
       </span>
+      {isRecordingScreen && (
+        <span className="inline-flex items-center gap-1 rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-300">
+          <span className="size-1.5 animate-pulse rounded-full bg-rose-400" />
+          REC
+        </span>
+      )}
       <span className="tabular-nums">
         {t("candidate.assess.proctorGuard.violationsPrefix")} <strong className="font-semibold text-rose-300">{violations}</strong>/{MAX_VIOLATIONS}
       </span>

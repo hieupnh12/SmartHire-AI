@@ -32,6 +32,7 @@ type BillingWorkspaceProps = {
   onCreatePlan: () => void;
   onEditPlan: (plan: SubscriptionPlan) => void;
   onTogglePlanStatus: (plan: SubscriptionPlan) => void;
+  togglingPlanId?: number | null;
   onSubscriptionAssigned?: () => Promise<void> | void;
 };
 
@@ -81,13 +82,63 @@ export function BillingWorkspace({
   onCreatePlan,
   onEditPlan,
   onTogglePlanStatus,
+  togglingPlanId = null,
   onSubscriptionAssigned,
 }: BillingWorkspaceProps) {
   const t = useT();
   const locale = useLocale();
+  const [planFilter, setPlanFilter] = useState<"ALL" | "ACTIVE" | "CUSTOM" | "ARCHIVED">("ALL");
+  const [planQuery, setPlanQuery] = useState("");
   const [allocationQuery, setAllocationQuery] = useState("");
   const [savedTenantId, setSavedTenantId] = useState<number | null>(null);
   const [assignments, setAssignments] = useState<Record<number, string>>(() => ({}));
+
+  const tenantNameById = useMemo(() => {
+    const map = new Map<number, string>();
+    tenants.forEach((tenant) => {
+      map.set(tenant.id, tenant.name);
+    });
+    return map;
+  }, [tenants]);
+
+  const planCounts = useMemo(() => {
+    let active = 0;
+    let custom = 0;
+    let archived = 0;
+    plans.forEach((plan) => {
+      const isArch = Boolean(plan.archived || plan.status === "ARCHIVED");
+      if (isArch) {
+        archived++;
+      } else {
+        active++;
+        if (plan.custom) custom++;
+      }
+    });
+    return { all: plans.length, active, custom, archived };
+  }, [plans]);
+
+  const filteredPlans = useMemo(() => {
+    const q = planQuery.trim().toLowerCase();
+    const list = plans.filter((plan) => {
+      const isArch = Boolean(plan.archived || plan.status === "ARCHIVED");
+      if (planFilter === "ACTIVE" && (isArch || plan.custom)) return false;
+      if (planFilter === "CUSTOM" && (isArch || !plan.custom)) return false;
+      if (planFilter === "ARCHIVED" && !isArch) return false;
+      if (!q) return true;
+      const tenantName = plan.targetTenantId ? (tenantNameById.get(plan.targetTenantId) ?? "") : "";
+      return `${plan.code} ${plan.name} ${plan.description ?? ""} ${tenantName}`.toLowerCase().includes(q);
+    });
+
+    return [...list].sort((a, b) => {
+      const aArch = a.archived || a.status === "ARCHIVED" ? 1 : 0;
+      const bArch = b.archived || b.status === "ARCHIVED" ? 1 : 0;
+      if (aArch !== bArch) return aArch - bArch;
+      const aCustom = a.custom ? 1 : 0;
+      const bCustom = b.custom ? 1 : 0;
+      if (aCustom !== bCustom) return aCustom - bCustom;
+      return (a.priceYearly ?? 0) - (b.priceYearly ?? 0);
+    });
+  }, [plans, planFilter, planQuery, tenantNameById]);
 
   const subscriptionByTenantId = useMemo(() => {
     const map = new Map<number, TenantSubscriptionInstance>();
@@ -131,17 +182,66 @@ export function BillingWorkspace({
       </HeaderActions>
 
       {view === "plans" && (
-        <section className="grid gap-5 lg:grid-cols-2 2xl:grid-cols-3">
-          {plans.map((plan) => (
-            <PlanCard
-              key={plan.id ?? plan.code}
-              plan={plan}
-              tenants={plan.subscriberCount ?? 0}
-              onEdit={() => onEditPlan(plan)}
-              onToggle={() => onTogglePlanStatus(plan)}
-            />
-          ))}
-        </section>
+        <div className="space-y-4">
+          <div className={cn(surface, "flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between")}>
+            <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label={t("master.commerce.billingWorkspace.planFilters.aria")}>
+              {(
+                [
+                  { id: "ALL", label: t("master.commerce.billingWorkspace.planFilters.all", { count: planCounts.all }) },
+                  { id: "ACTIVE", label: t("master.commerce.billingWorkspace.planFilters.active", { count: planCounts.active - planCounts.custom }) },
+                  { id: "CUSTOM", label: t("master.commerce.billingWorkspace.planFilters.custom", { count: planCounts.custom }) },
+                  { id: "ARCHIVED", label: t("master.commerce.billingWorkspace.planFilters.archived", { count: planCounts.archived }) },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={planFilter === tab.id}
+                  onClick={() => setPlanFilter(tab.id)}
+                  className={cn(
+                    "rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors",
+                    planFilter === tab.id
+                      ? "bg-blue-600 text-white shadow-2xs"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200/70"
+                  )}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+            <label className="relative block w-full sm:max-w-xs">
+              <span className="sr-only">{t("master.commerce.billingWorkspace.planFilters.searchSrOnly")}</span>
+              <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+              <input
+                value={planQuery}
+                onChange={(event) => setPlanQuery(event.target.value)}
+                placeholder={t("master.commerce.billingWorkspace.planFilters.searchPlaceholder")}
+                className="min-h-9 w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 text-xs text-slate-700 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-3 focus:ring-blue-100"
+              />
+            </label>
+          </div>
+
+          {filteredPlans.length === 0 ? (
+            <div className={cn(surface, "p-10 text-center text-sm text-slate-500")}>
+              {t("master.commerce.billingWorkspace.planFilters.empty")}
+            </div>
+          ) : (
+            <section className="grid gap-5 lg:grid-cols-2 2xl:grid-cols-3">
+              {filteredPlans.map((plan) => (
+                <PlanCard
+                  key={plan.id ?? plan.code}
+                  plan={plan}
+                  tenants={plan.subscriberCount ?? 0}
+                  targetTenantName={plan.targetTenantId ? tenantNameById.get(plan.targetTenantId) : undefined}
+                  isToggling={togglingPlanId !== null && togglingPlanId === plan.id}
+                  onEdit={() => onEditPlan(plan)}
+                  onToggle={() => onTogglePlanStatus(plan)}
+                />
+              ))}
+            </section>
+          )}
+        </div>
       )}
 
       {view === "allocations" && (
@@ -218,9 +318,13 @@ export function BillingWorkspace({
                       : tenant.status;
                   const subKnown =
                     subInstance?.status === "ACTIVE" ||
+                    subInstance?.status === "TRIAL" ||
+                    subInstance?.status === "PENDING" ||
                     subInstance?.status === "GRACE_PERIOD" ||
                     subInstance?.status === "PAST_DUE" ||
+                    subInstance?.status === "SUSPENDED" ||
                     subInstance?.status === "EXPIRED" ||
+                    subInstance?.status === "CANCELED" ||
                     subInstance?.status === "CANCELLED";
                   const availablePlans = plans
                     .filter(
@@ -352,14 +456,29 @@ export function BillingWorkspace({
   );
 }
 
-function PlanCard({ plan, tenants, onEdit, onToggle }: { plan: SubscriptionPlan; tenants: number; onEdit: () => void; onToggle: () => void }) {
+function PlanCard({
+  plan,
+  tenants,
+  targetTenantName,
+  isToggling,
+  onEdit,
+  onToggle,
+}: {
+  plan: SubscriptionPlan;
+  tenants: number;
+  targetTenantName?: string;
+  isToggling?: boolean;
+  onEdit: () => void;
+  onToggle: () => void;
+}) {
   const t = useT();
   const locale = useLocale();
   const displayPrice = plan.priceYearly
     ? `${formatNumber(plan.priceYearly, undefined, locale)}\u00A0₫`
     : "0\u00A0₫";
   const subscriberCount = plan.subscriberCount ?? tenants;
-  const isArchived = plan.archived || plan.status === "ARCHIVED";
+  const isArchived = Boolean(plan.archived || plan.status === "ARCHIVED");
+  const isSuperseded = Boolean(plan.superseded);
   return (
     <article className={cn(surface, "flex flex-col overflow-hidden", isArchived && "border-amber-200/80 bg-amber-50/10")}>
       <div className="border-b border-slate-100 p-6">
@@ -370,7 +489,8 @@ function PlanCard({ plan, tenants, onEdit, onToggle }: { plan: SubscriptionPlan;
               <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-700">v{plan.version ?? 1}</span>
               {plan.custom && (
                 <span className="rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-bold text-purple-700">
-                  {t("master.commerce.billingWorkspace.planCard.customBadge")} {plan.targetTenantId ? `#${plan.targetTenantId}` : ""}
+                  {t("master.commerce.billingWorkspace.planCard.customBadge")}
+                  {targetTenantName ? ` · ${targetTenantName}` : plan.targetTenantId ? ` #${plan.targetTenantId}` : ""}
                 </span>
               )}
             </div>
@@ -405,6 +525,8 @@ function PlanCard({ plan, tenants, onEdit, onToggle }: { plan: SubscriptionPlan;
         <PlanFeature text={plan.maxCvParses == null || plan.maxCvParses < 0 ? t("master.commerce.billingWorkspace.planCard.unlimitedCv") : plan.maxCvParses === 0 ? t("master.commerce.billingWorkspace.planCard.noCv") : t("master.commerce.billingWorkspace.planCard.limitedCv", { count: formatNumber(plan.maxCvParses, undefined, locale) })} />
         <PlanFeature text={plan.maxAiInterviewHours == null || plan.maxAiInterviewHours < 0 ? t("master.commerce.billingWorkspace.planCard.unlimitedAi") : plan.maxAiInterviewHours === 0 ? t("master.commerce.billingWorkspace.planCard.noAi") : t("master.commerce.billingWorkspace.planCard.limitedAi", { count: formatNumber(plan.maxAiInterviewHours, undefined, locale) })} />
         <PlanFeature text={plan.maxStorageGb == null || plan.maxStorageGb < 0 ? t("master.commerce.billingWorkspace.planCard.unlimitedStorage") : plan.maxStorageGb === 0 ? t("master.commerce.billingWorkspace.planCard.noStorage") : t("master.commerce.billingWorkspace.planCard.limitedStorage", { count: formatNumber(plan.maxStorageGb, undefined, locale) })} />
+        <PlanFeature text={plan.maxProctoringHours == null || plan.maxProctoringHours < 0 ? t("master.commerce.billingWorkspace.planCard.unlimitedProctoring") : plan.maxProctoringHours === 0 ? t("master.commerce.billingWorkspace.planCard.noProctoring") : t("master.commerce.billingWorkspace.planCard.limitedProctoring", { count: formatNumber(plan.maxProctoringHours, undefined, locale) })} />
+        <PlanFeature text={plan.videoRetentionDays == null || plan.videoRetentionDays < 0 ? t("master.commerce.billingWorkspace.planCard.unlimitedVideo") : plan.videoRetentionDays === 0 ? t("master.commerce.billingWorkspace.planCard.noVideo") : t("master.commerce.billingWorkspace.planCard.limitedVideo", { count: formatNumber(plan.videoRetentionDays, undefined, locale) })} />
         <div className="flex items-center justify-between border-t border-slate-100 pt-4 text-xs">
           <span className="text-slate-500">{t("master.commerce.billingWorkspace.planCard.referencingContracts")}</span>
           <strong className="text-slate-900">{subscriberCount}</strong>
@@ -412,10 +534,32 @@ function PlanCard({ plan, tenants, onEdit, onToggle }: { plan: SubscriptionPlan;
       </div>
       <div className="grid grid-cols-2 gap-2 border-t border-slate-100 p-4">
         <button type="button" onClick={onEdit} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-blue-50 text-sm font-semibold text-blue-700 hover:bg-blue-100">
-          <SlidersHorizontal className="size-4" />{subscriberCount > 0 ? t("master.commerce.billingWorkspace.planCard.cloneBtn") : t("master.commerce.billingWorkspace.planCard.editBtn")}
+          <SlidersHorizontal className="size-4" />
+          {isSuperseded || isArchived
+            ? t("master.commerce.billingWorkspace.planCard.cloneOnlyBtn")
+            : subscriberCount > 0
+            ? t("master.commerce.billingWorkspace.planCard.cloneBtn")
+            : t("master.commerce.billingWorkspace.planCard.editBtn")}
         </button>
-        <button type="button" onClick={onToggle} className="min-h-10 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-600 hover:bg-slate-50">
-          {plan.status === "ACTIVE" ? t("master.commerce.billingWorkspace.planCard.archiveBtn") : t("master.commerce.billingWorkspace.planCard.reactivateBtn")}
+        <button
+          type="button"
+          disabled={isSuperseded || isToggling}
+          title={isSuperseded ? t("master.commerce.billingWorkspace.planCard.supersededTooltip") : undefined}
+          onClick={onToggle}
+          className={cn(
+            "min-h-10 rounded-xl border px-3 text-sm font-semibold transition-colors",
+            isSuperseded || isToggling
+              ? "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400"
+              : "border-slate-200 text-slate-600 hover:bg-slate-50"
+          )}
+        >
+          {isToggling
+            ? t("master.commerce.common.processing")
+            : isSuperseded
+            ? t("master.commerce.billingWorkspace.planCard.supersededBtn")
+            : !isArchived
+            ? t("master.commerce.billingWorkspace.planCard.archiveBtn")
+            : t("master.commerce.billingWorkspace.planCard.reactivateBtn")}
         </button>
       </div>
     </article>

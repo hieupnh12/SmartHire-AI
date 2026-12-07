@@ -487,4 +487,133 @@ class TwoTierSubscriptionArchitectureTest {
         assertThat(pastDueOverGrace.getStatus()).isEqualTo("SUSPENDED");
         verify(lifecycleService).notifySubscriptionsByIds(java.util.List.of(601L, 602L));
     }
+
+    @Test
+    void tier1SupersededAndArchivedPlan_BlocksVersionUpdateAndReactivation() {
+        SubscriptionPlan archivedSupersededV1 = SubscriptionPlan.builder()
+                .id(2L)
+                .code("PRO_V1_2")
+                .name("Professional")
+                .version(1)
+                .status("ARCHIVED")
+                .archived(true)
+                .custom(false)
+                .build();
+
+        when(planRepository.findById(2L)).thenReturn(Optional.of(archivedSupersededV1));
+        when(planRepository.existsByParentPlanIdAndVersionGreaterThan(2L, 1)).thenReturn(true);
+
+        UpdateSubscriptionPlanRequest req = UpdateSubscriptionPlanRequest.builder()
+                .name("Professional V2")
+                .priceYearly(BigDecimal.valueOf(50_000_000L))
+                .maxJobs(10)
+                .maxCvParses(500)
+                .build();
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> masterSubscriptionService.updatePlan(2L, req))
+                .isInstanceOf(BusinessException.class)
+                .extracting("code")
+                .isEqualTo("PLAN_SUPERSEDED");
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> masterSubscriptionService.updatePlanStatus(2L, "ACTIVE"))
+                .isInstanceOf(BusinessException.class)
+                .extracting("code")
+                .isEqualTo("PLAN_SUPERSEDED");
+
+        // Manually archived (not superseded) plan still cannot be updated in-place until reactivated
+        SubscriptionPlan manuallyArchived = SubscriptionPlan.builder()
+                .id(3L)
+                .code("LEGACY")
+                .name("Legacy")
+                .version(1)
+                .status("ARCHIVED")
+                .archived(true)
+                .build();
+        when(planRepository.findById(3L)).thenReturn(Optional.of(manuallyArchived));
+        when(planRepository.existsByParentPlanIdAndVersionGreaterThan(3L, 1)).thenReturn(false);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> masterSubscriptionService.updatePlan(3L, req))
+                .isInstanceOf(BusinessException.class)
+                .extracting("code")
+                .isEqualTo("PLAN_ARCHIVED_IMMUTABLE");
+    }
+
+    @Test
+    void tier1CloneCustomPlan_SupportsUnlimitedOverrideAndValidatesCodeLengthAndDeletedTenant() {
+        SubscriptionPlan longCodeTemplate = SubscriptionPlan.builder()
+                .id(5L)
+                .code("ENTERPRISE_ULTRA_LONG_TEMPLATE_CODE_FOR_TESTING_MAX_LENGTH_12345")
+                .name("Enterprise")
+                .version(1)
+                .priceYearly(BigDecimal.valueOf(120_000_000L))
+                .maxJobs(20)
+                .maxCvParses(1000)
+                .maxAiInterviewHours(10)
+                .maxStorageGb(50)
+                .maxProctoringHours(10)
+                .videoRetentionDays(30)
+                .status("ACTIVE")
+                .build();
+
+        TenantInfo activeTenant = new TenantInfo();
+        activeTenant.setId(50L);
+        activeTenant.setCode("very-long-enterprise-tenant-code-2026");
+        activeTenant.setName("Long Corp");
+        activeTenant.setDeleted(false);
+
+        TenantInfo deletedTenant = new TenantInfo();
+        deletedTenant.setId(51L);
+        deletedTenant.setCode("deleted-corp");
+        deletedTenant.setName("Deleted Corp");
+        deletedTenant.setDeleted(true);
+
+        when(planRepository.findById(5L)).thenReturn(Optional.of(longCodeTemplate));
+        when(tenantInfoRepository.findById(50L)).thenReturn(Optional.of(activeTenant));
+        when(tenantInfoRepository.findById(51L)).thenReturn(Optional.of(deletedTenant));
+        when(planRepository.findByCode(any())).thenReturn(Optional.empty());
+        when(planRepository.save(any(SubscriptionPlan.class))).thenAnswer(inv -> {
+            SubscriptionPlan saved = inv.getArgument(0);
+            saved.setId(200L);
+            return saved;
+        });
+
+        // 1. Soft-deleted tenant is rejected
+        CloneCustomPlanRequest deletedReq = CloneCustomPlanRequest.builder()
+                .targetTenantId(51L)
+                .activateImmediately(false)
+                .build();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> masterSubscriptionService.cloneCustomPlanForTenant(5L, deletedReq))
+                .isInstanceOf(BusinessException.class)
+                .extracting("code")
+                .isEqualTo("TENANT_DELETED");
+
+        // 2. Duplicate explicit customCode is rejected
+        when(planRepository.findByCode("EXISTING_CODE")).thenReturn(Optional.of(longCodeTemplate));
+        CloneCustomPlanRequest dupCodeReq = CloneCustomPlanRequest.builder()
+                .targetTenantId(50L)
+                .customCode("EXISTING_CODE")
+                .activateImmediately(false)
+                .build();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> masterSubscriptionService.cloneCustomPlanForTenant(5L, dupCodeReq))
+                .isInstanceOf(BusinessException.class)
+                .extracting("code")
+                .isEqualTo("PLAN_CODE_EXISTS");
+
+        // 3. -1 overrides template's limited quotas to Unlimited (null) & generated code <= 64 chars
+        CloneCustomPlanRequest unlimitedReq = CloneCustomPlanRequest.builder()
+                .targetTenantId(50L)
+                .maxAiInterviewHours(-1)
+                .maxStorageGb(-1)
+                .maxProctoringHours(-1)
+                .videoRetentionDays(-1)
+                .activateImmediately(false)
+                .build();
+        SubscriptionPlanResponse res = masterSubscriptionService.cloneCustomPlanForTenant(5L, unlimitedReq);
+
+        assertThat(res.getCode().length()).isLessThanOrEqualTo(64);
+        assertThat(res.getMaxAiInterviewHours()).isNull();
+        assertThat(res.getMaxStorageGb()).isNull();
+        assertThat(res.getMaxProctoringHours()).isNull();
+        assertThat(res.getVideoRetentionDays()).isNull();
+    }
 }

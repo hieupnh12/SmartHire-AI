@@ -511,10 +511,10 @@ class AssessmentFlowTest {
     }
 
     @Test
-    void assessmentGenerationAndAccessRequirePassedAiInterview() {
+    void assessmentGenerationAndAccessWorkWithoutAiInterviewAndRequireCvPass() {
         var config = generationConfig(true);
         generation.saveConfig(jobId, config);
-        long unpassedApp = tx.execute(status -> {
+        long cvPassedApp = tx.execute(status -> {
             var other = em.createQuery("select c from Candidate c where c.email = :email", Candidate.class)
                     .setParameter("email", otherEmail).getSingleResult();
             Application app = new Application();
@@ -526,22 +526,15 @@ class AssessmentFlowTest {
             em.flush();
             return app.getId();
         });
-        assertThat(generation.pending()).doesNotContain(unpassedApp);
-        assertThat(generation.generateForApplication(unpassedApp)).isFalse();
-        assertThatThrownBy(() -> generation.generateForApplicationExplicit(jobId, unpassedApp))
-                .isInstanceOfSatisfying(BusinessException.class, ex -> assertThat(ex.getCode()).isEqualTo("AI_INTERVIEW_NOT_PASSED"));
+        assertThat(generation.pending()).contains(cvPassedApp);
+        assertThat(generation.generateForApplication(cvPassedApp)).isTrue();
 
-        long testId = draft();
-        questions.create(testId, question("One", 5, 0));
-        questions.publish(testId);
-        tx.executeWithoutResult(status -> em.find(JobTest.class, testId)
-                .setAssignedApplication(em.find(Application.class, unpassedApp)));
         login(otherEmail, "CANDIDATE");
-        assertThat(submissions.available(unpassedApp)).isEmpty();
-        assertThatThrownBy(() -> submissions.prepare(testId, new StartSubmissionRequest(unpassedApp)))
-                .isInstanceOfSatisfying(BusinessException.class, ex -> assertThat(ex.getCode()).isEqualTo("AI_INTERVIEW_NOT_PASSED"));
-        assertThatThrownBy(() -> submissions.start(testId, new StartSubmissionRequest(unpassedApp)))
-                .isInstanceOfSatisfying(BusinessException.class, ex -> assertThat(ex.getCode()).isEqualTo("AI_INTERVIEW_NOT_PASSED"));
+        var available = submissions.available(cvPassedApp);
+        assertThat(available).isNotEmpty();
+        long generatedTestId = available.getFirst().id();
+        assertThat(submissions.prepare(generatedTestId, new StartSubmissionRequest(cvPassedApp)).testId()).isEqualTo(generatedTestId);
+        assertThat(submissions.start(generatedTestId, new StartSubmissionRequest(cvPassedApp)).testId()).isEqualTo(generatedTestId);
     }
 
     @Test

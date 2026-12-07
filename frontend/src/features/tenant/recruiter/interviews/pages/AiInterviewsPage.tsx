@@ -18,7 +18,6 @@ import {
   Copy,
   Download,
   Eye,
-  FileText,
   Filter,
   History,
   Inbox,
@@ -30,7 +29,6 @@ import {
   Search,
   SlidersHorizontal,
   Sparkles,
-  Tag,
   Type,
   Upload,
   Verified,
@@ -411,8 +409,28 @@ export function AiInterviewsPage() {
     setExpandedCandidates((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const openSessionDetail = (interviewId: number) => {
-    navigate(`/recruiter/jobs/${job.id}/ai-interviews/${interviewId}`, {
+  const openSessionDetail = (interviewId: number, target?: "questions" | "transcript" | "overview" | "auto") => {
+    let sectionParam = "";
+    if (target === "questions") {
+      sectionParam = "?section=questions&from=sessions";
+    } else if (target === "transcript") {
+      sectionParam = "?section=transcript&from=sessions";
+    } else if (target === "overview") {
+      sectionParam = `?section=overview&from=${activeSubNavTab}`;
+    } else if (target === "auto") {
+      const match = rows.find((r) => r.id === interviewId);
+      if (match && ["CREATED", "QUESTIONS_READY", "GENERATING"].includes(match.status)) {
+        sectionParam = "?section=questions&from=sessions";
+      } else if (match && match.status === "IN_PROGRESS") {
+        sectionParam = "?section=transcript&from=sessions";
+      } else {
+        sectionParam = `?section=overview&from=${activeSubNavTab}`;
+      }
+    } else {
+      sectionParam = `?from=${activeSubNavTab}`;
+    }
+
+    navigate(`/recruiter/jobs/${job.id}/ai-interviews/${interviewId}${sectionParam}`, {
       state: { backSearch: location.search },
     });
   };
@@ -994,7 +1012,7 @@ export function AiInterviewsPage() {
 
                             <button
                               type="button"
-                              onClick={() => openSessionDetail(latest.id)}
+                              onClick={() => openSessionDetail(latest.id, "overview")}
                               className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:border-[var(--color-primary)]/40 hover:bg-[var(--color-primary-subtle)] transition-all cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                             >
                               <Eye className="size-3.5 text-[var(--color-primary)]" />
@@ -1041,8 +1059,8 @@ export function AiInterviewsPage() {
                                     </span>
                                     <div>
                                       <div className="flex items-center gap-2">
-                                        <span className="font-mono text-xs font-bold text-slate-900 dark:text-slate-100">
-                                          {t("recruiter.interviews.ai.sessions.sessionLabel", { id: attempt.id })}
+                                        <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                                          Lần {group.attempts.length - index}
                                         </span>
                                         {isLatest && (
                                           <span className="rounded-full bg-[var(--color-primary-soft)] border border-[var(--color-primary)]/25 px-2 py-0.2 text-[10px] font-bold text-[var(--color-primary-hover)]">
@@ -1070,7 +1088,7 @@ export function AiInterviewsPage() {
                                     )}
                                     <button
                                       type="button"
-                                      onClick={() => openSessionDetail(attempt.id)}
+                                      onClick={() => openSessionDetail(attempt.id, "overview")}
                                       className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:border-[var(--color-primary)]/40 hover:bg-[var(--color-primary-subtle)] transition-all cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                                     >
                                       <Eye className="size-3 text-[var(--color-primary)]" />
@@ -1642,28 +1660,25 @@ export function AiInterviewsPage() {
                                   : "hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
                               )}
                             >
-                              <td className="w-10 px-3 py-3 text-center">
+                              <td className="w-10 px-3 py-2 text-center">
                                 <input
                                   type="checkbox"
-                                  className="size-4 cursor-pointer accent-[var(--color-primary)] rounded"
+                                  className="size-3.5 cursor-pointer accent-[var(--color-primary)] rounded"
                                   checked={isRowSelected}
                                   onChange={() => toggleOne(row.id)}
                                   aria-label={t("recruiter.interviews.ai.sessions.selectSessionAria", { id: row.id })}
                                 />
                               </td>
-                              <td className="px-4 py-3">
-                                <div className="flex flex-col gap-0.5">
+                              <td className="px-4 py-2">
+                                <div className="flex flex-col">
                                   <button
                                     type="button"
-                                    onClick={() => openSessionDetail(row.id)}
-                                    className="text-left text-sm font-semibold tracking-tight text-slate-900 hover:text-[var(--color-primary)] dark:text-slate-100 transition-colors cursor-pointer"
+                                    onClick={() => openSessionDetail(row.id, "auto")}
+                                    className="text-left text-xs font-semibold tracking-tight text-slate-900 hover:text-[var(--color-primary)] dark:text-slate-100 transition-colors cursor-pointer"
                                   >
                                     {t("recruiter.interviews.ai.sessions.sessionTitle", { jobTitle: job.title })}
                                   </button>
-                                  <div className="flex items-center gap-1.5 font-mono text-[11px] text-slate-400 dark:text-slate-500">
-                                    <Tag className="size-3" aria-hidden="true" />
-                                    <span>#AI-{row.id}</span>
-                                    <span>•</span>
+                                  <div className="flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
                                     <span>
                                       {t("recruiter.interviews.ai.sessions.passingThresholdMeta", {
                                         score: row.passingScore ?? "—",
@@ -1672,9 +1687,9 @@ export function AiInterviewsPage() {
                                   </div>
                                 </div>
                               </td>
-                              <td className="px-4 py-3">
-                                <div className="flex items-center gap-2.5">
-                                  <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-primary-soft)] text-xs font-bold text-[var(--color-primary-hover)] border border-[var(--color-primary)]/25 shadow-2xs">
+                              <td className="px-4 py-2">
+                                <div className="flex items-center gap-2">
+                                  <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[var(--color-primary-soft)] text-[10px] font-bold text-[var(--color-primary-hover)] border border-[var(--color-primary)]/25 shadow-2xs">
                                     {initials(name)}
                                   </div>
                                   <div className="flex flex-col min-w-0">
@@ -1684,14 +1699,10 @@ export function AiInterviewsPage() {
                                     <span className="text-[11px] text-slate-400 dark:text-slate-500 truncate">
                                       {row.application?.candidateEmail ?? "—"}
                                     </span>
-                                    <span className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--color-primary-hover)]">
-                                      <FileText className="size-2.5" aria-hidden="true" />
-                                      {t("recruiter.interviews.ai.sessions.applicationTag", { id: row.applicationId })}
-                                    </span>
                                   </div>
                                 </div>
                               </td>
-                              <td className="px-4 py-3">
+                              <td className="px-4 py-2">
                                 <div className="flex flex-col">
                                   <span className="font-medium text-xs text-slate-800 dark:text-slate-200">
                                     {row.application?.jobTitle ?? job.title}
@@ -1702,45 +1713,45 @@ export function AiInterviewsPage() {
                                   </span>
                                 </div>
                               </td>
-                              <td className="px-4 py-3">
-                                <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                                  <Type className="size-3 text-slate-400" aria-hidden="true" />
+                              <td className="px-4 py-2">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                                  <Type className="size-2.5 text-slate-400" aria-hidden="true" />
                                   {t("recruiter.interviews.ai.sessions.formatText")}
                                 </span>
                               </td>
-                              <td className="px-4 py-3">
+                              <td className="px-4 py-2">
                                 <div className="flex flex-col">
                                   <span className="text-xs font-medium text-slate-800 dark:text-slate-200">{schedule.label}</span>
                                   <span className="text-[10px] text-slate-400 dark:text-slate-500">{schedule.hint}</span>
                                 </div>
                               </td>
-                              <td className="px-4 py-3">
+                              <td className="px-4 py-2">
                                 <AiStatusBadge status={row.status} />
                               </td>
-                              <td className="px-4 py-3">
+                              <td className="px-4 py-2">
                                 <ScoreCell row={row} />
                               </td>
-                              <td className="px-4 py-3 text-right">
+                              <td className="px-4 py-2 text-right">
                                 <div className="relative flex items-center justify-end gap-1.5">
                                   <button
                                     type="button"
-                                    onClick={() => openSessionDetail(row.id)}
-                                    className="inline-flex h-8 items-center gap-1 rounded-xl bg-[var(--color-primary-soft)] px-2.5 text-xs font-semibold text-[var(--color-primary-hover)] hover:bg-[var(--color-primary-subtle)] transition-colors cursor-pointer"
+                                    onClick={() => openSessionDetail(row.id, "auto")}
+                                    className="inline-flex h-7 items-center gap-1 rounded-lg bg-[var(--color-primary-soft)] px-2.5 text-xs font-semibold text-[var(--color-primary-hover)] hover:bg-[var(--color-primary-subtle)] transition-colors cursor-pointer"
                                   >
                                     <span>
                                       {row.status === "SCORED" || row.status === "PASSED" || row.status === "FAILED"
                                         ? t("recruiter.interviews.ai.sessions.viewFeedback")
                                         : t("recruiter.interviews.ai.sessions.viewDetails")}
                                     </span>
-                                    <ArrowRight className="size-3.5" aria-hidden="true" />
+                                    <ArrowRight className="size-3" aria-hidden="true" />
                                   </button>
                                   <button
                                     type="button"
-                                    className="flex size-8 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                                    className="flex size-7 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 transition-colors cursor-pointer"
                                     aria-label={t("recruiter.interviews.ai.sessions.moreActionsAria")}
                                     onClick={() => setMenuId(menuId === row.id ? null : row.id)}
                                   >
-                                    <MoreVertical className="size-4" aria-hidden="true" />
+                                    <MoreVertical className="size-3.5" aria-hidden="true" />
                                   </button>
                                   <ActionMenu
                                     open={menuId === row.id}
@@ -1750,7 +1761,7 @@ export function AiInterviewsPage() {
                                         label: t("recruiter.interviews.ai.sessions.copySessionCode"),
                                         icon: Copy,
                                         onClick: () => {
-                                          void navigator.clipboard.writeText(`AI-${row.id}`);
+                                          void navigator.clipboard.writeText(String(row.id));
                                           toast.success(t("recruiter.interviews.ai.sessions.copiedSessionCodeToast"));
                                         },
                                       },

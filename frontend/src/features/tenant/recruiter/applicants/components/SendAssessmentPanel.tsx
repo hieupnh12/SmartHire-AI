@@ -48,8 +48,7 @@ export function SendAssessmentPanel({ detail, onSent }: { detail: ApplicationDet
   });
 
   const isAssigned = selected?.assignedApplicationId === detail.id;
-  const aiInterviewPassed = detail.rounds?.aiInterview?.passed === true;
-  const canSend = detail.status === "ASSESSMENT" && aiInterviewPassed;
+  const canSend = detail.status === "ASSESSMENT" && !detail.archived && !detail.withdrawnAt;
 
   return (
     <div className="space-y-3 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-container-low)] p-4">

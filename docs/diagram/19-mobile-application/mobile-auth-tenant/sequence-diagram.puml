@@ -1,0 +1,76 @@
+@startuml
+skinparam dpi 300
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam roundcorner 6
+skinparam defaultFontName "Arial"
+skinparam defaultFontSize 11
+
+hide footbox
+
+actor "Candidate" as Cand #E2E8F0
+boundary "TenantSelect &\nLogin Screen" as UI #E2E8F0
+control "AuthStore &\nSecureStorage" as Store #E2E8F0
+control "MobileApiClient\n(Interceptor)" as Client #E2E8F0
+control "Backend API\n(Spring Boot)" as API #E2E8F0
+
+== 1. Workspace Selection & Login ==
+
+Cand -> UI : 1: Enter workspace code & credentials
+activate UI
+UI -> Client : 2: GET /api/v1/public/tenants/{code}
+activate Client
+Client -> API : 3: Validate tenant status
+activate API
+API --> Client : 4: 200 OK (TenantInfo: ACTIVE)
+deactivate API
+Client --> UI : 5: Workspace verified
+deactivate Client
+
+UI -> Client : 6: POST /api/v1/tenant/auth/login\n[Header: X-Tenant-ID: code]
+activate Client
+Client -> API : 7: Authenticate candidate
+activate API
+alt #FFF5F5 Invalid credentials or inactive tenant
+    API --> Client : 8: 401 / 403 Error
+    Client --> UI : 9: Return error message
+    UI --> Cand : 10: Show login error
+else #F0FFF4 Login successful
+    API --> Client : 11: 200 OK (accessToken, refreshToken, user)
+    deactivate API
+    Client --> UI : 12: Return tokens
+    deactivate Client
+    UI -> Store : 13: Save tokens & tenantCode in SecureStorage
+    activate Store
+    Store --> UI : 14: Session persisted
+    deactivate Store
+    UI --> Cand : 15: Navigate to Mobile Home
+end
+deactivate UI
+
+== 2. Automatic Token Refresh on 401 ==
+
+Client -> API : 16: Protected API call [Bearer accessToken, X-Tenant-ID]
+activate Client
+activate API
+API --> Client : 17: 401 Unauthorized (Token expired)
+deactivate API
+Client -> Store : 18: Read refreshToken from SecureStorage
+activate Store
+Store --> Client : 19: Return refreshToken
+deactivate Store
+Client -> API : 20: POST /api/v1/tenant/auth/refresh
+activate API
+alt #F0FFF4 Refresh succeeds
+    API --> Client : 21: 200 OK (new accessToken, refreshToken)
+    Client -> Store : 22: Update tokens in SecureStorage
+    Client -> API : 23: Retry original request with new token
+    API --> Client : 24: 200 OK
+else #FFF5F5 Refresh token expired
+    API --> Client : 25: 401 Unauthorized
+    deactivate API
+    Client -> Store : 26: clearAll() & redirect to Login
+end
+deactivate Client
+@enduml
+

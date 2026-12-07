@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { aiInterviewApi } from "@/api/tenant/aiInterviewApi";
-import { formatDateTime, useLocale, useT, type TranslateFn } from "@/i18n";
+import { useT, type TranslateFn } from "@/i18n";
 import { getApiErrorMessage } from "@/lib/axios";
 import type {
   AiInterview,
@@ -228,7 +228,6 @@ export function CandidateAiInterviewTab({
   preview = false,
 }: Props) {
   const t = useT();
-  const locale = useLocale();
   const previewInterview = useMemo(() => (preview ? getPreviewAiInterview(t) : null), [preview, t]);
 
   // If interviewId is NOT passed, query the AI interviews list for this application
@@ -372,10 +371,7 @@ export function CandidateAiInterviewTab({
                 )}
               </div>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                {interview.jobTitle || t("recruiter.screening.aiInterview.fallbackJobTitle")} ·{" "}
-                {t("recruiter.screening.aiInterview.startedAt", {
-                  time: interview.startedAt ? formatDateTime(interview.startedAt, undefined, locale) : "—",
-                })}
+                {t("recruiter.screening.aiInterview.candidateMeta", { name: candidateName || "—" })}
               </p>
             </div>
           </div>

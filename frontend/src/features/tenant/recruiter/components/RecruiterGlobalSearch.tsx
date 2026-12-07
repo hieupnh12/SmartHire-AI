@@ -1,10 +1,12 @@
 import {
+  useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
+import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
@@ -18,6 +20,7 @@ import {
   CornerDownLeft,
   FileText,
   HelpCircle,
+  KeyRound,
   Layers,
   Loader2,
   PencilLine,
@@ -73,6 +76,8 @@ export function RecruiterGlobalSearch() {
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const portalInputRef = useRef<HTMLInputElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -80,6 +85,28 @@ export function RecruiterGlobalSearch() {
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [anchorRect, setAnchorRect] = useState<{ top: number; left: number; width: number } | null>(null);
+
+  const measureAnchor = useCallback(() => {
+    const el = containerRef.current;
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return null;
+    const next = { top: rect.top, left: rect.left, width: rect.width };
+    setAnchorRect(next);
+    return next;
+  }, []);
+
+  const openPalette = useCallback(() => {
+    measureAnchor();
+    setIsOpen(true);
+  }, [measureAnchor]);
+
+  const closePalette = useCallback(() => {
+    setIsOpen(false);
+    portalInputRef.current?.blur();
+    inputRef.current?.blur();
+  }, []);
 
   const trimmedQuery = query.trim();
 
@@ -121,37 +148,54 @@ export function RecruiterGlobalSearch() {
     setQuery("");
   }, [location.pathname, location.search]);
 
-  // Close on click outside
+  // Close on click outside & track anchor position while open
   useEffect(() => {
     if (!isOpen) return;
+    measureAnchor();
+    const raf = window.requestAnimationFrame(() => {
+      const el = portalInputRef.current;
+      if (el) {
+        el.focus();
+        const len = el.value.length;
+        el.setSelectionRange(len, len);
+      }
+    });
     const handlePointerDown = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
+      const target = event.target as Node;
+      if (
+        !containerRef.current?.contains(target) &&
+        !overlayRef.current?.contains(target)
+      ) {
+        closePalette();
       }
     };
+    const handleResize = () => measureAnchor();
     document.addEventListener("mousedown", handlePointerDown);
-    return () => document.removeEventListener("mousedown", handlePointerDown);
-  }, [isOpen]);
+    window.addEventListener("resize", handleResize);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      document.removeEventListener("mousedown", handlePointerDown);
+      window.removeEventListener("resize", handleResize);
+    };
+  }, [isOpen, measureAnchor, closePalette]);
 
   // Global hotkey: Cmd+K / Ctrl+K or "/"
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        inputRef.current?.focus();
-        setIsOpen(true);
+        openPalette();
       } else if (
         e.key === "/" &&
         !["INPUT", "TEXTAREA", "SELECT"].includes((e.target as HTMLElement)?.tagName)
       ) {
         e.preventDefault();
-        inputRef.current?.focus();
-        setIsOpen(true);
+        openPalette();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [openPalette]);
 
   const shouldFetchEntities = isOpen && !!accessToken && debouncedQuery.length >= 1;
 
@@ -426,6 +470,16 @@ export function RecruiterGlobalSearch() {
         keywords: "cai dat thong bao notification settings chuong gmail email nhac lich",
         icon: Settings,
       },
+      {
+        id: "nav-account-security",
+        category: "navigation",
+        section: "global",
+        title: "Tài khoản & Đổi mật khẩu",
+        subtitle: "Xem thông tin tài khoản và cập nhật mật khẩu đăng nhập",
+        to: "/recruiter/account",
+        keywords: "tai khoan bao mat doi mat khau password account security ca nhan",
+        icon: KeyRound,
+      },
       // Job-scoped navigation items (routed to latest job if available)
       {
         id: "nav-cv-screening",
@@ -618,8 +672,7 @@ export function RecruiterGlobalSearch() {
 
   const handleSelect = (item: RecruiterSearchItem) => {
     navigate(item.to);
-    setIsOpen(false);
-    inputRef.current?.blur();
+    closePalette();
   };
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
@@ -628,7 +681,7 @@ export function RecruiterGlobalSearch() {
     if (event.key === "ArrowDown") {
       event.preventDefault();
       if (!isOpen) {
-        setIsOpen(true);
+        openPalette();
         return;
       }
       if (total > 0) {
@@ -637,7 +690,7 @@ export function RecruiterGlobalSearch() {
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
       if (!isOpen) {
-        setIsOpen(true);
+        openPalette();
         return;
       }
       if (total > 0) {
@@ -650,78 +703,114 @@ export function RecruiterGlobalSearch() {
       }
     } else if (event.key === "Escape") {
       event.preventDefault();
-      setIsOpen(false);
-      inputRef.current?.blur();
+      closePalette();
     }
   };
 
+  const renderInputBar = (activeMode: boolean) => (
+    <div className="relative">
+      <Search
+        className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400"
+        aria-hidden="true"
+      />
+      <input
+        ref={activeMode ? portalInputRef : inputRef}
+        type="search"
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          if (!isOpen) openPalette();
+        }}
+        onFocus={() => {
+          if (!activeMode) openPalette();
+        }}
+        onKeyDown={handleKeyDown}
+        placeholder="Tìm ứng viên, việc làm, tính năng... (Ctrl + K)"
+        aria-label="Tìm kiếm toàn hệ thống"
+        aria-expanded={isOpen}
+        aria-autocomplete="list"
+        className={cn(
+          "min-h-10 w-full rounded-xl border border-[var(--color-border-default)] py-1.5 pl-10 pr-24 text-sm text-[var(--color-on-surface)] outline-none transition-all placeholder:text-slate-400 [&::-webkit-search-cancel-button]:hidden",
+          activeMode
+            ? "border-brand-primary bg-white shadow-xl shadow-slate-900/15 ring-2 ring-brand-primary/20"
+            : "bg-[var(--color-surface-alt)] focus:border-brand-primary focus:bg-white focus:ring-2 focus:ring-brand-primary/15",
+        )}
+      />
+      <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1.5">
+        {isLoading && (
+          <Loader2 className="size-3.5 animate-spin text-brand-primary" aria-hidden="true" />
+        )}
+        {query && (
+          <button
+            type="button"
+            onClick={() => {
+              setQuery("");
+              (activeMode ? portalInputRef.current : inputRef.current)?.focus();
+            }}
+            className="grid size-5 place-items-center rounded-full text-slate-400 hover:bg-slate-200 hover:text-slate-600"
+            aria-label="Xoá tìm kiếm"
+          >
+            <X className="size-3" />
+          </button>
+        )}
+        <kbd className="hidden sm:inline-flex items-center gap-0.5 rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 shadow-2xs">
+          ⌘K
+        </kbd>
+      </div>
+    </div>
+  );
+
   return (
     <div ref={containerRef} className="relative mx-auto hidden min-w-0 max-w-xl flex-1 md:block">
-      {/* Search Input Bar */}
-      <div className="relative">
-        <Search
-          className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400"
-          aria-hidden="true"
-        />
-        <input
-          ref={inputRef}
-          type="search"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            if (!isOpen) setIsOpen(true);
-          }}
-          onFocus={() => setIsOpen(true)}
-          onKeyDown={handleKeyDown}
-          placeholder="Tìm ứng viên, việc làm, tính năng... (Ctrl + K)"
-          aria-label="Tìm kiếm toàn hệ thống"
-          aria-expanded={isOpen}
-          aria-autocomplete="list"
-          className="min-h-10 w-full rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-alt)] py-1.5 pl-10 pr-24 text-sm text-[var(--color-on-surface)] outline-none transition-all placeholder:text-slate-400 focus:border-brand-primary focus:bg-white focus:ring-2 focus:ring-brand-primary/15"
-        />
-        <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1.5">
-          {isLoading && (
-            <Loader2 className="size-3.5 animate-spin text-brand-primary" aria-hidden="true" />
-          )}
-          {query && (
-            <button
-              type="button"
-              onClick={() => {
-                setQuery("");
-                inputRef.current?.focus();
-              }}
-              className="grid size-5 place-items-center rounded-full text-slate-400 hover:bg-slate-200 hover:text-slate-600"
-              aria-label="Xoá tìm kiếm"
-            >
-              <X className="size-3" />
-            </button>
-          )}
-          <kbd className="hidden sm:inline-flex items-center gap-0.5 rounded border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 shadow-2xs">
-            ⌘K
-          </kbd>
-        </div>
+      {/* Inline header placeholder/trigger */}
+      <div className={cn(isOpen && "opacity-0 pointer-events-none")}>
+        {renderInputBar(false)}
       </div>
 
-      {/* Search Results Dropdown Panel */}
-      {isOpen && (
-        <div
-          ref={listRef}
-          role="listbox"
-          aria-label="Kết quả tìm kiếm toàn hệ thống"
-          className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 max-h-[480px] overflow-hidden rounded-2xl border border-[var(--color-border-default)] bg-white shadow-xl shadow-slate-900/10 backdrop-blur-lg animate-in fade-in zoom-in-95 duration-150 flex flex-col"
-        >
-          {results.all.length === 0 ? (
-            <div className="px-5 py-8 text-center">
-              <Search className="mx-auto size-8 text-slate-300" aria-hidden="true" />
-              <p className="mt-2 text-sm font-semibold text-slate-700">
-                Không tìm thấy kết quả phù hợp
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                Thử tìm với từ khóa khác như tên ứng viên, vị trí tuyển dụng hoặc tính năng hệ thống.
-              </p>
-            </div>
-          ) : (
-            <div className="max-h-[400px] overflow-y-auto p-2 divide-y divide-slate-100">
+      {/* Spotlight Backdrop + Search Results Portal */}
+      {isOpen &&
+        createPortal(
+          <div className="fixed inset-0 z-[70]" role="presentation">
+            {/* Dimmed backdrop over everything outside the search area */}
+            <div
+              className="fixed inset-0 bg-slate-900/40 backdrop-blur-[2px] animate-in fade-in duration-150"
+              onMouseDown={() => closePalette()}
+              aria-hidden="true"
+            />
+
+            {/* Elevated Search Box + Dropdown */}
+            <div
+              ref={overlayRef}
+              style={
+                anchorRect
+                  ? { top: anchorRect.top, left: anchorRect.left, width: anchorRect.width }
+                  : undefined
+              }
+              className={cn(
+                "fixed z-10",
+                !anchorRect && "left-1/2 top-2.5 w-[min(36rem,calc(100vw-2rem))] -translate-x-1/2",
+              )}
+            >
+              {renderInputBar(true)}
+
+              <div
+                ref={listRef}
+                role="listbox"
+                aria-label="Kết quả tìm kiếm toàn hệ thống"
+                className="absolute left-0 right-0 top-[calc(100%+8px)] max-h-[480px] overflow-hidden rounded-2xl border border-[var(--color-border-default)] bg-white shadow-2xl shadow-slate-900/20 animate-in fade-in zoom-in-95 duration-150 flex flex-col"
+              >
+                {results.all.length === 0 ? (
+                  <div className="px-5 py-8 text-center">
+                    <Search className="mx-auto size-8 text-slate-300" aria-hidden="true" />
+                    <p className="mt-2 text-sm font-semibold text-slate-700">
+                      Không tìm thấy kết quả phù hợp
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Thử tìm với từ khóa khác như tên ứng viên, vị trí tuyển dụng hoặc tính năng hệ thống.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="max-h-[400px] overflow-y-auto p-2 divide-y divide-slate-100 [scrollbar-width:thin] [scrollbar-color:rgba(148,163,184,0.28)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400/25 hover:[&::-webkit-scrollbar-thumb]:bg-slate-400/45">
               {/* Category 1: Navigation / Features */}
               {results.navigation.length > 0 && (
                 <div className="py-1">
@@ -1002,8 +1091,11 @@ export function RecruiterGlobalSearch() {
               <span className="text-slate-600">Đóng</span>
             </span>
           </div>
-        </div>
-      )}
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

@@ -113,8 +113,7 @@ export const candidateCoreJa = {
         manageCv: "CV管理",
         uploadCv: "CVをアップロード",
         cvGuide: "CV作成ガイド",
-        manageCoverLetter: "カバーレター管理",
-        coverLetterTemplates: "カバーレターテンプレート",
+        coverLetterGuide: "カバーレター作成ガイド",
       },
       tools: {
         label: "ツール",
@@ -1200,7 +1199,7 @@ export const candidateCoreJa = {
       AI_INTERVIEW_PASSED: {
         title: "AI面接の結果",
         bodyUnlockHuman: "「{jobTitle}」のAI面接結果: {score}/100。評価ステップを通過し、面接ステップが開放されました。",
-        bodyPassed: "「{jobTitle}」のAI面接結果: {score}/100。AI面接に合格しました。必要な評価テストを完了すると面接ステップが開放されます。",
+        bodyPassed: "「{jobTitle}」のAI面接結果: {score}/100。評価ステップを通過し、面接ステップが開放されました。",
       },
       AI_INTERVIEW_FAILED: {
         title: "AI面接の結果",

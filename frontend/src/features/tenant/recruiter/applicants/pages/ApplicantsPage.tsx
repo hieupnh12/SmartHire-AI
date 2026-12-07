@@ -7,6 +7,8 @@ import {
   ArrowRight,
   Bot,
   CalendarClock,
+  Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
@@ -63,6 +65,18 @@ function getPaginationItems(current: number, total: number): (number | "ellipsis
   return [1, "ellipsis-start", current - 1, current, current + 1, "ellipsis-end", total];
 }
 
+const STATUS_DOT: Record<string, string> = {
+  "": "bg-slate-400",
+  NEW: "bg-sky-500",
+  IN_REVIEW: "bg-amber-500",
+  INTERVIEW: "bg-teal-500",
+  ASSESSMENT: "bg-purple-500",
+  HUMAN_INTERVIEW: "bg-indigo-500",
+  OFFER: "bg-blue-600",
+  HIRED: "bg-emerald-600",
+  REJECTED: "bg-rose-500",
+};
+
 export function ApplicantsPage() {
   const t = useT();
   const locale = useLocale();
@@ -88,6 +102,32 @@ export function ApplicantsPage() {
   const [pageSize, setPageSize] = useState(requestedSize);
   const [jumpVal, setJumpVal] = useState("");
   const [configOpen, setConfigOpen] = useState(false);
+  const [statusDropdownOpen, setStatusDropdownOpen] = useState(false);
+
+  useEffect(() => {
+    if (!statusDropdownOpen && !configOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement;
+      if (statusDropdownOpen && !target.closest("[data-status-dropdown]")) {
+        setStatusDropdownOpen(false);
+      }
+      if (configOpen && !target.closest("[data-config-dropdown]")) {
+        setConfigOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setStatusDropdownOpen(false);
+        setConfigOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [statusDropdownOpen, configOpen]);
 
   // Sync state if browser Back/Forward or direct URL query changes
   useEffect(() => {
@@ -236,6 +276,69 @@ export function ApplicantsPage() {
           </label>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* Custom Status Filter Dropdown với dot màu & checkmark theo trạng thái */}
+            <div className="relative" data-status-dropdown>
+              <button
+                type="button"
+                onClick={() => setStatusDropdownOpen((v) => !v)}
+                className={cn(
+                  "inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-medium transition-all cursor-pointer whitespace-nowrap bg-white",
+                  status
+                    ? "border-brand-primary/40 bg-[var(--color-primary-soft)] text-brand-primary font-semibold shadow-2xs"
+                    : "border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-slate-300"
+                )}
+                aria-expanded={statusDropdownOpen}
+              >
+                <span className={cn("size-2 shrink-0 rounded-full", STATUS_DOT[status] ?? "bg-slate-400")} />
+                <span>{status ? getApplicantStatusLabel(status, t) : t("recruiter.ops.applicants.list.allStatuses")}</span>
+                <ChevronDown className={cn("size-3.5 text-slate-400 transition-transform", statusDropdownOpen && "rotate-180")} />
+              </button>
+
+              {statusDropdownOpen && (
+                <div className="absolute left-0 top-full mt-1.5 z-40 w-56 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl animate-in fade-in-50 zoom-in-95">
+                  <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    LỌC THEO TRẠNG THÁI
+                  </p>
+                  {STATUS_TABS.map((val) => {
+                    const active = status === val;
+                    const count = statusCounts[val] ?? (val === "" ? (countQuery.data?.data?.total ?? total) : 0);
+                    const dot = STATUS_DOT[val] ?? "bg-slate-400";
+                    return (
+                      <button
+                        key={val || "all"}
+                        type="button"
+                        onClick={() => {
+                          setStatus(val);
+                          const nextParams = new URLSearchParams(params);
+                          if (val) nextParams.set("status", val.toLowerCase());
+                          else nextParams.delete("status");
+                          resetPageToFirst(nextParams);
+                          setStatusDropdownOpen(false);
+                        }}
+                        className={cn(
+                          "flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-xs text-left transition-colors cursor-pointer",
+                          active
+                            ? "bg-emerald-50/80 font-semibold text-emerald-900"
+                            : "text-slate-700 hover:bg-slate-100"
+                        )}
+                      >
+                        <div className="flex items-center gap-2">
+                          <span className={cn("size-2 shrink-0 rounded-full", dot)} />
+                          <span>{val ? getApplicantStatusLabel(val, t) : t("recruiter.ops.applicants.list.allStatuses")}</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-mono font-medium text-slate-500">
+                            {formatNumber(count, {}, locale)}
+                          </span>
+                          {active && <Check className="size-3.5 text-emerald-600" />}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             <select
               aria-label={t("recruiter.ops.applicants.list.sourceFilterAria")}
               value={source}
@@ -286,7 +389,7 @@ export function ApplicantsPage() {
             )}
 
             {/* Meta info & Setting tooltip/popover */}
-            <div className="relative">
+            <div className="relative" data-config-dropdown>
               <button
                 type="button"
                 onClick={() => setConfigOpen((v) => !v)}
@@ -351,47 +454,6 @@ export function ApplicantsPage() {
               )}
             </div>
           </div>
-        </div>
-
-        {/* Tab list with status counts */}
-        <div role="tablist" aria-label={t("recruiter.ops.applicants.list.statusTabsAria")} className="flex flex-wrap gap-1 rounded-lg bg-[var(--color-surface-alt)] p-1">
-          {STATUS_TABS.map((value) => {
-            const active = status === value;
-            const count = statusCounts[value] ?? (value === "" ? (countQuery.data?.data?.total ?? total) : 0);
-            return (
-              <button
-                key={value || "all"}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => {
-                  const nextParams = new URLSearchParams(params);
-                  if (value) nextParams.set("status", value.toLowerCase());
-                  else nextParams.delete("status");
-                  resetPageToFirst(nextParams);
-                  setStatus(value);
-                }}
-                className={cn(
-                  "inline-flex items-center gap-1.5 min-h-7.5 shrink-0 rounded-md px-2.5 text-xs font-semibold transition-colors",
-                  active
-                    ? "bg-white text-brand-primary shadow-xs"
-                    : "text-[var(--color-on-surface-variant)] hover:text-[var(--color-on-surface)]",
-                )}
-              >
-                <span>{value ? getApplicantStatusLabel(value, t) : t("recruiter.ops.applicants.list.allStatuses")}</span>
-                <span
-                  className={cn(
-                    "rounded-full px-1.5 py-0.2 text-[10px] font-bold tabular-nums",
-                    active
-                      ? "bg-[var(--color-primary-soft)] text-brand-primary"
-                      : "bg-black/5 text-[var(--color-on-surface-variant)]",
-                  )}
-                >
-                  {formatNumber(count, {}, locale)}
-                </span>
-              </button>
-            );
-          })}
         </div>
       </div>
 

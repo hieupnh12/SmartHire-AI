@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -11,7 +10,6 @@ import {
   ListChecks,
   LoaderCircle,
   RefreshCw,
-  SlidersHorizontal,
   Sparkles,
   Trash2,
   XCircle,
@@ -33,7 +31,6 @@ import {
   formatScreeningScore,
   RequirementGroups,
   ScreeningAiPanel,
-  ScreeningScoreCard,
 } from "@/features/tenant/recruiter/cv-screening/components/ScreeningBreakdown";
 import { GithubEvidencePanel } from "@/features/tenant/recruiter/cv-screening/components/GithubEvidencePanel";
 import { CvScreeningDecision } from "@/features/tenant/recruiter/cv-screening/components/CvScreeningDecision";
@@ -41,7 +38,6 @@ import { CvStatusBadge, formatCvDate } from "@/features/tenant/recruiter/cv-scre
 import type { CvDetail, GithubAnalysisView } from "@/api/types/cv";
 
 type SectionTab = "overview" | "skills" | "github" | "file";
-type OverviewSubTab = "ai" | "score";
 
 const SECTION_TABS: readonly SectionTab[] = ["overview", "skills", "github", "file"];
 
@@ -89,7 +85,6 @@ export function CvDetailPage() {
 
   const requestedSection = searchParams.get("section") as SectionTab | null;
   const activeSection: SectionTab = requestedSection && SECTION_TABS.includes(requestedSection) ? requestedSection : "overview";
-  const [overviewSubTab, setOverviewSubTab] = useState<OverviewSubTab>("ai");
 
   const setActiveSection = (section: SectionTab) => {
     const next = new URLSearchParams(searchParams);
@@ -255,7 +250,7 @@ export function CvDetailPage() {
         </Link>
         <span className="text-slate-400" aria-hidden="true">/</span>
         <span className="truncate font-semibold text-slate-900">
-          {cv.candidateName} <span className="font-normal text-slate-500">{t("recruiter.screening.cvDetail.cvCode", { id: cv.id })}</span>
+          {cv.candidateName}
         </span>
       </nav>
 
@@ -490,59 +485,15 @@ export function CvDetailPage() {
                       />
                     </div>
 
-                    {/* Sub-tabs inside Overview */}
-                    <div className="mt-5 flex flex-wrap gap-6 border-b border-slate-200" role="tablist" aria-label={t("recruiter.screening.cvDetail.overview.subTabsAria")}>
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={overviewSubTab === "ai"}
-                        onClick={() => setOverviewSubTab("ai")}
-                        className={cn(
-                          "-mb-px inline-flex items-center gap-2 border-b-2 pb-2.5 text-sm font-semibold transition-colors",
-                          overviewSubTab === "ai"
-                            ? "border-[var(--color-primary)] text-[var(--color-primary)]"
-                            : "border-transparent text-slate-500 hover:text-slate-800",
-                        )}
-                      >
-                        <Sparkles className="size-4" aria-hidden="true" />
-                        {t("recruiter.screening.cvDetail.overview.subTabAi")}
-                      </button>
-                      <button
-                        type="button"
-                        role="tab"
-                        aria-selected={overviewSubTab === "score"}
-                        onClick={() => setOverviewSubTab("score")}
-                        className={cn(
-                          "-mb-px inline-flex items-center gap-2 border-b-2 pb-2.5 text-sm font-semibold transition-colors",
-                          overviewSubTab === "score"
-                            ? "border-[var(--color-primary)] text-[var(--color-primary)]"
-                            : "border-transparent text-slate-500 hover:text-slate-800",
-                        )}
-                      >
-                        <SlidersHorizontal className="size-4" aria-hidden="true" />
-                        {t("recruiter.screening.cvDetail.overview.subTabScore")}
-                      </button>
-                    </div>
-
-                    <div className="mt-5">
-                      {overviewSubTab === "ai" ? (
-                        <ScreeningAiPanel
-                          breakdown={breakdown}
-                          extraction={cv.extraction}
-                          skills={cv.skills}
-                          cvId={cv.id}
-                          contentHash={match.contentHash}
-                          translationPending={match.translationPending}
-                        />
-                      ) : (
-                        <div className="space-y-5">
-                          <ScreeningScoreCard score={match.score} modelVersion={match.modelVersion} breakdown={breakdown} />
-                          <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] p-5 space-y-5">
-                            <ComponentBars breakdown={breakdown} />
-                            <FitTiles breakdown={breakdown} />
-                          </div>
-                        </div>
-                      )}
+                    <div className="mt-5 border-t border-slate-100 pt-5">
+                      <ScreeningAiPanel
+                        breakdown={breakdown}
+                        extraction={cv.extraction}
+                        skills={cv.skills}
+                        cvId={cv.id}
+                        contentHash={match.contentHash}
+                        translationPending={match.translationPending}
+                      />
                     </div>
                   </div>
 

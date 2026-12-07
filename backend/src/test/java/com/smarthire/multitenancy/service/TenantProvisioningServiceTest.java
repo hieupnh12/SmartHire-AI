@@ -1,15 +1,19 @@
 package com.smarthire.multitenancy.service;
 
+import com.smarthire.common.exception.BusinessException;
+import com.smarthire.domain.master.entity.TenantInfo;
 import com.smarthire.domain.master.repository.TenantInfoRepository;
 import com.smarthire.master.tenant.dto.TenantAdminRequest;
 import com.smarthire.multitenancy.datasource.TenantDataSourceFactory;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpStatus;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -78,5 +82,48 @@ class TenantProvisioningServiceTest {
                 .isNotEqualTo(rawToken);
         verify(insertInvite).executeUpdate();
         verify(conn).commit();
+    }
+
+    @Test
+    void rejectsProvisioningForSoftDeletedTenant() throws Exception {
+        DataSource master = mock(DataSource.class);
+        TenantInfoRepository tenants = mock(TenantInfoRepository.class);
+        TenantDataSourceFactory factory = mock(TenantDataSourceFactory.class);
+        TenantCredentialService credentials = mock(TenantCredentialService.class);
+        TenantProvisioningService service = new TenantProvisioningService(
+                master, tenants, factory, credentials, "jdbc:mysql://localhost:3306/", "root", "pass", 72L);
+
+        Connection lockConn = mock(Connection.class);
+        PreparedStatement lockStmt = mock(PreparedStatement.class);
+        ResultSet lockRs = mock(ResultSet.class);
+        PreparedStatement unlockStmt = mock(PreparedStatement.class);
+
+        when(master.getConnection()).thenReturn(lockConn);
+        when(lockConn.prepareStatement("SELECT pg_try_advisory_lock(?)")).thenReturn(lockStmt);
+        when(lockStmt.executeQuery()).thenReturn(lockRs);
+        when(lockRs.next()).thenReturn(true);
+        when(lockRs.getBoolean(1)).thenReturn(true);
+        when(lockConn.prepareStatement("SELECT pg_advisory_unlock(?)")).thenReturn(unlockStmt);
+
+        TenantInfo deletedTenant = new TenantInfo();
+        deletedTenant.setId(99L);
+        deletedTenant.setStatus("FAILED");
+        deletedTenant.setDeleted(true);
+        when(tenants.findById(99L)).thenReturn(Optional.of(deletedTenant));
+
+        TenantAdminRequest admin = new TenantAdminRequest();
+        admin.setAdminEmail("admin@test.com");
+        admin.setAdminName("Admin");
+
+        assertThatThrownBy(() -> service.provisionWithInvitation(99L, admin))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(be.getCode()).isEqualTo("TENANT_SOFT_DELETED");
+                });
+
+        verify(unlockStmt).execute();
+        verifyNoInteractions(factory);
     }
 }

@@ -94,6 +94,9 @@ export type AiInterview = {
   proctorCandidateReadyAt?: string | null;
   proctorTerminated?: boolean;
   proctorTerminationReason?: string | null;
+  screenRecordingUrl?: string | null;
+  screenRecordingDurationSeconds?: number | null;
+  screenRecordingUploadedAt?: string | null;
 };
 
 export type RoadmapStep = { title: string; kind: "OPEN" | "MCQ"; questionCount: number };

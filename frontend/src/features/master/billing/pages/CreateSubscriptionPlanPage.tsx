@@ -18,7 +18,7 @@ import { Tooltip } from "@/components/ux/Tooltip";
 import { masterQueryKeys } from "@/api/master/queries";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/stores/toastStore";
-import { masterAdminApi, type SubscriptionPlan } from "@/api/master/masterAdminApi";
+import { masterAdminApi } from "@/api/master/masterAdminApi";
 import { formatNumber, useLocale, useT } from "@/i18n";
 
 function SectionHelpTip({ content }: { content?: string }) {
@@ -154,14 +154,15 @@ export function CreateSubscriptionPlanPage() {
   const locale = useLocale();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const setPlans = (updater: any) => queryClient.setQueryData(masterQueryKeys.subscriptions(), updater);
 
   const [planCode, setPlanCode] = useState("");
   const [planName, setPlanName] = useState("");
   const [planDesc, setPlanDesc] = useState("");
-  const [priceYearly, setPriceYearly] = useState(36000000);
-  const [maxJobs, setMaxJobs] = useState(5);
-  const [maxCvParses, setMaxCvParses] = useState(100);
+  const [priceYearlyInput, setPriceYearlyInput] = useState("36000000");
+  const [maxJobsInput, setMaxJobsInput] = useState("5");
+  const [maxCvParsesInput, setMaxCvParsesInput] = useState("100");
+  const formattedPriceYearly = priceYearlyInput === "" ? "" : formatNumber(Number(priceYearlyInput), undefined, locale);
+  const parsedPricePreview = priceYearlyInput === "" ? 0 : Number(priceYearlyInput);
 
   // Checkboxes
   const [enableStorage, setEnableStorage] = useState(true);
@@ -228,35 +229,64 @@ export function CreateSubscriptionPlanPage() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    const normalizedCode = planCode.trim().toUpperCase();
+    const trimmedName = planName.trim();
+    if (!/^[A-Z0-9_-]{1,64}$/.test(normalizedCode)) {
+      toast.warning(t("master.commerce.createPlan.invalidCodeWarning"));
+      return;
+    }
+    if (!trimmedName) {
+      toast.warning(t("master.commerce.createPlan.invalidNameWarning"));
+      return;
+    }
+    const parsedPrice = Number(priceYearlyInput);
+    const parsedMaxJobs = Number(maxJobsInput);
+    const parsedMaxCvParses = Number(maxCvParsesInput);
+    if (
+      priceYearlyInput.trim() === "" ||
+      !Number.isFinite(parsedPrice) ||
+      parsedPrice < 0 ||
+      maxJobsInput.trim() === "" ||
+      !Number.isInteger(parsedMaxJobs) ||
+      parsedMaxJobs < -1 ||
+      maxCvParsesInput.trim() === "" ||
+      !Number.isInteger(parsedMaxCvParses) ||
+      parsedMaxCvParses < -1
+    ) {
+      toast.warning(t("master.commerce.billingPage.invalidQuotaWarning"));
+      return;
+    }
+
     setSaving(true);
     try {
       const payload = {
-        code: planCode,
-        name: planName,
-        description: planDesc,
-        priceYearly,
-        maxJobs,
-        maxCvParses,
+        code: normalizedCode,
+        name: trimmedName,
+        description: planDesc.trim(),
+        priceYearly: Math.round(parsedPrice),
+        maxJobs: parsedMaxJobs,
+        maxCvParses: parsedMaxCvParses,
         maxStorageGb: enableStorage ? (maxStorageGb === "" ? null : maxStorageGb) : 0,
         maxAiInterviewHours: enableAi ? (maxAiHours === "" ? null : maxAiHours) : 0,
         maxProctoringHours: enableProctoring ? (maxProctoringHours === "" ? null : maxProctoringHours) : 0,
         videoRetentionDays: enableVideoRetention ? (videoRetentionDays === "" ? null : videoRetentionDays) : 0,
       };
 
-      const res = await masterAdminApi.createSubscription(payload);
-      setPlans((prev: SubscriptionPlan[]) => [res, ...prev]);
+      await masterAdminApi.createSubscription(payload);
+      await queryClient.invalidateQueries({ queryKey: masterQueryKeys.subscriptions() });
       toast.success(t("master.commerce.createPlan.savedToast"));
       navigate("/admin/subscriptions/plans");
-    } catch (error) {
+    } catch (error: any) {
       console.error(error);
-      toast.error(t("master.commerce.createPlan.saveErrorToast"));
+      const apiMessage = error?.response?.data?.message;
+      toast.error(apiMessage || t("master.commerce.createPlan.saveErrorToast"));
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <div className="max-w-4xl space-y-5 animate-fade-in pb-12">
+    <div className="mx-auto w-full max-w-4xl space-y-5 animate-fade-in pb-12">
       {/* Top Back Action & Title */}
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
@@ -320,8 +350,10 @@ export function CreateSubscriptionPlanPage() {
                 <input
                   type="text"
                   required
+                  maxLength={64}
+                  pattern="^[A-Za-z0-9_-]+$"
                   value={planCode}
-                  onChange={(e) => setPlanCode(e.target.value.toUpperCase())}
+                  onChange={(e) => setPlanCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ""))}
                   placeholder={t("master.commerce.createPlan.codePlaceholder")}
                   className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-xs placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-colors shadow-2xs uppercase tracking-wider"
                 />
@@ -333,6 +365,7 @@ export function CreateSubscriptionPlanPage() {
                 <input
                   type="text"
                   required
+                  maxLength={128}
                   value={planName}
                   onChange={(e) => setPlanName(e.target.value)}
                   placeholder={t("master.commerce.createPlan.namePlaceholder")}
@@ -360,22 +393,25 @@ export function CreateSubscriptionPlanPage() {
               </label>
               <div className="relative">
                 <input
-                  type="number"
-                  min={0}
+                  type="text"
+                  inputMode="numeric"
                   required
-                  value={priceYearly}
-                  onChange={(e) => setPriceYearly(Number(e.target.value))}
-                  placeholder="36000000"
-                  className="w-full px-3.5 py-2.5 pr-20 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-emerald-600 placeholder:text-xs placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-colors shadow-2xs"
+                  value={formattedPriceYearly}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, "");
+                    setPriceYearlyInput(digits ? digits.replace(/^0+(?=\d)/, "") : "");
+                  }}
+                  placeholder="36.000.000"
+                  className="w-full px-3.5 py-2.5 pr-20 rounded-lg border border-slate-300 bg-white font-mono text-sm font-semibold text-emerald-600 placeholder:text-xs placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-colors shadow-2xs"
                 />
                 <div className="absolute inset-y-0 right-0 flex items-center pr-3.5 pointer-events-none text-xs font-bold text-emerald-600">
-                  ₫/năm
+                  ₫/{t("master.commerce.common.yearUnit")}
                 </div>
               </div>
               <div className="flex items-center justify-between text-xs text-slate-500 mt-1.5">
                 <span>{t("master.commerce.createPlan.priceHint")}</span>
                 <span className="font-semibold text-emerald-600">
-                  ≈ {formatNumber(Math.round(priceYearly / 12), undefined, locale)}&nbsp;₫/tháng
+                  ≈ {formatNumber(Math.round(parsedPricePreview / 12), undefined, locale)}&nbsp;₫{t("master.commerce.common.monthlySuffix")}
                 </span>
               </div>
             </div>
@@ -403,12 +439,14 @@ export function CreateSubscriptionPlanPage() {
                 <input
                   type="number"
                   min={-1}
+                  max={2147483647}
+                  step={1}
                   required
-                  value={maxJobs}
-                  onChange={(e) => setMaxJobs(Number(e.target.value))}
+                  value={maxJobsInput}
+                  onChange={(e) => setMaxJobsInput(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-xs placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-colors shadow-2xs"
                 />
-                <p className="text-[11px] text-slate-500 mt-1">-1 = Không giới hạn, 0 = Không hỗ trợ</p>
+                <p className="text-[11px] text-slate-500 mt-1">{t("master.commerce.createPlan.quotaLegendHint")}</p>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1.5">
@@ -417,12 +455,14 @@ export function CreateSubscriptionPlanPage() {
                 <input
                   type="number"
                   min={-1}
+                  max={2147483647}
+                  step={1}
                   required
-                  value={maxCvParses}
-                  onChange={(e) => setMaxCvParses(Number(e.target.value))}
+                  value={maxCvParsesInput}
+                  onChange={(e) => setMaxCvParsesInput(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-xs placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 transition-colors shadow-2xs"
                 />
-                <p className="text-[11px] text-slate-500 mt-1">-1 = Không giới hạn, 0 = Không hỗ trợ</p>
+                <p className="text-[11px] text-slate-500 mt-1">{t("master.commerce.createPlan.quotaLegendHint")}</p>
               </div>
             </div>
           </div>

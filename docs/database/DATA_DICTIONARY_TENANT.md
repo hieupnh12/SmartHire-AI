@@ -857,6 +857,10 @@ Entity `Submission`. Điểm tổng nằm ngay trên bảng (không còn `attemp
 | `proctor_meet_url` | VARCHAR(512) | | Có | NULL | V63: Đường dẫn phòng Google Meet riêng gắn với lượt làm bài |
 | `proctor_violations_count` | INT | | Không | 0 | V63: Số lần ứng viên vi phạm rời tab / thoát toàn màn hình |
 | `proctor_terminated_reason` | VARCHAR(255) | | Có | NULL | V63: Lý do Giám sát viên dừng bài thi khẩn cấp nếu phát hiện gian lận |
+| `screen_recording_url` | VARCHAR(512) | | Có | NULL | V64: URL video quay màn hình bài làm lưu trên Cloudinary (theo thư mục tenant) |
+| `screen_recording_public_id` | VARCHAR(255) | | Có | NULL | V64: Public ID của video trên Cloudinary |
+| `screen_recording_duration_seconds` | INT | | Có | NULL | V64: Thời lượng video quay màn hình (giây) |
+| `screen_recording_uploaded_at` | TIMESTAMP | | Có | NULL | V64: Thời điểm hoàn tất lưu metadata video quay màn hình |
 
 **Ràng buộc:** `fk_submissions_test`, `fk_submissions_candidate` (`candidates.id`), `fk_submissions_application`
 
@@ -1091,6 +1095,10 @@ Entity `AiInterview`.
 | `report_json` | JSON | | Có | NULL | V35. Báo cáo: điểm tổng, điểm nhóm năng lực, trọng số đã áp dụng, điểm Job Skill (null = chưa đủ dữ liệu), bằng chứng |
 | `attempt_number` | INT | | Không | 1 | V35. Số thứ tự lần làm của application |
 | `expires_at` | TIMESTAMP | | Có | NULL | V35. Hạn nộp = min(bắt đầu + thời lượng, `availableUntil`); quá hạn backend tự nộp |
+| `screen_recording_url` | VARCHAR(512) | | Có | NULL | V64. URL video quay màn hình phiên phỏng vấn AI lưu trên Cloudinary (theo thư mục tenant) |
+| `screen_recording_public_id` | VARCHAR(255) | | Có | NULL | V64. Public ID của video trên Cloudinary |
+| `screen_recording_duration_seconds` | INT | | Có | NULL | V64. Thời lượng video quay màn hình (giây) |
+| `screen_recording_uploaded_at` | TIMESTAMP | | Có | NULL | V64. Thời điểm lưu metadata video quay màn hình |
 | `status` | VARCHAR(32) | | Không | `'CREATED'` | `AiInterviewStatus` |
 | `created_at` | TIMESTAMP | | Không | now | |
 

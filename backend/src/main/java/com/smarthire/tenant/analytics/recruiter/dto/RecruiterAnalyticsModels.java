@@ -141,4 +141,27 @@ public final class RecruiterAnalyticsModels {
             ProctorSummary proctoring,
             HumanInterviewSummary humanInterviews,
             AiInterviewSummary aiInterviews) {}
+
+    public record PipelineCandidateItem(
+            long applicationId,
+            long jobId,
+            String jobTitle,
+            String candidateName,
+            String candidateEmail,
+            String currentStatus,
+            boolean inCurrentStage,
+            long waitingMinutes,
+            Long thresholdMinutes,
+            boolean slaOverdue,
+            BigDecimal overallScore,
+            Instant appliedAt,
+            Instant stageUpdatedAt) {}
+
+    public record PipelineCandidatesResponse(
+            String stageCode,
+            String stageLabel,
+            String mode,
+            long totalCount,
+            long currentStageCount,
+            List<PipelineCandidateItem> candidates) {}
 }

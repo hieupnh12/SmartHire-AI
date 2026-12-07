@@ -46,6 +46,7 @@ import { CareerNavigationLayout } from "@/features/tenant/candidate/jobs/compone
 import { CvTemplatesPage } from "@/features/tenant/candidate/cv/pages/CvTemplatesPage";
 import { SharedCvPage } from "@/features/tenant/candidate/cv/pages/SharedCvPage";
 import { CvGuidePage } from "@/features/tenant/candidate/cv/pages/CvGuidePage";
+import { CoverLetterGuidePage } from "@/features/tenant/candidate/cv/pages/CoverLetterGuidePage";
 import { adminNav } from "@/features/tenant/admin/nav";
 import { HomePage as TenantAdminHomePage } from "@/features/tenant/admin/overview/pages/HomePage";
 import { CompanyProfilePage } from "@/features/tenant/admin/company/pages/CompanyProfilePage";
@@ -94,6 +95,7 @@ import { GeneralQuestionEditorPage } from "@/features/tenant/recruiter/assessmen
 import { QuestionBankPage } from "@/features/tenant/recruiter/assessments/pages/QuestionBankPage";
 import { ExcelQuestionTemplatePage } from "@/features/tenant/recruiter/assessments/pages/ExcelQuestionTemplatePage";
 import { AssessmentCreationPage } from "@/features/tenant/recruiter/assessments/pages/AssessmentCreationPage";
+import { ManualAssessmentCreationPage } from "@/features/tenant/recruiter/assessments/pages/ManualAssessmentCreationPage";
 import { AiQuestionGeneratorPage } from "@/features/tenant/recruiter/assessments/pages/AiQuestionGeneratorPage";
 import { InterviewsPage as RecruiterInterviewsPage } from "@/features/tenant/recruiter/interviews/pages/InterviewsPage";
 import { InterviewSchedulePage } from "@/features/tenant/recruiter/interviews/pages/InterviewSchedulePage";
@@ -103,6 +105,7 @@ import { AiInterviewDetailPage as RecruiterAiInterviewDetailPage } from "@/featu
 import { ProctorHubPage } from "@/features/tenant/recruiter/interviews/pages/ProctorHubPage";
 import { SchedulesPage as RecruiterSchedulesPage } from "@/features/tenant/recruiter/schedules/pages/SchedulesPage";
 import { NotificationsPage as RecruiterNotificationsPage } from "@/features/tenant/recruiter/notifications/pages/NotificationsPage";
+import { RecruiterAccountPage } from "@/features/tenant/recruiter/account/pages/RecruiterAccountPage";
 import { RecruiterAnalyticsPage } from "@/features/tenant/recruiter/analytics/pages/RecruiterAnalyticsPage";
 import { RolesPage } from "@/features/tenant/admin/roles/pages/RolesPage";
 import { AssignmentsPage } from "@/features/tenant/admin/assignments/pages/AssignmentsPage";
@@ -167,6 +170,7 @@ export function AppRouter() {
         <Route path="/cv-templates" element={<CvTemplatesPage />} />
         <Route path="/cv/share/:token" element={<SharedCvPage />} />
         <Route path="/cv-guide" element={<CvGuidePage />} />
+        <Route path="/cover-letter-guide" element={<CoverLetterGuidePage />} />
         <Route path="/assessments/sample" element={<CandidateAssessmentSamplePage />} />
       </Route>
       <Route element={<RoleRoute workspaces={["CANDIDATE"]} authRequired />}>
@@ -265,6 +269,7 @@ export function AppRouter() {
           <Route element={<FeatureRoute feature="ASSESSMENTS" />}>
             <Route path="jobs/:id/assessments" element={<JobRecruitmentWorkspace><RecruiterAssessmentsPage /></JobRecruitmentWorkspace>} />
             <Route path="jobs/:id/assessments/new" element={<JobRecruitmentWorkspace><AssessmentCreationPage /></JobRecruitmentWorkspace>} />
+            <Route path="jobs/:id/assessments/manual-new" element={<JobRecruitmentWorkspace><ManualAssessmentCreationPage /></JobRecruitmentWorkspace>} />
             <Route path="jobs/:id/assessments/submissions" element={<JobRecruitmentWorkspace><AssessmentSubmissionsPage /></JobRecruitmentWorkspace>} />
             <Route path="jobs/:id/assessments/submissions/:submissionId" element={<JobRecruitmentWorkspace><AssessmentSubmissionDetailPage /></JobRecruitmentWorkspace>} />
             <Route path="jobs/:id/assessments/:assessmentId" element={<JobRecruitmentWorkspace><AssessmentDetailPage /></JobRecruitmentWorkspace>} />
@@ -298,6 +303,7 @@ export function AppRouter() {
             <Route path="jobs/:id/notifications" element={<RecruiterNotificationsPage />} />
             <Route path="notifications" element={<RecruiterNotificationsPage />} />
           </Route>
+          <Route path="account" element={<RecruiterAccountPage />} />
         </Route>
       </Route>
 

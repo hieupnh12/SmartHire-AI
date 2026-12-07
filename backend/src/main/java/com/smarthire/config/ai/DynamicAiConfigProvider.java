@@ -553,6 +553,13 @@ public class DynamicAiConfigProvider {
         return resolveApiKeyForProvider(provider, null);
     }
 
+    public String resolveEndpointUrlForProvider(String provider) {
+        return findActiveProviderKey(provider)
+                .map(AiProviderKey::getEndpointUrl)
+                .filter(u -> u != null && !u.isBlank())
+                .orElse(null);
+    }
+
     /** Native audio requires Gemini credentials even when interview text uses another provider. */
     public ResolvedAiConfig resolveInterviewSpeechConfig() {
         return new ResolvedAiConfig("INTERVIEW_GEN", "GEMINI", interviewSpeechModel,

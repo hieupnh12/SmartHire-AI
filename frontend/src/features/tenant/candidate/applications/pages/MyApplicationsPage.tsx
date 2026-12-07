@@ -18,8 +18,8 @@ const FILTER_VALUES: ("ALL" | ApplicationStatus)[] = [
   "ALL",
   "NEW",
   "IN_REVIEW",
-  "INTERVIEW",
   "ASSESSMENT",
+  "INTERVIEW",
   "HUMAN_INTERVIEW",
   "OFFER",
   "HIRED",
@@ -35,7 +35,7 @@ export function MyApplicationsPage() {
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<"ALL" | ApplicationStatus>("ALL");
   const [search, setSearch] = useState("");
-  const mine = useQuery({ queryKey: queryKeys.applicants.mine, queryFn: applicantApi.mine, enabled: Boolean(token) });
+  const mine = useQuery({ queryKey: queryKeys.applicants.mine, queryFn: applicantApi.mine, enabled: Boolean(token), refetchInterval: 5_000 });
   const [withdrawTarget, setWithdrawTarget] = useState<{ id: number; title: string } | null>(null);
   const withdraw = useMutation({
     mutationFn: ({ id, reason }: { id: number; reason?: string }) => applicantApi.withdraw(id, reason),
