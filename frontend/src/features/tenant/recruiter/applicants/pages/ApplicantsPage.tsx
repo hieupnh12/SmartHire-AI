@@ -157,7 +157,7 @@ export function ApplicantsPage() {
     queryKey: [...queryKeys.applicants.byJob(jobId ?? "all"), "status-counts"],
     queryFn: () => applicantApi.statusCounts(jobId!),
     enabled: !!token && jobId != null && !boardView,
-    refetchInterval: 10_000,
+    refetchInterval: 5_000,
   });
 
   const listKey = [...queryKeys.applicants.byJob(jobId ?? "all"), q, status, source, archived, page, pageSize];

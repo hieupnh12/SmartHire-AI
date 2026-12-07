@@ -73,6 +73,7 @@ class ApplicantServiceTest {
     @Mock CvApplicationCopyService cvCopies;
     @Mock ApplicationClosureService closures;
     @Mock AiInterviewRepository aiInterviews;
+    @Mock com.smarthire.tenant.assessment.service.AssessmentGenerationService assessmentGeneration;
 
     ApplicantService service;
     Candidate candidate;
@@ -531,6 +532,27 @@ class ApplicantServiceTest {
         assertThat(detail.status()).isEqualTo("ASSESSMENT");
         assertThat(detail.cvScreeningStatus()).isEqualTo("PASSED");
         org.mockito.Mockito.verifyNoInteractions(invitations);
+    }
+
+    @Test
+    void recruiterPassDefersAssessmentGenerationUntilAfterCommit() {
+        job.setScreeningMode(ScreeningMode.MANUAL);
+        application.setStatus(ApplicationStatus.IN_REVIEW);
+        service.setAssessmentGeneration(assessmentGeneration);
+        stubStaffDetail();
+
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.decideCvScreening(4L, true, null);
+
+            verify(assessmentGeneration, never()).generateForApplication(4L);
+            for (var sync : org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()) {
+                sync.afterCommit();
+            }
+            verify(assessmentGeneration).generateForApplication(4L);
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 
     @Test
