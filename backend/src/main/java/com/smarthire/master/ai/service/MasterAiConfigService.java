@@ -292,11 +292,29 @@ public class MasterAiConfigService {
             provider = "GEMINI";
         }
 
+        Long effectiveKeyId = request.getKeyId();
         if (apiKey == null || apiKey.isBlank()) {
             apiKey = configProvider.resolveApiKeyForProvider(provider);
         }
         if (endpointUrl == null || endpointUrl.isBlank()) {
             endpointUrl = configProvider.resolveEndpointUrlForProvider(provider);
+        }
+        if (apiKey == null || apiKey.isBlank()) {
+            var fallbackKeyOpt = providerKeyRepository.findByProvider(provider).stream()
+                    .filter(k -> k.getApiKeyEncrypted() != null && !k.getApiKeyEncrypted().isBlank())
+                    .sorted((a, b) -> Boolean.compare(Boolean.TRUE.equals(b.getIsDefault()), Boolean.TRUE.equals(a.getIsDefault())))
+                    .findFirst();
+            if (fallbackKeyOpt.isPresent()) {
+                var k = fallbackKeyOpt.get();
+                try {
+                    apiKey = credentialService.decrypt("MASTER_AI_KEY", k.getApiKeyEncrypted());
+                    if (effectiveKeyId == null) effectiveKeyId = k.getId();
+                    if (endpointUrl == null || endpointUrl.isBlank()) {
+                        endpointUrl = k.getEndpointUrl();
+                    }
+                } catch (Exception ignored) {
+                }
+            }
         }
 
         if (apiKey == null || apiKey.isBlank()) {
