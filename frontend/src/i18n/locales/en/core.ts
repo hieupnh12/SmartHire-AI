@@ -74,6 +74,7 @@ export const coreEn = {
     landingPage: "Landing Page",
     system: "System",
     mailConfig: "Gmail Configuration",
+    aiConfig: "AI Configuration",
     overview: "Overview",
     companyVerification: "Verification",
     rolesPermissions: "Permissions",

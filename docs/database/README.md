@@ -1419,6 +1419,7 @@ Hai pipeline dùng **hai phương ngữ SQL khác nhau** và không thể dùng 
 | V39 | `V39__tenant_system_logs.sql` | Xóa `platform_audit_logs`, tạo bảng `tenant_system_logs` (entity `TenantSystemLog`, 4 index) lưu nhật ký hệ thống & lỗi ứng dụng (System/Application Logs) gắn ngữ cảnh `tenant_code`, `trace_id` (MDC) |
 | V40 | `V40__clean_subscription_plan_names.sql` | Chuẩn hoá tên gói cước mặc định trên `subscription_plans` và `tenant_subscriptions` (loại bỏ hậu tố tiếng Anh `(Starter)`, `(Professional)`, `(Enterprise Scale)`), đồng bộ hóa với hệ thống i18n đa ngôn ngữ (EN, VI, JA) |
 | V41 | `V41__enable_pgvector_and_vector_store.sql` | Kích hoạt extension `vector` (nếu có) và tạo bảng `vector_store` cho AI Interview RAG |
+| V42 | `V42__add_tenant_ai_language.sql` | Thêm cột `ai_language VARCHAR(16) NOT NULL DEFAULT 'vi'` vào bảng `tenants` để cấu hình ngôn ngữ AI theo doanh nghiệp |
 
 ### 10.3 Lịch sử migration — Tenant
 

@@ -52,6 +52,7 @@ import { HomePage as TenantAdminHomePage } from "@/features/tenant/admin/overvie
 import { CompanyProfilePage } from "@/features/tenant/admin/company/pages/CompanyProfilePage";
 import { LandingPageEditorPage } from "@/features/tenant/admin/landing/pages/LandingPageEditorPage";
 import { SystemPage } from "@/features/tenant/admin/system/pages/SystemPage";
+import { AiSystemSettingsPage } from "@/features/tenant/admin/system/pages/AiSystemSettingsPage";
 import { UsersPage } from "@/features/tenant/admin/users/pages/UsersPage";
 import { AccountPage as TenantAdminAccountPage } from "@/features/tenant/admin/account/pages/AccountPage";
 import { AnalyticsPage } from "@/features/tenant/admin/analytics/pages/AnalyticsPage";
@@ -321,6 +322,7 @@ export function AppRouter() {
           <Route path="analytics" element={<AnalyticsPage />} />
           <Route path="billing" element={<SubscriptionBillingPage />} />
           <Route path="system" element={<SystemPage />} />
+          <Route path="system/ai" element={<AiSystemSettingsPage />} />
           <Route path="account" element={<TenantAdminAccountPage />} />
         </Route>
       </Route>

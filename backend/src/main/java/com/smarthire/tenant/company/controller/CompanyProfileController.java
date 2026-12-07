@@ -6,6 +6,8 @@ import com.smarthire.tenant.company.dto.CompanyProfileResponse;
 import com.smarthire.tenant.company.dto.RenewSubscriptionRequest;
 import com.smarthire.tenant.company.dto.SubscriptionChangePreviewResponse;
 import com.smarthire.tenant.company.dto.SubscriptionChangeRequest;
+import com.smarthire.tenant.company.dto.TenantAiSettingsDto.AiSettingsResponse;
+import com.smarthire.tenant.company.dto.TenantAiSettingsDto.UpdateAiSettingsRequest;
 import com.smarthire.tenant.company.dto.TenantSubscriptionQuotaResponse;
 import com.smarthire.tenant.company.dto.UpdateAutoRenewRequest;
 import com.smarthire.tenant.company.dto.UpdateCompanyProfileRequest;
@@ -13,12 +15,15 @@ import com.smarthire.tenant.company.dto.CompanyDirectoryModels.CompanyDirectoryR
 import com.smarthire.tenant.company.dto.CompanyDirectoryModels.UpdateCompanyDirectoryRequest;
 import com.smarthire.tenant.company.service.CompanyDirectoryService;
 import com.smarthire.tenant.company.service.CompanyProfileService;
+import com.smarthire.tenant.company.service.TenantAiLanguageService;
 import com.smarthire.tenant.company.service.TenantSubscriptionQuotaService;
+import com.smarthire.tenant.landing.dto.UploadImageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -30,6 +35,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/v1/tenant/company")
@@ -42,6 +48,9 @@ public class CompanyProfileController {
 
     @Autowired(required = false)
     private TenantSubscriptionQuotaService subscriptionQuotaService;
+
+    @Autowired(required = false)
+    private TenantAiLanguageService aiLanguageService;
 
     @GetMapping("/subscription")
     @Operation(summary = "Get current tenant subscription plan, quotas, usage, and invoices",
@@ -145,5 +154,24 @@ public class CompanyProfileController {
     public ResponseEntity<ApiResponse<CompanyProfileResponse>> updateProfile(@Valid @RequestBody UpdateCompanyProfileRequest request) {
         CompanyProfileResponse response = companyProfileService.updateProfile(request);
         return ResponseEntity.ok(ApiResponse.ok("Company profile updated successfully", response));
+    }
+
+    @PostMapping(value = "/profile/logo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Upload Company Logo", description = "Uploads company logo image to Cloudinary and returns its secure URL.")
+    public ResponseEntity<ApiResponse<UploadImageResponse>> uploadLogo(@RequestParam("file") MultipartFile file) {
+        return ResponseEntity.ok(ApiResponse.ok(companyProfileService.uploadLogo(file)));
+    }
+
+    @GetMapping("/ai-settings")
+    @Operation(summary = "Get Tenant AI Language Settings", description = "Returns the configured default output language for tenant AI features.")
+    public ResponseEntity<ApiResponse<AiSettingsResponse>> getAiSettings() {
+        return ResponseEntity.ok(ApiResponse.ok(aiLanguageService.getSettings()));
+    }
+
+    @PutMapping("/ai-settings")
+    @Operation(summary = "Update Tenant AI Language Settings", description = "Updates the default output language (vi, en, ja) for tenant AI features.")
+    public ResponseEntity<ApiResponse<AiSettingsResponse>> updateAiSettings(
+            @Valid @RequestBody UpdateAiSettingsRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok("AI settings updated successfully", aiLanguageService.updateSettings(request)));
     }
 }

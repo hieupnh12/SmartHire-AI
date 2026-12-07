@@ -7,6 +7,7 @@ import com.smarthire.domain.enums.*;
 import com.smarthire.domain.tenant.entity.*;
 import com.smarthire.domain.tenant.repository.*;
 import com.smarthire.tenant.aiInterview.ai.AiInterviewClient;
+import com.smarthire.tenant.company.service.TenantAiLanguageService;
 import com.smarthire.tenant.notification.service.NotificationPreferenceService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -68,6 +69,17 @@ public class AiInterviewEvaluationService {
     private final com.smarthire.tenant.applicant.service.ApplicationClosureService closures;
     private final RankingDataRepository rankingData;
     private InterviewRagService ragService;
+    @Autowired(required = false)
+    private TenantAiLanguageService aiLanguageService;
+
+    private String aiLanguageName() {
+        return aiLanguageService != null ? aiLanguageService.languageName() : "Vietnamese";
+    }
+
+    private String localize(String text) {
+        String lang = aiLanguageName();
+        return "Vietnamese".equals(lang) ? text : text.replace("Vietnamese", lang);
+    }
 
     @Autowired(required = false)
     public void setRagService(InterviewRagService ragService) {
@@ -182,7 +194,7 @@ public class AiInterviewEvaluationService {
             var asked = request.putArray("alreadyAskedQuestions");
             generated.forEach(q -> asked.add(q.getQuestionText()));
             int added = 0;
-            JsonNode output = ai.generate(GENERATE_INSTRUCTION, request);
+            JsonNode output = ai.generate(localize(GENERATE_INSTRUCTION), request);
             log.info("AI interview {} generation call {} completed", interview.getId(), call);
             for (JsonNode row : output.path("questions")) {
                 if (added == need) break;
@@ -224,9 +236,10 @@ public class AiInterviewEvaluationService {
         var request = data.deepCopy();
         request.put("questionCount", target);
 
-        String prompt = "Generate exactly questionCount Vietnamese job interview questions for this role conversation. "
+        String lang = aiLanguageName();
+        String prompt = "Generate exactly questionCount " + lang + " job interview questions for this role conversation. "
                 + "For each question, provide questionText, questionType (TECHNICAL, SITUATIONAL, or BEHAVIORAL), "
-                + "referenceAnswer (a concise correct model answer in Vietnamese), and keyPoints (3 to 5 items with point and target). "
+                + "referenceAnswer (a concise correct model answer in " + lang + "), and keyPoints (3 to 5 items with point and target). "
                 + "Return JSON: {\"questions\":[{\"questionText\":\"...\",\"questionType\":\"TECHNICAL\",\"referenceAnswer\":\"...\",\"keyPoints\":[{\"point\":\"...\",\"target\":\"TECHNICAL_KNOWLEDGE\"}]}]}.";
 
         try {
@@ -289,13 +302,14 @@ public class AiInterviewEvaluationService {
         request.put("replacedQuestionText", targetQuestion.getQuestionText());
         request.put("replacedQuestionType", targetQuestion.getQuestionType());
 
-        String prompt = "Generate exactly 1 new replacement Vietnamese job interview question for position #" + (targetQuestion.getQuestionOrder() + 1) + ". "
+        String lang = aiLanguageName();
+        String prompt = "Generate exactly 1 new replacement " + lang + " job interview question for position #" + (targetQuestion.getQuestionOrder() + 1) + ". "
                 + "Context: We are replacing question: '" + targetQuestion.getQuestionText() + "'. "
                 + "Candidate evidence/CV and other existing questions in this interview are provided in the payload. "
                 + "Ensure logical continuity with previous questions (e.g. if previous questions asked about a project or technology, follow up with practical usage, challenges, architecture or reasoning), "
                 + "while avoiding repeating or overlapping with any existing questions. "
                 + "Provide questionText, questionType (TECHNICAL, SITUATIONAL, or BEHAVIORAL), "
-                + "referenceAnswer (a concise correct model answer in Vietnamese), and keyPoints (3 to 5 items with point and target: TECHNICAL_KNOWLEDGE, PROBLEM_SOLVING, REASONING, or COMMUNICATION). "
+                + "referenceAnswer (a concise correct model answer in " + lang + "), and keyPoints (3 to 5 items with point and target: TECHNICAL_KNOWLEDGE, PROBLEM_SOLVING, REASONING, or COMMUNICATION). "
                 + "Return JSON: {\"questionText\":\"...\",\"questionType\":\"TECHNICAL\",\"referenceAnswer\":\"...\",\"keyPoints\":[{\"point\":\"...\",\"target\":\"TECHNICAL_KNOWLEDGE\"}]}.";
 
         JsonNode output = ai.generate(prompt, request);
@@ -512,12 +526,12 @@ public class AiInterviewEvaluationService {
                 var request = data.deepCopy();
                 request.set("slots", mapper.valueToTree(chunk));
                 request.set("alreadyAskedQuestions", mapper.valueToTree(generated.stream().map(AiQuestion::getQuestionText).toList()));
-                var output = ai.generate("Generate one Vietnamese job interview question for every supplied slot. Respect its stage, skills and competencies. "
+                var output = ai.generate(localize("Generate one Vietnamese job interview question for every supplied slot. Respect its stage, skills and competencies. "
                         + "Return {\"questions\":[{\"slot\":0,\"questionText\":\"...\",\"options\":[\"...\",\"...\",\"...\",\"...\"],\"correctOption\":0,\"explanation\":\"...\","
                         + "\"referenceAnswer\":\"...\",\"keyPoints\":[{\"point\":\"...\",\"target\":\"...\"}]}]}. "
                         + "For OPEN omit options/correctOption/explanation and give the answer key, the slot being its rubric: " + REFERENCE_FORMAT + " "
                         + "For MCQ give four distinct options, exactly one correctOption index 0-3 and explanation, and omit referenceAnswer/keyPoints. "
-                        + "Do not embed answers in the question. Never repeat existing questions.", request).path("questions");
+                        + "Do not embed answers in the question. Never repeat existing questions."), request).path("questions");
                 if (!output.isArray() || output.size() != chunk.size()) throw new IllegalStateException("Invalid planned question count");
                 Map<Integer, ObjectNode> expected = new HashMap<>();
                 chunk.forEach(slot -> expected.put(slot.path("slot").asInt(), slot));
@@ -619,7 +633,7 @@ public class AiInterviewEvaluationService {
                 var item = rows.addObject().put("questionId", question.getId()).put("question", question.getQuestionText());
                 if (question.getRubricJson() != null) item.set("rubric", InterviewPolicies.tree(question.getRubricJson()));
             }
-            var output = ai.generate(REFERENCE_INSTRUCTION, request).path("references");
+            var output = ai.generate(localize(REFERENCE_INSTRUCTION), request).path("references");
             if (!output.isArray() || output.size() != chunk.size()) throw new IllegalStateException("Invalid reference answer count");
             Map<Long, AiQuestion> byId = new HashMap<>();
             chunk.forEach(question -> byId.put(question.getId(), question));

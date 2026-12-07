@@ -17,8 +17,10 @@ import com.smarthire.tenant.auth.mapper.AuthMapper;
 import com.smarthire.tenant.cv.service.CvAccess;
 import com.smarthire.tenant.job.dto.JobAssignmentModels.TransferOwnerRequest;
 import com.smarthire.tenant.job.service.JobAssignmentService;
+import com.smarthire.tenant.notification.service.TenantAdminNotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +42,9 @@ public class TenantUserService {
     private final CvAccess cvAccess;
     private final RedisService redisService;
 
+    @Autowired(required = false)
+    private TenantAdminNotificationService tenantAdminNotifications;
+
     @Transactional
     public UserResponse assignRole(Long userId, String roleCode) {
         User user = userRepository.findById(userId)
@@ -49,8 +54,23 @@ public class TenantUserService {
                     HttpStatus.BAD_REQUEST, "USER_NOT_STAFF");
         }
         TenantRole tenantRole = tenantRoleService.requireAssignable(roleCode);
+        String oldRole = user.getRole();
         user.setRole(tenantRole.getCode());
-        return withWorkspace(authMapper.toUserResponse(userRepository.save(user)));
+        User saved = userRepository.save(user);
+        if (tenantAdminNotifications != null && !tenantRole.getCode().equalsIgnoreCase(oldRole)) {
+            try {
+                tenantAdminNotifications.notifyCompanyAdmins(
+                        "ADMIN_ROLE_CHANGED",
+                        "Vai trò nhân sự vừa được cập nhật",
+                        saved.getFullName() + " (" + saved.getEmail() + ") đã được đổi vai trò từ "
+                                + oldRole + " sang " + saved.getRole() + ".",
+                        java.util.Map.of("path", "/internal/admin/users", "userId", saved.getId()),
+                        null);
+            } catch (Exception ignored) {
+                // Notification failure must not block role update.
+            }
+        }
+        return withWorkspace(authMapper.toUserResponse(saved));
     }
 
     @Transactional
@@ -106,11 +126,27 @@ public class TenantUserService {
             }
         }
 
+        UserStatus previousStatus = target.getStatus();
         target.setStatus(targetStatus);
         User saved = userRepository.save(target);
 
         if (targetStatus != UserStatus.ACTIVE) {
             revokeRefreshSessions(saved.getEmail());
+        }
+
+        if (tenantAdminNotifications != null && previousStatus != targetStatus) {
+            try {
+                boolean locked = targetStatus != UserStatus.ACTIVE;
+                tenantAdminNotifications.notifyCompanyAdmins(
+                        "ADMIN_ACCOUNT_STATUS_CHANGED",
+                        locked ? "Tài khoản nhân sự đã bị khóa" : "Tài khoản nhân sự đã được mở khóa",
+                        "Tài khoản " + saved.getFullName() + " (" + saved.getEmail() + ") đã chuyển trạng thái sang "
+                                + saved.getStatus().name() + ".",
+                        java.util.Map.of("path", "/internal/admin/users", "userId", saved.getId()),
+                        null);
+            } catch (Exception ignored) {
+                // Notification failure must not block status update.
+            }
         }
 
         return withWorkspace(authMapper.toUserResponse(saved));
