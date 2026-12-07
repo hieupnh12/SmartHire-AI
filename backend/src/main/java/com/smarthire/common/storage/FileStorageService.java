@@ -75,7 +75,12 @@ public class FileStorageService {
 
     /** Public image (e.g. CV avatar); returns the Cloudinary secure URL. */
     public String storeImage(String tenantId, byte[] content) throws IOException {
-        String publicId = "cvavatar_" + safeSegment(tenantId, "tenantId") + "_" + java.util.UUID.randomUUID();
+        return storePublicImage("cvavatar", tenantId, content);
+    }
+
+    /** Public image with a custom public_id prefix (e.g. "landing"); returns the Cloudinary secure URL. */
+    public String storePublicImage(String prefix, String tenantId, byte[] content) throws IOException {
+        String publicId = prefix + "_" + safeSegment(tenantId, "tenantId") + "_" + java.util.UUID.randomUUID();
         try {
             @SuppressWarnings("unchecked")
             Map<String, Object> result = cloudinary.uploader().upload(content, ObjectUtils.asMap(
