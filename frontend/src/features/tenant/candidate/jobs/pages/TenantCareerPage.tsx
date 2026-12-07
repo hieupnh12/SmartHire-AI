@@ -15,6 +15,7 @@ import { savedJobApi } from "@/api/tenant/savedJobApi";
 import {
   JobAlertsPanel,
 } from "@/features/tenant/candidate/jobs/components/JobAlertsPanel";
+import { CandidateLiveVoiceOrb } from "@/features/tenant/candidate/assistant/components/CandidateLiveVoiceOrb";
 import {
   SAVED_JOBS_QUERY_KEY,
   SAVED_JOB_IDS_QUERY_KEY,
@@ -1546,6 +1547,7 @@ export function TenantCareerPage() {
         onClose={() => setAppModalOpen(false)}
         tenantName={theme.name}
       />
+      <CandidateLiveVoiceOrb />
     </div>
   );
 }
