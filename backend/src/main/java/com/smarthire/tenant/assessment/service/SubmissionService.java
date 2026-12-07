@@ -692,7 +692,10 @@ public class SubmissionService {
 
     @Transactional(readOnly = true)
     public com.smarthire.common.storage.SignedVideoUploadResponse createScreenRecordingUploadSignature(long id) {
-        Submission submission = owned(id, candidate());
+        Submission submission = submissions.findOwned(id, candidate().getId()).orElseThrow(this::notFound);
+        if (isDemoPaper(submission.getTest())) {
+            throw conflict("Bài thi thử không hỗ trợ lưu video màn hình", "SCREEN_RECORDING_DISABLED_FOR_DEMO");
+        }
         if (submission.getStartedAt() == null) {
             throw conflict("Bài thi chưa bắt đầu", "SUBMISSION_NOT_STARTED");
         }
@@ -706,6 +709,9 @@ public class SubmissionService {
     @Transactional
     public SubmissionResponse saveScreenRecording(long id, com.smarthire.common.storage.SaveScreenRecordingRequest request) {
         Submission submission = owned(id, candidate());
+        if (isDemoPaper(submission.getTest())) {
+            throw conflict("Bài thi thử không hỗ trợ lưu video màn hình", "SCREEN_RECORDING_DISABLED_FOR_DEMO");
+        }
         if (submission.getStartedAt() == null) {
             throw conflict("Bài thi chưa bắt đầu", "SUBMISSION_NOT_STARTED");
         }
