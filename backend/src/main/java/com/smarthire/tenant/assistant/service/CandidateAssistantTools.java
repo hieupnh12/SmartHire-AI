@@ -7,6 +7,7 @@ import com.smarthire.domain.tenant.entity.Application;
 import com.smarthire.domain.tenant.entity.Cv;
 import com.smarthire.domain.tenant.entity.Interview;
 import com.smarthire.domain.tenant.entity.Job;
+import com.smarthire.domain.tenant.entity.JobSkill;
 import com.smarthire.domain.tenant.entity.Notification;
 import com.smarthire.domain.tenant.entity.SavedJob;
 import com.smarthire.domain.tenant.repository.AiInterviewRepository;
@@ -14,6 +15,7 @@ import com.smarthire.domain.tenant.repository.ApplicationRepository;
 import com.smarthire.domain.tenant.repository.CvRepository;
 import com.smarthire.domain.tenant.repository.InterviewRepository;
 import com.smarthire.domain.tenant.repository.JobRepository;
+import com.smarthire.domain.tenant.repository.JobSkillRepository;
 import com.smarthire.domain.tenant.repository.NotificationRepository;
 import com.smarthire.domain.tenant.repository.SavedJobRepository;
 import com.smarthire.master.assistant.dto.AssistantActionLink;
@@ -36,6 +38,7 @@ public class CandidateAssistantTools {
     private static final Pattern DIACRITICS = Pattern.compile("\\p{InCombiningDiacriticalMarks}+");
 
     private final JobRepository jobs;
+    private final JobSkillRepository jobSkills;
     private final SavedJobRepository savedJobs;
     private final ApplicationRepository applications;
     private final CvRepository cvs;
@@ -90,9 +93,9 @@ public class CandidateAssistantTools {
                         ),
                         List.of("destination")),
                 func("list_open_jobs",
-                        "List currently published open job postings at this company. Supports Vietnamese accent-insensitive keyword search.",
+                        "List or recommend currently published open job postings at this company. Matches Vietnamese accent-insensitive keywords across required SKILLS (e.g., Java, Spring Boot, React, Python, SQL), job title, department, location, and job description. Always call this when the candidate asks for job recommendations based on their skills or background.",
                         Map.of(
-                                "search", prop("string", "Optional keyword matching job title, department, or location."),
+                                "search", prop("string", "Optional keyword(s) matching required skill (e.g. java, react, backend), job title, department, location, or description."),
                                 "limit", prop("integer", "Max items to return (1-10, default 6).")
                         ),
                         List.of()),
@@ -168,14 +171,34 @@ public class CandidateAssistantTools {
 
     private ToolExecutionResult listOpenJobs(JsonNode args) {
         String search = args != null ? normalize(args.path("search").asText("")) : "";
+        List<String> tokens = search.isEmpty()
+                ? List.of()
+                : Arrays.stream(search.split("[\\s,;]+")).filter(t -> !t.isBlank()).toList();
         int limit = clampLimit(args != null ? args.path("limit").asInt(6) : 6);
 
         List<Job> open = jobs.findByStatusAndDeletedAtIsNullOrderByIdDesc(JobStatus.PUBLISHED);
+        Map<Long, List<String>> skillsByJobId = new HashMap<>();
+        for (Job j : open) {
+            List<JobSkill> rows = jobSkills.findByJob_IdOrderByIdAsc(j.getId());
+            List<String> names = rows == null ? List.of() : rows.stream()
+                    .filter(js -> js.getSkill() != null && js.getSkill().getName() != null)
+                    .map(js -> js.getSkill().getName())
+                    .toList();
+            skillsByJobId.put(j.getId(), names);
+        }
+
         List<Job> matched = open.stream()
-                .filter(j -> search.isEmpty()
-                        || normalize(j.getTitle()).contains(search)
-                        || normalize(j.getDepartment()).contains(search)
-                        || normalize(j.getLocation()).contains(search))
+                .filter(j -> {
+                    if (tokens.isEmpty()) return true;
+                    String skillBlob = normalize(String.join(" ", skillsByJobId.getOrDefault(j.getId(), List.of())));
+                    String searchable = normalize(j.getTitle()) + " "
+                            + normalize(j.getDepartment()) + " "
+                            + normalize(j.getLocation()) + " "
+                            + skillBlob + " "
+                            + normalize(j.getDescription()) + " "
+                            + normalize(j.getResponsibilities());
+                    return tokens.stream().anyMatch(searchable::contains);
+                })
                 .limit(limit)
                 .toList();
 
@@ -189,6 +212,18 @@ public class CandidateAssistantTools {
             if (j.getDepartment() != null) m.put("department", j.getDepartment());
             if (j.getLocation() != null) m.put("location", j.getLocation());
             if (j.getWorkMode() != null) m.put("workMode", j.getWorkMode());
+            List<String> jobSkillNames = skillsByJobId.getOrDefault(j.getId(), List.of());
+            if (!jobSkillNames.isEmpty()) {
+                m.put("skills", jobSkillNames.stream().limit(10).toList());
+            }
+            if (j.isSalaryVisible() && (j.getSalaryMin() != null || j.getSalaryMax() != null)) {
+                m.put("salaryMin", j.getSalaryMin());
+                m.put("salaryMax", j.getSalaryMax());
+                if (j.getSalaryCurrency() != null) m.put("salaryCurrency", j.getSalaryCurrency());
+            }
+            if (j.getMinYearsExperience() != null) {
+                m.put("minYearsExperience", j.getMinYearsExperience());
+            }
             items.add(m);
             if (actions.size() < 3) {
                 actions.add(new AssistantActionLink(j.getTitle(), "/jobs/" + j.getId()));

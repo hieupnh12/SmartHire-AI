@@ -5,6 +5,7 @@ import { SmartHireLogo } from "@/components/shared/SmartHireLogo";
 import { useAuthStore } from "@/features/tenant/auth/stores/authStore";
 import { workspaceOf } from "@/features/tenant/auth/workspace";
 import { useLocale } from "@/i18n";
+import { getTenantIdFromWindow } from "@/lib/tenant";
 import { cn } from "@/lib/utils";
 import { toast } from "@/stores/toastStore";
 import { useCandidateAssistantLive } from "../hooks/useCandidateAssistantLive";
@@ -15,7 +16,7 @@ function isRestrictedExamOrInterviewRoute(pathname: string): boolean {
     /^\/interviews\/\d+(?:\/|$)/.test(pathname) ||
     /^\/meet\/human\//.test(pathname) ||
     /^\/proctor-camera\//.test(pathname) ||
-    /^\/(login|register|internal\/login|invite\/accept)(?:\/|$)/.test(pathname)
+    /^\/(login|register|internal|recruiter|admin|invite\/accept)(?:\/|$)/.test(pathname)
   );
 }
 
@@ -31,7 +32,8 @@ export function CandidateLiveVoiceOrb() {
   const accessToken = useAuthStore((s) => s.accessToken);
   const user = useAuthStore((s) => s.user);
 
-  const isCandidate = Boolean(accessToken && user && workspaceOf(user.role) === "CANDIDATE");
+  const hasTenant = Boolean(getTenantIdFromWindow());
+  const isCandidate = Boolean(hasTenant && accessToken && user && workspaceOf(user.role) === "CANDIDATE");
   const isRestricted = isRestrictedExamOrInterviewRoute(location.pathname);
 
   const handleAutoNavigate = useCallback(
