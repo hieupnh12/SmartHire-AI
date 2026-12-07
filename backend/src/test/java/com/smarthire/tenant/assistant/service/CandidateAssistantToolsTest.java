@@ -15,6 +15,7 @@ class CandidateAssistantToolsTest {
 
     private final ObjectMapper mapper = new ObjectMapper();
     private JobRepository jobs;
+    private JobSkillRepository jobSkills;
     private SavedJobRepository savedJobs;
     private ApplicationRepository applications;
     private CandidateAssistantTools tools;
@@ -22,10 +23,12 @@ class CandidateAssistantToolsTest {
     @BeforeEach
     void setUp() {
         jobs = mock(JobRepository.class);
+        jobSkills = mock(JobSkillRepository.class);
         savedJobs = mock(SavedJobRepository.class);
         applications = mock(ApplicationRepository.class);
         tools = new CandidateAssistantTools(
                 jobs,
+                jobSkills,
                 savedJobs,
                 applications,
                 mock(CvRepository.class),
@@ -85,5 +88,27 @@ class CandidateAssistantToolsTest {
 
         var appRes = tools.execute(99L, "get_my_applications", mapper.readTree("{}"));
         assertThat(appRes.data()).containsEntry("totalApplications", 1);
+    }
+
+    @Test
+    void listOpenJobsMatchesRequiredSkillsEvenWhenNotInTitle() throws Exception {
+        Job job = new Job();
+        job.setId(32L);
+        job.setTitle("Nhân viên Phát triển Phần mềm (Junior / Fresher)");
+        job.setStatus(JobStatus.PUBLISHED);
+        job.setLocation("Đà Nẵng");
+
+        Skill javaSkill = new Skill();
+        javaSkill.setName("java");
+        JobSkill js = new JobSkill();
+        js.setJob(job);
+        js.setSkill(javaSkill);
+
+        when(jobs.findByStatusAndDeletedAtIsNullOrderByIdDesc(JobStatus.PUBLISHED)).thenReturn(List.of(job));
+        when(jobSkills.findByJob_IdIn(List.of(32L))).thenReturn(List.of(js));
+
+        var res = tools.execute(10L, "list_open_jobs", mapper.readTree("{\"search\":\"java\"}"));
+        assertThat(res.data()).containsEntry("matchedCount", 1);
+        assertThat(res.actions()).anyMatch(a -> a.path().equals("/jobs/32"));
     }
 }

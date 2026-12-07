@@ -5,8 +5,8 @@ import { SmartHireLogo } from "@/components/shared/SmartHireLogo";
 import { useAuthStore } from "@/features/tenant/auth/stores/authStore";
 import { workspaceOf } from "@/features/tenant/auth/workspace";
 import { useLocale } from "@/i18n";
+import { getTenantIdFromWindow } from "@/lib/tenant";
 import { cn } from "@/lib/utils";
-import { toast } from "@/stores/toastStore";
 import { useCandidateAssistantLive } from "../hooks/useCandidateAssistantLive";
 
 function isRestrictedExamOrInterviewRoute(pathname: string): boolean {
@@ -15,7 +15,7 @@ function isRestrictedExamOrInterviewRoute(pathname: string): boolean {
     /^\/interviews\/\d+(?:\/|$)/.test(pathname) ||
     /^\/meet\/human\//.test(pathname) ||
     /^\/proctor-camera\//.test(pathname) ||
-    /^\/(login|register|internal\/login|invite\/accept)(?:\/|$)/.test(pathname)
+    /^\/(login|register|internal|recruiter|admin|invite\/accept)(?:\/|$)/.test(pathname)
   );
 }
 
@@ -31,14 +31,14 @@ export function CandidateLiveVoiceOrb() {
   const accessToken = useAuthStore((s) => s.accessToken);
   const user = useAuthStore((s) => s.user);
 
-  const isCandidate = Boolean(accessToken && user && workspaceOf(user.role) === "CANDIDATE");
+  const hasTenant = Boolean(getTenantIdFromWindow());
+  const isCandidate = Boolean(hasTenant && accessToken && user && workspaceOf(user.role) === "CANDIDATE");
   const isRestricted = isRestrictedExamOrInterviewRoute(location.pathname);
 
   const handleAutoNavigate = useCallback(
-    (path: string, label: string) => {
+    (path: string) => {
       if (!path.startsWith("/") || isRestrictedExamOrInterviewRoute(path)) return;
       navigate(path);
-      toast.info(`Đã chuyển đến ${label}`);
     },
     [navigate]
   );
@@ -130,7 +130,12 @@ export function CandidateLiveVoiceOrb() {
       )}
 
       {/* Floating Round SmartHire AI Orb */}
-      <div className="relative flex size-16 items-center justify-center pointer-events-auto">
+      <div className="group relative flex size-16 items-center justify-center pointer-events-auto">
+        {!isActive && (
+          <div className="pointer-events-none absolute bottom-1/2 right-[4.5rem] translate-y-1/2 whitespace-nowrap rounded-xl border border-slate-200/90 bg-white/95 px-3 py-1.5 text-xs font-medium text-slate-700 opacity-0 shadow-md backdrop-blur-sm transition-all duration-200 group-hover:opacity-100">
+            Thử nói: &ldquo;Gợi ý việc Java&rdquo; • &ldquo;Mở việc đã lưu&rdquo;
+          </div>
+        )}
         {isActive && (
           <>
             <span

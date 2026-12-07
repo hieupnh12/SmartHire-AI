@@ -7,6 +7,7 @@ import com.smarthire.domain.tenant.entity.Application;
 import com.smarthire.domain.tenant.entity.Cv;
 import com.smarthire.domain.tenant.entity.Interview;
 import com.smarthire.domain.tenant.entity.Job;
+import com.smarthire.domain.tenant.entity.JobSkill;
 import com.smarthire.domain.tenant.entity.Notification;
 import com.smarthire.domain.tenant.entity.SavedJob;
 import com.smarthire.domain.tenant.repository.AiInterviewRepository;
@@ -14,11 +15,14 @@ import com.smarthire.domain.tenant.repository.ApplicationRepository;
 import com.smarthire.domain.tenant.repository.CvRepository;
 import com.smarthire.domain.tenant.repository.InterviewRepository;
 import com.smarthire.domain.tenant.repository.JobRepository;
+import com.smarthire.domain.tenant.repository.JobSkillRepository;
 import com.smarthire.domain.tenant.repository.NotificationRepository;
 import com.smarthire.domain.tenant.repository.SavedJobRepository;
 import com.smarthire.master.assistant.dto.AssistantActionLink;
+import com.smarthire.multitenancy.context.TenantContext;
 import java.text.Normalizer;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -32,10 +36,25 @@ import org.springframework.transaction.annotation.Transactional;
 public class CandidateAssistantTools {
 
     private static final Logger log = LoggerFactory.getLogger(CandidateAssistantTools.class);
-    private static final int MAX_LIST_LIMIT = 10;
+    private static final int MAX_LIST_LIMIT = 6;
+    private static final long OPEN_JOBS_CACHE_TTL_MS = 30_000L;
     private static final Pattern DIACRITICS = Pattern.compile("\\p{InCombiningDiacriticalMarks}+");
 
+    private record CachedOpenJob(
+            Job job,
+            List<String> skills,
+            String searchableText
+    ) {}
+
+    private record OpenJobsSnapshot(
+            List<CachedOpenJob> jobs,
+            long expiresAtMs
+    ) {}
+
+    private final Map<String, OpenJobsSnapshot> openJobsCache = new ConcurrentHashMap<>();
+
     private final JobRepository jobs;
+    private final JobSkillRepository jobSkills;
     private final SavedJobRepository savedJobs;
     private final ApplicationRepository applications;
     private final CvRepository cvs;
@@ -90,9 +109,9 @@ public class CandidateAssistantTools {
                         ),
                         List.of("destination")),
                 func("list_open_jobs",
-                        "List currently published open job postings at this company. Supports Vietnamese accent-insensitive keyword search.",
+                        "List or recommend currently published open job postings at this company. Matches Vietnamese accent-insensitive keywords across required SKILLS (e.g., Java, Spring Boot, React, Python, SQL), job title, department, location, and job description. Always call this when the candidate asks for job recommendations based on their skills or background.",
                         Map.of(
-                                "search", prop("string", "Optional keyword matching job title, department, or location."),
+                                "search", prop("string", "Optional keyword(s) matching required skill (e.g. java, react, backend), job title, department, location, or description."),
                                 "limit", prop("integer", "Max items to return (1-10, default 6).")
                         ),
                         List.of()),
@@ -166,31 +185,86 @@ public class CandidateAssistantTools {
         );
     }
 
-    private ToolExecutionResult listOpenJobs(JsonNode args) {
-        String search = args != null ? normalize(args.path("search").asText("")) : "";
-        int limit = clampLimit(args != null ? args.path("limit").asInt(6) : 6);
+    private List<CachedOpenJob> loadOpenJobsSnapshot() {
+        String tenantKey = TenantContext.getCurrentTenant();
+        String cacheKey = (tenantKey == null || tenantKey.isBlank()) ? "_default" : tenantKey;
+        long now = System.currentTimeMillis();
+        OpenJobsSnapshot cached = openJobsCache.get(cacheKey);
+        if (cached != null && now < cached.expiresAtMs()) {
+            return cached.jobs();
+        }
 
         List<Job> open = jobs.findByStatusAndDeletedAtIsNullOrderByIdDesc(JobStatus.PUBLISHED);
-        List<Job> matched = open.stream()
-                .filter(j -> search.isEmpty()
-                        || normalize(j.getTitle()).contains(search)
-                        || normalize(j.getDepartment()).contains(search)
-                        || normalize(j.getLocation()).contains(search))
+        Map<Long, List<String>> skillsByJobId = new HashMap<>();
+        if (!open.isEmpty()) {
+            List<Long> jobIds = open.stream().map(Job::getId).filter(Objects::nonNull).toList();
+            if (!jobIds.isEmpty()) {
+                List<JobSkill> rows = jobSkills.findByJob_IdIn(jobIds);
+                if (rows != null) {
+                    for (JobSkill js : rows) {
+                        if (js.getJob() != null && js.getJob().getId() != null
+                                && js.getSkill() != null && js.getSkill().getName() != null) {
+                            skillsByJobId
+                                    .computeIfAbsent(js.getJob().getId(), k -> new ArrayList<>())
+                                    .add(js.getSkill().getName());
+                        }
+                    }
+                }
+            }
+        }
+
+        List<CachedOpenJob> snapshot = open.stream().map(j -> {
+            List<String> skillNames = skillsByJobId.getOrDefault(j.getId(), List.of());
+            String searchable = normalize(j.getTitle()) + " "
+                    + normalize(j.getDepartment()) + " "
+                    + normalize(j.getLocation()) + " "
+                    + normalize(String.join(" ", skillNames)) + " "
+                    + normalize(j.getDescription()) + " "
+                    + normalize(j.getResponsibilities());
+            return new CachedOpenJob(j, skillNames, searchable);
+        }).toList();
+
+        openJobsCache.put(cacheKey, new OpenJobsSnapshot(snapshot, now + OPEN_JOBS_CACHE_TTL_MS));
+        return snapshot;
+    }
+
+    private ToolExecutionResult listOpenJobs(JsonNode args) {
+        String search = args != null ? normalize(args.path("search").asText("")) : "";
+        List<String> tokens = search.isEmpty()
+                ? List.of()
+                : Arrays.stream(search.split("[\\s,;]+")).filter(t -> !t.isBlank()).toList();
+        int limit = clampLimit(args != null ? args.path("limit").asInt(6) : 6);
+
+        List<CachedOpenJob> open = loadOpenJobsSnapshot();
+        List<CachedOpenJob> matched = open.stream()
+                .filter(item -> tokens.isEmpty() || tokens.stream().anyMatch(item.searchableText()::contains))
                 .limit(limit)
                 .toList();
 
         List<Map<String, Object>> items = new ArrayList<>();
         List<AssistantActionLink> actions = new ArrayList<>();
         actions.add(new AssistantActionLink("Xem tất cả việc làm", "/jobs"));
-        for (Job j : matched) {
+        for (CachedOpenJob entry : matched) {
+            Job j = entry.job();
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", j.getId());
             m.put("title", j.getTitle());
             if (j.getDepartment() != null) m.put("department", j.getDepartment());
             if (j.getLocation() != null) m.put("location", j.getLocation());
             if (j.getWorkMode() != null) m.put("workMode", j.getWorkMode());
+            if (!entry.skills().isEmpty()) {
+                m.put("skills", entry.skills().stream().limit(6).toList());
+            }
+            if (j.isSalaryVisible() && (j.getSalaryMin() != null || j.getSalaryMax() != null)) {
+                m.put("salaryMin", j.getSalaryMin());
+                m.put("salaryMax", j.getSalaryMax());
+                if (j.getSalaryCurrency() != null) m.put("salaryCurrency", j.getSalaryCurrency());
+            }
+            if (j.getMinYearsExperience() != null) {
+                m.put("minYearsExperience", j.getMinYearsExperience());
+            }
             items.add(m);
-            if (actions.size() < 3) {
+            if (actions.size() < 4) {
                 actions.add(new AssistantActionLink(j.getTitle(), "/jobs/" + j.getId()));
             }
         }

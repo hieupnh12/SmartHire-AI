@@ -13,7 +13,8 @@ import { toast } from "@/stores/toastStore";
 
 export type CandidateVoiceState = "idle" | "connecting" | "listening" | "thinking" | "speaking";
 
-const IDLE_TIMEOUT_MS = 60_000;
+const IDLE_TIMEOUT_MS = 35_000;
+const HIDDEN_TAB_TIMEOUT_MS = 15_000;
 
 const TOOL_LABELS_VI: Record<string, string> = {
   navigate_to_page: "Đang chuyển trang...",
@@ -49,6 +50,7 @@ export function useCandidateAssistantLive(
   const activeSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
   const lastPlaybackEndRef = useRef(0);
   const lastActivityRef = useRef(Date.now());
+  const hiddenSinceRef = useRef<number | null>(null);
 
   useEffect(() => {
     isMutedRef.current = isMuted;
@@ -158,6 +160,7 @@ export function useCandidateAssistantLive(
     setMicLevel(0);
     setActiveToolLabel(null);
     setState("idle");
+    hiddenSinceRef.current = null;
   }, [stopAllPlayback]);
 
   const startSession = useCallback(async () => {
@@ -166,8 +169,19 @@ export function useCandidateAssistantLive(
     setActions([]);
     setActiveToolLabel(null);
     lastActivityRef.current = Date.now();
+    hiddenSinceRef.current = null;
 
     try {
+      // Pre-warm 24kHz playback AudioContext inside click gesture so first audio chunk plays with zero delay
+      if (!playbackCtxRef.current) {
+        const pbCtx = new AudioContext({ sampleRate: 24000 });
+        if (pbCtx.state === "suspended") {
+          void pbCtx.resume();
+        }
+        playbackCtxRef.current = pbCtx;
+        nextPlayTimeRef.current = pbCtx.currentTime;
+      }
+
       // Run mic permission, WS ticket request, and AudioWorklet prep in parallel to minimize startup latency
       const captureCtx = new AudioContext();
       captureCtxRef.current = captureCtx;
@@ -216,14 +230,15 @@ export function useCandidateAssistantLive(
               setMicLevel(0);
               return;
             }
+            const nowMs = Date.now();
             const isAiSpeaking =
-              activeSourcesRef.current.size > 0 || Date.now() - lastPlaybackEndRef.current < 250;
+              activeSourcesRef.current.size > 0 || nowMs - lastPlaybackEndRef.current < 250;
             if (isAiSpeaking && ev.data.rms < 0.045) {
               setMicLevel(0);
               return;
             }
             if (ev.data.rms > 0.012) {
-              lastActivityRef.current = Date.now();
+              lastActivityRef.current = nowMs;
             }
             setMicLevel(Math.min(1, ev.data.rms * 6));
             if (ws.readyState === WebSocket.OPEN) {
@@ -255,6 +270,8 @@ export function useCandidateAssistantLive(
         try {
           const msg = JSON.parse(event.data) as {
             type?: string;
+            role?: "USER" | "ASSISTANT";
+            text?: string;
             name?: string;
             path?: string;
             label?: string;
@@ -355,16 +372,27 @@ export function useCandidateAssistantLive(
     }
   }, [pagePath]);
 
-  // Auto-disconnect after 60s of inactivity to conserve quota
+  // Auto-disconnect after 35s of inactivity or 15s in background tab to conserve quota
   useEffect(() => {
     if (state === "idle") return;
+    const onVisibility = () => {
+      hiddenSinceRef.current = document.hidden ? Date.now() : null;
+    };
+    document.addEventListener("visibilitychange", onVisibility);
     const interval = window.setInterval(() => {
-      if (Date.now() - lastActivityRef.current > IDLE_TIMEOUT_MS) {
-        toast.info("Trợ lý AI đã tự ngắt sau 60 giây im lặng.");
+      const nowMs = Date.now();
+      if (hiddenSinceRef.current && nowMs - hiddenSinceRef.current > HIDDEN_TAB_TIMEOUT_MS) {
+        cleanupResources();
+        return;
+      }
+      if (nowMs - lastActivityRef.current > IDLE_TIMEOUT_MS) {
         cleanupResources();
       }
-    }, 5_000);
-    return () => window.clearInterval(interval);
+    }, 3_000);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.clearInterval(interval);
+    };
   }, [state, cleanupResources]);
 
   useEffect(() => {
