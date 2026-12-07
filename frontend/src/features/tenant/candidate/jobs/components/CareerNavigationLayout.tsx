@@ -4,6 +4,7 @@ import { landingApi } from "@/api/tenant/landingApi";
 import { getTenantIdFromWindow } from "@/lib/tenant";
 import { getLandingThemeStyle, getTenantTheme } from "@/lib/tenantTheme";
 import { CareerHeader } from "./CareerHeader";
+import { CandidateLiveVoiceOrb } from "@/features/tenant/candidate/assistant/components/CandidateLiveVoiceOrb";
 
 export function CareerNavigationLayout() {
   const tenantCode = getTenantIdFromWindow() || "acme";
@@ -33,6 +34,7 @@ export function CareerNavigationLayout() {
       <main id="main-content" className="relative z-10">
         <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 sm:py-8 lg:px-10"><Outlet /></div>
       </main>
+      <CandidateLiveVoiceOrb />
     </div>
   );
 }
