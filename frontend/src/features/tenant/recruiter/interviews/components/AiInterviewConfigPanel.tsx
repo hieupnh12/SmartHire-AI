@@ -61,7 +61,7 @@ export function AiInterviewConfigPanel({ jobId }: Props) {
   });
 
   const skills = useQuery({
-    queryKey: ["job-skills", jobId],
+    queryKey: ["job-skills", jobId, "names"],
     queryFn: () => jobApi.skills(jobId).then((r) => (r.data ?? []).map((s) => s.name)).catch(() => []),
   });
 
@@ -139,7 +139,7 @@ export function AiInterviewConfigPanel({ jobId }: Props) {
                 key={jobId}
                 jobId={jobId}
                 config={config.data}
-                jobSkills={skills.data ?? []}
+                jobSkills={Array.isArray(skills.data) ? skills.data : []}
                 activeSubTab={activeSection === "exercise" ? "exercise" : "general"}
                 onSubTabChange={(tab) => setSection(tab)}
                 hideInternalTabs

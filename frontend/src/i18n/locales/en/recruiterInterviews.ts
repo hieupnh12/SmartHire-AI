@@ -1202,6 +1202,8 @@ export const recruiterInterviewsEn = {
       saveDraftBtn: "Save draft",
       savingBtn: "Saving…",
       confirmSendBtn: "Confirm & Send Invite",
+      savedDraftToast: "Interview schedule draft saved.",
+      scheduledToast: "Interview scheduled and invitation sent.",
     },
     scorecard: {
       anchors: {
