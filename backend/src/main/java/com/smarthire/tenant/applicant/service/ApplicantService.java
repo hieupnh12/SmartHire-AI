@@ -745,6 +745,14 @@ public class ApplicantService {
     }
 
     private ApplicationDetail toDetail(Application application) {
+        var rounds = gateScreening.rounds(application);
+        if (rounds != null && access.candidate() && application.getCvScreeningStatus() != CvScreeningStatus.PASSED) {
+            rounds = new com.smarthire.tenant.applicant.dto.ApplicantModels.ScreeningRoundsView(
+                    new com.smarthire.tenant.applicant.dto.ApplicantModels.RoundItemView("PENDING", null, null, null, null),
+                    rounds.aiInterview(),
+                    rounds.assessment(),
+                    rounds.aiInterviewInvitedAt());
+        }
         return mapper.detail(
                 application,
                 applications.countByCandidate_Id(application.getCandidate().getId()),
@@ -752,7 +760,7 @@ public class ApplicantService {
                         application.getJob().getId()),
                 history.findByApplication_IdOrderByIdDesc(application.getId()),
                 gateScreening.view(application),
-                gateScreening.rounds(application));
+                rounds);
     }
 
     private void record(Application application, ApplicationStatus next, String note) {
