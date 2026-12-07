@@ -17,6 +17,7 @@ import com.smarthire.config.ai.AiRateLimiterService;
 import com.smarthire.config.ai.AiUsageMeteringService;
 import com.smarthire.config.ai.AnthropicMessagesClient;
 import com.smarthire.config.ai.DynamicAiConfigProvider;
+import com.smarthire.tenant.company.service.TenantAiLanguageService;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /** Gemini JSON extraction with heuristic fallback and dynamic AI config support. */
@@ -48,6 +49,8 @@ public class GeminiCvAiClient implements CvAiClient {
     private DynamicAiConfigProvider configProvider;
     private AiUsageMeteringService meteringService;
     private AiRateLimiterService rateLimiterService;
+    @Autowired(required = false)
+    private TenantAiLanguageService aiLanguageService;
 
     public GeminiCvAiClient(
             HeuristicCvAiClient fallback,
@@ -105,7 +108,7 @@ public class GeminiCvAiClient implements CvAiClient {
     public String extractJson(String rawText, String jobContext) {
         if (!configured()) return fallback.extractJson(rawText, jobContext);
         try {
-            return completeJson(INSTRUCTION, prompt(rawText, jobContext));
+            return completeJson(localizedInstruction(), prompt(localizedInstruction(), rawText, jobContext));
         } catch (BusinessException ex) {
             throw ex;
         } catch (Exception ex) {
@@ -390,10 +393,25 @@ public class GeminiCvAiClient implements CvAiClient {
     }
 
     static String prompt(String rawText, String jobContext) {
+        return prompt(INSTRUCTION, rawText, jobContext);
+    }
+
+    static String prompt(String instruction, String rawText, String jobContext) {
         String job = jobContext == null || jobContext.isBlank()
                 ? "No job context."
                 : "Job to screen against:\n" + jobContext.trim();
-        return INSTRUCTION + "\n\n" + job + "\n\nCV text:\n" + truncate(rawText);
+        return instruction + "\n\n" + job + "\n\nCV text:\n" + truncate(rawText);
+    }
+
+    private String localizedInstruction() {
+        String lang = aiLanguageService != null ? aiLanguageService.languageName() : "Vietnamese";
+        if ("Vietnamese".equals(lang)) {
+            return INSTRUCTION;
+        }
+        return INSTRUCTION
+                .replace("in Vietnamese.", "in " + lang + ".")
+                .replace("Do not write English sentences such as \"No X experience found in the CV.\"",
+                        "Write all verdict, explanation, and missing/partial notes strictly in " + lang + ".");
     }
 
     static String extractJsonObject(String text) {

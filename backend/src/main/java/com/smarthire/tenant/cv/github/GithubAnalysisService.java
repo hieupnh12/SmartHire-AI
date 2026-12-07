@@ -18,6 +18,7 @@ import com.smarthire.domain.tenant.repository.CvRepository;
 import com.smarthire.domain.tenant.repository.GithubAnalysisRepository;
 import com.smarthire.domain.tenant.repository.GithubRepoCacheRepository;
 import com.smarthire.domain.tenant.repository.JobSkillRepository;
+import com.smarthire.tenant.company.service.TenantAiLanguageService;
 import com.smarthire.tenant.cv.github.GithubApiClient.CommitItem;
 import com.smarthire.tenant.cv.github.GithubApiClient.RepoSnapshot;
 import com.smarthire.tenant.cv.github.GithubApiClient.TreeItem;
@@ -409,12 +410,17 @@ public class GithubAnalysisService {
         }
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private TenantAiLanguageService aiLanguageService;
+
     private GithubCodeAdvisor.Advice callModel(String prompt) {
+        String systemPrompt = GithubAnalysisPrompt.systemPrompt(
+                aiLanguageService != null ? aiLanguageService.languageName() : "Vietnamese");
         try {
-            return advisor.advise(GithubAnalysisPrompt.SYSTEM, prompt);
+            return advisor.advise(systemPrompt, prompt);
         } catch (RuntimeException ex) {
             if (GithubCodeAdvisor.quota(ex)) throw ex;
-            return advisor.advise(GithubAnalysisPrompt.SYSTEM, prompt + "\nReturn one JSON object only.");
+            return advisor.advise(systemPrompt, prompt + "\nReturn one JSON object only.");
         }
     }
 

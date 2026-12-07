@@ -36,7 +36,15 @@ public class DashboardService {
                 WHERE status IN ('PROPOSED', 'CONFIRMED') AND scheduled_start >= CURRENT_TIMESTAMP),
               (SELECT COUNT(*) FROM applications WHERE status = 'HIRED'),
               (SELECT COUNT(*) FROM applications),
-              (SELECT AVG(overall) FROM overall_scores),
+              (SELECT AVG(scored.effective_score) FROM (
+                SELECT COALESCE(os.overall, MAX(ms.score)) AS effective_score
+                FROM applications a
+                LEFT JOIN overall_scores os ON os.application_id = a.id
+                LEFT JOIN cvs c ON c.application_id = a.id
+                LEFT JOIN match_scores ms ON ms.cv_id = c.id AND ms.job_id = a.job_id
+                GROUP BY a.id, os.overall
+                HAVING effective_score IS NOT NULL
+              ) scored),
               (SELECT COUNT(*) FROM jobs WHERE deleted_at IS NULL),
               (SELECT COUNT(*) FROM jobs WHERE status = 'PAUSED' AND deleted_at IS NULL),
               (SELECT COUNT(*) FROM jobs WHERE status = 'DRAFT' AND deleted_at IS NULL),
@@ -49,8 +57,40 @@ public class DashboardService {
             """;
 
     private static final String FUNNEL_QUERY = """
-            SELECT status, COUNT(*) FROM applications
-            WHERE created_at >= :fromDate AND created_at < :toDate GROUP BY status
+            SELECT stage_code, COUNT(DISTINCT app_id)
+            FROM (
+              SELECT a.id AS app_id, 'TOTAL' AS stage_code
+              FROM applications a
+              WHERE a.created_at >= :fromDate AND a.created_at < :toDate
+              UNION ALL
+              SELECT a.id AS app_id, a.status AS stage_code
+              FROM applications a
+              WHERE a.created_at >= :fromDate AND a.created_at < :toDate
+              UNION ALL
+              SELECT a.id AS app_id, h.to_status AS stage_code
+              FROM application_status_history h
+              JOIN applications a ON a.id = h.application_id
+              WHERE a.created_at >= :fromDate AND a.created_at < :toDate
+              UNION ALL
+              SELECT a.id AS app_id, h.from_status AS stage_code
+              FROM application_status_history h
+              JOIN applications a ON a.id = h.application_id
+              WHERE a.created_at >= :fromDate AND a.created_at < :toDate
+                AND h.from_status IS NOT NULL
+              UNION ALL
+              SELECT a.id AS app_id, 'ANY_INTERVIEW' AS stage_code
+              FROM applications a
+              WHERE a.created_at >= :fromDate AND a.created_at < :toDate
+                AND a.status IN ('INTERVIEW', 'HUMAN_INTERVIEW')
+              UNION ALL
+              SELECT a.id AS app_id, 'ANY_INTERVIEW' AS stage_code
+              FROM application_status_history h
+              JOIN applications a ON a.id = h.application_id
+              WHERE a.created_at >= :fromDate AND a.created_at < :toDate
+                AND (h.to_status IN ('INTERVIEW', 'HUMAN_INTERVIEW')
+                     OR h.from_status IN ('INTERVIEW', 'HUMAN_INTERVIEW'))
+            ) t
+            GROUP BY stage_code
             """;
     private static final String SOURCE_QUERY = """
             SELECT COALESCE(NULLIF(source, ''), 'UNKNOWN'), COUNT(*) FROM applications
@@ -58,9 +98,23 @@ public class DashboardService {
             ORDER BY COUNT(*) DESC
             """;
     private static final String SCORE_QUERY = """
-            SELECT FLOOR(LEAST(overall, 99.99) / 20) * 20, COUNT(*) FROM overall_scores
-            WHERE updated_at >= :fromDate AND updated_at < :toDate
-            GROUP BY FLOOR(LEAST(overall, 99.99) / 20) * 20 ORDER BY 1
+            SELECT bucket, COUNT(*)
+            FROM (
+              SELECT FLOOR(LEAST(scored.effective_score, 99.99) / 20) * 20 AS bucket
+              FROM (
+                SELECT a.id, COALESCE(os.overall, MAX(ms.score)) AS effective_score
+                FROM applications a
+                LEFT JOIN overall_scores os ON os.application_id = a.id
+                LEFT JOIN cvs c ON c.application_id = a.id
+                LEFT JOIN match_scores ms ON ms.cv_id = c.id AND ms.job_id = a.job_id
+                WHERE COALESCE(os.updated_at, ms.updated_at) >= :fromDate
+                  AND COALESCE(os.updated_at, ms.updated_at) < :toDate
+                GROUP BY a.id, os.overall
+                HAVING effective_score IS NOT NULL
+              ) scored
+            ) bucketed
+            GROUP BY bucket
+            ORDER BY bucket
             """;
     private static final String TREND_QUERY = """
             SELECT CASE

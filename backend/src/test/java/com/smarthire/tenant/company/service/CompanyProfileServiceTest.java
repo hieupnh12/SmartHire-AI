@@ -3,6 +3,7 @@ package com.smarthire.tenant.company.service;
 import com.smarthire.common.exception.BusinessException;
 import com.smarthire.common.redis.RedisKeys;
 import com.smarthire.common.redis.RedisService;
+import com.smarthire.common.storage.FileStorageService;
 import com.smarthire.domain.master.entity.TenantInfo;
 import com.smarthire.domain.master.repository.TenantInfoRepository;
 import com.smarthire.multitenancy.context.TenantContext;
@@ -36,6 +37,9 @@ class CompanyProfileServiceTest {
 
     @Mock
     private RedisService redisService;
+
+    @Mock
+    private FileStorageService fileStorageService;
 
     @InjectMocks
     private CompanyProfileServiceImpl companyProfileService;
@@ -161,5 +165,20 @@ class CompanyProfileServiceTest {
         BusinessException ex = assertThrows(BusinessException.class, () -> companyProfileService.getProfile());
         assertEquals("TENANT_REQUIRED", ex.getCode());
         verifyNoInteractions(tenantInfoRepository);
+    }
+
+    @Test
+    void uploadLogo_ValidImage_UploadsToCloudinary() throws Exception {
+        TenantInfo tenant = acmeTenant();
+        when(tenantInfoRepository.findByCode("acme")).thenReturn(Optional.of(tenant));
+        when(fileStorageService.storePublicImage(eq("company_logo"), eq("acme"), any()))
+                .thenReturn("https://res.cloudinary.com/demo/image/upload/company_logo_acme_1.png");
+
+        var file = new org.springframework.mock.web.MockMultipartFile(
+                "file", "logo.png", "image/png", new byte[] { 1, 2, 3 });
+        var result = companyProfileService.uploadLogo(file);
+
+        assertEquals("https://res.cloudinary.com/demo/image/upload/company_logo_acme_1.png", result.getUrl());
+        verify(fileStorageService).storePublicImage(eq("company_logo"), eq("acme"), any());
     }
 }

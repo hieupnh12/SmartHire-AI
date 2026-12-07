@@ -8,6 +8,7 @@ import com.smarthire.multitenancy.service.TenantCredentialService;
 import com.smarthire.tenant.company.dto.CompanyEmailSettingResponse;
 import com.smarthire.tenant.company.dto.SaveCompanyEmailSettingRequest;
 import com.smarthire.tenant.company.dto.TestEmailConnectionRequest;
+import com.smarthire.tenant.notification.service.TenantAdminNotificationService;
 import jakarta.mail.AuthenticationFailedException;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +33,9 @@ public class CompanyEmailSettingService {
 
     @jakarta.persistence.PersistenceContext
     private jakarta.persistence.EntityManager entityManager;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private TenantAdminNotificationService tenantAdminNotifications;
 
     private void ensureTableExists() {
         if (entityManager == null) return;
@@ -234,10 +238,29 @@ public class CompanyEmailSettingService {
             return true;
         } catch (RuntimeException ex) {
             log.error("Failed to send email to {} via tenant Gmail {}: {}", to, setting.getMailUsername(), ex.getMessage());
+            notifySmtpFailure(setting.getMailUsername(), to);
             return false;
         } catch (Exception ex) {
             log.error("Failed to send email to {} via tenant Gmail {}: {}", to, setting.getMailUsername(), ex.getMessage());
+            notifySmtpFailure(setting.getMailUsername(), to);
             return false;
+        }
+    }
+
+    private void notifySmtpFailure(String mailUsername, String recipient) {
+        if (tenantAdminNotifications == null) {
+            return;
+        }
+        try {
+            tenantAdminNotifications.notifyCompanyAdmins(
+                    "ADMIN_EMAIL_DELIVERY_FAILED",
+                    "Lỗi cấu hình Gmail SMTP",
+                    "Không thể gửi email tới " + recipient + " qua tài khoản Gmail " + mailUsername
+                            + ". Vui lòng kiểm tra lại App Password hoặc cấu hình SMTP.",
+                    java.util.Map.of("path", "/internal/admin/system"),
+                    java.time.Instant.now().minus(java.time.Duration.ofHours(6)));
+        } catch (Exception ignored) {
+            // Never propagate notification errors from mail delivery path.
         }
     }
 

@@ -102,6 +102,10 @@ public final class RedisKeys {
         return "cache:landing:" + (tenantCode == null ? "default" : tenantCode.trim().toLowerCase());
     }
 
+    public static String tenantAiLanguage(String tenantCode) {
+        return "cache:ai:language:" + (tenantCode == null ? "default" : tenantCode.trim().toLowerCase());
+    }
+
     public static String tenantRefreshSession(String tokenId) {
         return "auth:tenant:refresh:" + tokenId;
     }

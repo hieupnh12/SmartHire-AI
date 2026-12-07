@@ -7,6 +7,7 @@ import com.smarthire.domain.enums.*;
 import com.smarthire.domain.tenant.entity.*;
 import com.smarthire.domain.tenant.repository.*;
 import com.smarthire.tenant.aiInterview.ai.AiInterviewClient;
+import com.smarthire.tenant.company.service.TenantAiLanguageService;
 import com.smarthire.tenant.notification.service.NotificationPreferenceService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -76,6 +77,8 @@ public class AiInterviewEvaluationService {
     private final RankingDataRepository rankingData;
     private InterviewRagService ragService;
     private com.smarthire.tenant.knowledge.service.JobKnowledgeService jobKnowledgeService;
+    @Autowired(required = false)
+    private TenantAiLanguageService aiLanguageService;
 
     @Autowired(required = false)
     public void setRagService(InterviewRagService ragService) {

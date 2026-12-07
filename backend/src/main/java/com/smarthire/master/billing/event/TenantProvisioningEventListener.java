@@ -8,8 +8,12 @@ import com.smarthire.domain.master.repository.TenantInfoRepository;
 import com.smarthire.domain.master.repository.TenantSubscriptionRepository;
 import com.smarthire.master.notification.service.MasterNotificationService;
 import com.smarthire.master.tenant.service.MasterTenantService;
+import com.smarthire.multitenancy.context.TenantContext;
+import com.smarthire.tenant.notification.service.TenantAdminNotificationService;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
@@ -36,6 +40,9 @@ public class TenantProvisioningEventListener {
     @Value("${app.tenant.base-domain:smarthire.top}")
     private String baseDomain;
 
+    @Autowired(required = false)
+    private TenantAdminNotificationService tenantAdminNotifications;
+
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onTenantPaymentSuccess(TenantPaymentSuccessEvent event) {
@@ -56,6 +63,7 @@ public class TenantProvisioningEventListener {
                     && !"FAILED".equals(tenant.getStatus())) {
                 log.info("Tenant '{}' is already in status '{}' (Invoice #{}). Skipping DB provisioning.",
                         tenant.getCode(), tenant.getStatus(), event.invoiceNumber());
+                notifyActiveTenantPayment(tenant, event);
                 return;
             }
 
@@ -89,6 +97,42 @@ public class TenantProvisioningEventListener {
         } catch (Exception ex) {
             log.error("[Async Worker] Failed to provision dedicated database for tenantId={} (Invoice #{}): {}",
                     event.tenantId(), event.invoiceNumber(), ex.getMessage(), ex);
+        }
+    }
+
+    private void notifyActiveTenantPayment(TenantInfo tenant, TenantPaymentSuccessEvent event) {
+        if (tenantAdminNotifications == null || tenant.getCode() == null || tenant.getCode().isBlank()) {
+            return;
+        }
+        String planName = null;
+        if (event.subscriptionId() != null) {
+            TenantSubscription sub = subscriptionRepository.findById(event.subscriptionId()).orElse(null);
+            if (sub != null && sub.getPlanId() != null) {
+                SubscriptionPlan plan = planRepository.findById(sub.getPlanId()).orElse(null);
+                if (plan != null) {
+                    planName = plan.getName();
+                }
+            }
+        }
+        String previousTenant = TenantContext.getCurrentTenant();
+        try {
+            TenantContext.setCurrentTenant(tenant.getCode());
+            tenantAdminNotifications.notifyCompanyAdmins(
+                    "ADMIN_SUBSCRIPTION_PAID",
+                    "Thanh toán gói dịch vụ thành công",
+                    "Hoá đơn #" + event.invoiceNumber()
+                            + (planName != null ? " cho gói " + planName : "")
+                            + " đã được thanh toán thành công.",
+                    Map.of("path", "/internal/admin/billing", "invoiceNumber", event.invoiceNumber()),
+                    null);
+        } catch (Exception ex) {
+            log.warn("Could not send billing notification to tenant '{}': {}", tenant.getCode(), ex.getMessage());
+        } finally {
+            if (previousTenant == null) {
+                TenantContext.clear();
+            } else {
+                TenantContext.setCurrentTenant(previousTenant);
+            }
         }
     }
 }

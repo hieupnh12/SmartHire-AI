@@ -2,12 +2,14 @@ package com.smarthire.tenant.cv.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.smarthire.tenant.company.service.TenantAiLanguageService;
 import com.smarthire.tenant.cv.ai.GeminiCvAiClient;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /** Asks Gemini to evaluate CV readiness and recruiter action items from screening facts and CV context. */
@@ -48,6 +50,8 @@ public class GeminiCvScreeningAdvisor implements CvScreeningAdvisor {
 
     private final GeminiCvAiClient ai;
     private final ObjectMapper mapper;
+    @Autowired(required = false)
+    private TenantAiLanguageService aiLanguageService;
 
     public GeminiCvScreeningAdvisor(GeminiCvAiClient ai, ObjectMapper mapper) {
         this.ai = ai;
@@ -58,7 +62,12 @@ public class GeminiCvScreeningAdvisor implements CvScreeningAdvisor {
     public Optional<Decision> decide(JsonNode breakdown, boolean formulaPassed) {
         if (!ai.configured()) return Optional.empty();
         try {
-            JsonNode root = mapper.readTree(ai.completeJson(INSTRUCTION, breakdown.toString()));
+            String lang = aiLanguageService != null ? aiLanguageService.languageName() : "Vietnamese";
+            String instruction = "Vietnamese".equals(lang)
+                    ? INSTRUCTION
+                    : INSTRUCTION.replace("Vietnamese", lang)
+                            .replace("speaking directly to the candidate (use 'bạn')", "speaking directly to the candidate");
+            JsonNode root = mapper.readTree(ai.completeJson(instruction, breakdown.toString()));
             String verdict = firstText(root, "verdict", "summary", "evaluation");
             boolean passed = formulaPassed && root.path("passed").asBoolean(false);
             String advice = firstText(root, "advice", "recommendation");
