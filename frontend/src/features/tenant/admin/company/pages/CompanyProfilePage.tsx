@@ -1,21 +1,23 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  BadgeCheck,
   Building2,
   Check,
   ExternalLink,
   Globe,
   ImageIcon,
+  Loader2,
   MapPin,
   Pencil,
   RotateCcw,
   Save,
   ShieldCheck,
   Sparkles,
+  Trash2,
+  Upload,
   Users,
   X,
 } from "lucide-react";
@@ -132,6 +134,8 @@ export function CompanyProfilePage() {
   const t = useT();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
 
   const companyProfileSchema = useMemo(() => {
     const optionalUrl = (max: number, maxMessage: string) =>
@@ -162,6 +166,7 @@ export function CompanyProfilePage() {
     register,
     handleSubmit,
     reset,
+    setValue,
     watch,
     formState: { errors, isDirty },
   } = useForm<CompanyProfileForm>({
@@ -202,6 +207,29 @@ export function CompanyProfilePage() {
     setEditing(false);
   }, [reset]);
 
+  const handleLogoFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      toast.danger("Kích thước logo tối đa 5MB.");
+      return;
+    }
+    setUploadingLogo(true);
+    try {
+      const res = await companyApi.uploadLogo(file);
+      const url = res.data?.url;
+      if (url) {
+        setValue("logoUrl", url, { shouldDirty: true, shouldValidate: true });
+        toast.success("Đã tải logo lên Cloudinary. Nhấn Lưu để áp dụng.");
+      }
+    } catch (error) {
+      toast.danger(getApiErrorMessage(error, t("common.errorGeneric")));
+    } finally {
+      setUploadingLogo(false);
+    }
+  };
+
   if (profileQuery.isLoading) return <PageSkeleton />;
 
   if (profileQuery.isError) {
@@ -239,12 +267,6 @@ export function CompanyProfilePage() {
               <h1 className="truncate font-display text-lg sm:text-xl font-bold text-[var(--color-text-primary)]">
                 {profile?.companyName || t("companyProfile.title")}
               </h1>
-              {profile?.verified && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                  <BadgeCheck className="size-3.5" aria-hidden="true" />
-                  {t("companyProfile.verified")}
-                </span>
-              )}
             </div>
             <p className="mt-1 text-sm text-[var(--color-text-secondary)] max-w-2xl leading-relaxed">
               {profile?.subdomain ? <span className="font-semibold text-[var(--color-text-primary)]">{profile.subdomain} · </span> : ""}
@@ -387,17 +409,9 @@ export function CompanyProfilePage() {
                 <span className="text-[var(--color-text-secondary)]">{t("companyProfile.workspace")}</span>
                 <span className="font-mono font-medium text-[var(--color-text-primary)]">{profile?.subdomain || "—"}</span>
               </div>
-              <div className="flex justify-between py-1.5 border-b border-[var(--color-border-default)]/60">
+              <div className="flex justify-between py-1.5">
                 <span className="text-[var(--color-text-secondary)]">{t("companyProfile.tenantCode")}</span>
                 <span className="font-mono font-medium text-[var(--color-text-primary)]">{profile?.tenantId || "—"}</span>
-              </div>
-              <div className="flex justify-between py-1.5">
-                <span className="text-[var(--color-text-secondary)]">{t("tenantAdmin.companyProfile.status")}</span>
-                <span className="font-medium text-emerald-600 dark:text-emerald-400">
-                  {profile?.verified
-                    ? t("tenantAdmin.companyProfile.verifiedStatus")
-                    : t("tenantAdmin.companyProfile.pendingStatus")}
-                </span>
               </div>
             </Card>
           </div>
@@ -550,20 +564,54 @@ export function CompanyProfilePage() {
               </div>
 
               <FieldItem
-                label={t("companyProfile.logoUrl")}
-                htmlFor="logoUrl"
+                label="Tải lên logo công ty"
+                htmlFor="logoFileUpload"
                 error={errors.logoUrl?.message}
               >
+                <input type="hidden" {...register("logoUrl")} />
                 <input
-                  id="logoUrl"
-                  placeholder={t("companyProfile.logoUrlPlaceholder")}
-                  aria-invalid={!!errors.logoUrl}
-                  {...register("logoUrl")}
-                  className={inputClass}
+                  ref={logoInputRef}
+                  id="logoFileUpload"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+                  className="hidden"
+                  onChange={handleLogoFileChange}
                 />
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={uploadingLogo || mutation.isPending}
+                    onClick={() => logoInputRef.current?.click()}
+                    className="gap-2"
+                  >
+                    {uploadingLogo ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <Upload className="size-4" />
+                    )}
+                    {uploadingLogo
+                      ? "Đang tải lên..."
+                      : logoPreview
+                        ? "Đổi logo"
+                        : "Tải logo lên"}
+                  </Button>
+                  {logoPreview && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={uploadingLogo || mutation.isPending}
+                      onClick={() => setValue("logoUrl", "", { shouldDirty: true, shouldValidate: true })}
+                      className="gap-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                    >
+                      <Trash2 className="size-4" />
+                      Xóa logo
+                    </Button>
+                  )}
+                </div>
               </FieldItem>
               <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed">
-                {t("companyProfile.logoHint")}
+                Hỗ trợ PNG, JPG, WEBP, GIF, SVG tối đa 5MB. Ảnh được lưu trực tiếp lên Cloudinary.
               </p>
             </Card>
 

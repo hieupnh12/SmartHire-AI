@@ -74,6 +74,7 @@ export const coreJa = {
     landingPage: "採用ランディングページ",
     system: "システム",
     mailConfig: "Gmail設定",
+    aiConfig: "AI設定",
     overview: "概要",
     companyVerification: "企業認証",
     rolesPermissions: "権限管理",

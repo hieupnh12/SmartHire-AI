@@ -9,6 +9,7 @@ import {
   Mail,
   Settings,
   ShieldCheck,
+  Sparkles,
   UserRoundCog,
   Users,
 } from "lucide-react";
@@ -25,4 +26,5 @@ export const adminNav = [
   { to: "/recruiter-assignments", labelKey: "nav.recruiterAssignments", icon: UserRoundCog, groupId: "recruitment", groupLabelKey: "nav.adminRecruitment", groupDescriptionKey: "nav.adminRecruitmentDescription", groupIcon: GitBranch },
   { to: "/analytics", labelKey: "nav.recruitmentAnalytics", icon: ChartNoAxesCombined, groupId: "recruitment", groupLabelKey: "nav.adminRecruitment", groupDescriptionKey: "nav.adminRecruitmentDescription", groupIcon: GitBranch },
   { to: "/system", labelKey: "nav.mailConfig", icon: Mail, groupId: "system", groupLabelKey: "nav.system", groupDescriptionKey: "nav.adminSystemDescription", groupIcon: Settings },
+  { to: "/system/ai", labelKey: "nav.aiConfig", icon: Sparkles, groupId: "system", groupLabelKey: "nav.system", groupDescriptionKey: "nav.adminSystemDescription", groupIcon: Settings },
 ] as const;

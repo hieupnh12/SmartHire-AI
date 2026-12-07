@@ -260,7 +260,8 @@ export const candidateAssessEn = {
         "Track your score in the assessments list once the recruiter finishes grading.",
       passed:
         "Your passing result has been recorded on your application.",
-      failed: "Check the next step on your application page.",
+      failed:
+        "Unfortunately, your score did not meet the passing threshold. Thank you for participating — review the feedback and feel free to explore other open roles.",
       default: "Your result has been saved for recruiter review.",
     },
   },

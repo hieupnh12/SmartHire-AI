@@ -436,72 +436,80 @@ function OverviewPanel({ range }: { range: TimeRange }) {
       counts[m.label.toUpperCase()] = Number(m.value) || 0;
     });
 
-    const newCount = counts["NEW"] || 0;
+    const totalInRange =
+      counts["TOTAL"] ??
+      ((counts["NEW"] || 0) +
+        (counts["IN_REVIEW"] || 0) +
+        (counts["ASSESSMENT"] || 0) +
+        (counts["INTERVIEW"] || 0) +
+        (counts["HUMAN_INTERVIEW"] || 0) +
+        (counts["OFFER"] || 0) +
+        (counts["HIRED"] || 0) +
+        (counts["REJECTED"] || 0) +
+        (counts["FAILED"] || 0) +
+        (counts["WITHDRAWN"] || 0));
+
     const inReviewCount = counts["IN_REVIEW"] || 0;
     const assessCount = counts["ASSESSMENT"] || 0;
-    const interviewCount = counts["INTERVIEW"] || 0;
+    const interviewCount =
+      counts["ANY_INTERVIEW"] ??
+      Math.max(counts["INTERVIEW"] || 0, counts["HUMAN_INTERVIEW"] || 0);
     const offerCount = counts["OFFER"] || 0;
     const hiredCount = counts["HIRED"] || 0;
 
-    const totalFromDb =
-      summary?.totalApplications ||
-      newCount + inReviewCount + assessCount + interviewCount + offerCount + hiredCount;
+    // Monotonic reached counts per stage (avoids double-counting across history rows)
+    const stage6_hired = hiredCount;
+    const stage5_offer = Math.max(offerCount, stage6_hired);
+    const stage4_interview = Math.max(interviewCount, stage5_offer);
+    const stage3_assess = Math.max(assessCount, stage4_interview);
+    const stage2_screen = Math.max(inReviewCount, stage3_assess);
+    const stage1_apply = Math.max(totalInRange, stage2_screen);
 
-    // If database has records, compute dynamically:
-    if (totalFromDb > 0) {
-      const stage6_hired = hiredCount;
-      const stage5_offer = offerCount + stage6_hired;
-      const stage4_interview = interviewCount + stage5_offer;
-      const stage3_assess = assessCount + stage4_interview;
-      const stage2_screen = inReviewCount + stage3_assess;
-      const stage1_apply = Math.max(totalFromDb, stage2_screen + newCount);
+    const maxVal = Math.max(stage1_apply, 1);
+    const barWidth = (val: number) =>
+      val === 0 ? 0 : Math.max(Math.round((val / maxVal) * 100), 15);
+    const convPct = (val: number, prev: number) =>
+      prev > 0 ? `${Math.min(100, Math.round((val / prev) * 100))}%` : "0%";
 
-      const maxVal = Math.max(stage1_apply, 1);
-      return [
-        { label: t("tenantAdmin.analytics.overview.funnel.stages.applied"), value: stage1_apply, width: 100, conversion: null },
-        {
-          label: t("tenantAdmin.analytics.overview.funnel.stages.screened"),
-          value: stage2_screen,
-          width: Math.max(Math.round((stage2_screen / maxVal) * 100), 15),
-          conversion: `${Math.round((stage2_screen / Math.max(stage1_apply, 1)) * 100)}%`,
-        },
-        {
-          label: t("tenantAdmin.analytics.overview.funnel.stages.assessment"),
-          value: stage3_assess,
-          width: Math.max(Math.round((stage3_assess / maxVal) * 100), 15),
-          conversion: `${Math.round((stage3_assess / Math.max(stage2_screen, 1)) * 100)}%`,
-        },
-        {
-          label: t("tenantAdmin.analytics.overview.funnel.stages.interview"),
-          value: stage4_interview,
-          width: Math.max(Math.round((stage4_interview / maxVal) * 100), 15),
-          conversion: `${Math.round((stage4_interview / Math.max(stage3_assess, 1)) * 100)}%`,
-        },
-        {
-          label: t("tenantAdmin.analytics.overview.funnel.stages.offer"),
-          value: stage5_offer,
-          width: Math.max(Math.round((stage5_offer / maxVal) * 100), 15),
-          conversion: `${Math.round((stage5_offer / Math.max(stage4_interview, 1)) * 100)}%`,
-        },
-        {
-          label: t("tenantAdmin.analytics.overview.funnel.stages.hired"),
-          value: stage6_hired,
-          width: Math.max(Math.round((stage6_hired / maxVal) * 100), 15),
-          conversion: `${Math.round((stage6_hired / Math.max(stage5_offer, 1)) * 100)}%`,
-        },
-      ];
-    }
-
-    // Default reference standard matching UI mockup
     return [
-      { label: t("tenantAdmin.analytics.overview.funnel.stages.applied"), value: 1248, width: 100, conversion: null },
-      { label: t("tenantAdmin.analytics.overview.funnel.stages.screened"), value: 786, width: 63, conversion: "63%" },
-      { label: t("tenantAdmin.analytics.overview.funnel.stages.assessment"), value: 342, width: 44, conversion: "44%" },
-      { label: t("tenantAdmin.analytics.overview.funnel.stages.interview"), value: 156, width: 33, conversion: "46%" },
-      { label: t("tenantAdmin.analytics.overview.funnel.stages.offer"), value: 48, width: 24, conversion: "31%" },
-      { label: t("tenantAdmin.analytics.overview.funnel.stages.hired"), value: 32, width: 19, conversion: "67%" },
+      {
+        label: t("tenantAdmin.analytics.overview.funnel.stages.applied"),
+        value: stage1_apply,
+        width: stage1_apply > 0 ? 100 : 0,
+        conversion: null,
+      },
+      {
+        label: t("tenantAdmin.analytics.overview.funnel.stages.screened"),
+        value: stage2_screen,
+        width: barWidth(stage2_screen),
+        conversion: convPct(stage2_screen, stage1_apply),
+      },
+      {
+        label: t("tenantAdmin.analytics.overview.funnel.stages.assessment"),
+        value: stage3_assess,
+        width: barWidth(stage3_assess),
+        conversion: convPct(stage3_assess, stage2_screen),
+      },
+      {
+        label: t("tenantAdmin.analytics.overview.funnel.stages.interview"),
+        value: stage4_interview,
+        width: barWidth(stage4_interview),
+        conversion: convPct(stage4_interview, stage3_assess),
+      },
+      {
+        label: t("tenantAdmin.analytics.overview.funnel.stages.offer"),
+        value: stage5_offer,
+        width: barWidth(stage5_offer),
+        conversion: convPct(stage5_offer, stage4_interview),
+      },
+      {
+        label: t("tenantAdmin.analytics.overview.funnel.stages.hired"),
+        value: stage6_hired,
+        width: barWidth(stage6_hired),
+        conversion: convPct(stage6_hired, stage5_offer),
+      },
     ];
-  }, [charts, summary, t]);
+  }, [charts, t]);
 
   // --- Real Trends Mapping from Database ---
   const trendsData = useMemo(() => {
@@ -544,54 +552,46 @@ function OverviewPanel({ range }: { range: TimeRange }) {
     });
 
     const total = count80_100 + count60_79 + count40_59 + count0_39;
-    const score = summary?.avgMatchScore != null ? Math.round(Number(summary.avgMatchScore)) : 82;
+    const pct = (count: number) => (total > 0 ? Math.round((count / total) * 100) : 0);
+    const score =
+      summary?.avgMatchScore != null
+        ? Math.round(Number(summary.avgMatchScore))
+        : total > 0
+          ? Math.round((count80_100 * 90 + count60_79 * 70 + count40_59 * 50 + count0_39 * 20) / total)
+          : null;
 
-    if (total > 0) {
-      return {
-        qualityScore: score,
-        totalEvaluated: total,
-        qualitySegments: [
-          {
-            label: t("tenantAdmin.analytics.overview.quality.segments.excellent"),
-            pct: Math.round((count80_100 / total) * 100),
-            count: count80_100,
-            color: "bg-emerald-500",
-            tone: "text-emerald-700 dark:text-emerald-400",
-          },
-          {
-            label: t("tenantAdmin.analytics.overview.quality.segments.good"),
-            pct: Math.round((count60_79 / total) * 100),
-            count: count60_79,
-            color: "bg-teal-500",
-            tone: "text-teal-700 dark:text-teal-400",
-          },
-          {
-            label: t("tenantAdmin.analytics.overview.quality.segments.potential"),
-            pct: Math.round((count40_59 / total) * 100),
-            count: count40_59,
-            color: "bg-amber-500",
-            tone: "text-amber-700 dark:text-amber-400",
-          },
-          {
-            label: t("tenantAdmin.analytics.overview.quality.segments.consider"),
-            pct: Math.round((count0_39 / total) * 100),
-            count: count0_39,
-            color: "bg-rose-400",
-            tone: "text-rose-700 dark:text-rose-400",
-          },
-        ],
-      };
-    }
-
-    // Default reference standard
     return {
-      qualityScore: 82,
-      totalEvaluated: 1248,
+      qualityScore: score,
+      totalEvaluated: total,
       qualitySegments: [
-        { label: t("tenantAdmin.analytics.overview.quality.segments.excellent"), pct: 28, count: 349, color: "bg-emerald-500", tone: "text-emerald-700 dark:text-emerald-400" },
-        { label: t("tenantAdmin.analytics.overview.quality.segments.good"), pct: 45, count: 561, color: "bg-teal-500", tone: "text-teal-700 dark:text-teal-400" },
-        { label: t("tenantAdmin.analytics.overview.quality.segments.potential"), pct: 19, count: 237, color: "bg-amber-500", tone: "text-amber-700 dark:text-amber-400" },
-        { label: t("tenantAdmin.analytics.overview.quality.segments.consider"), pct: 8, count: 101, color: "bg-rose-400", tone: "text-rose-700 dark:text-rose-400" },
+        {
+          label: t("tenantAdmin.analytics.overview.quality.segments.excellent"),
+          pct: pct(count80_100),
+          count: count80_100,
+          color: "bg-emerald-500",
+          tone: "text-emerald-700 dark:text-emerald-400",
+        },
+        {
+          label: t("tenantAdmin.analytics.overview.quality.segments.good"),
+          pct: pct(count60_79),
+          count: count60_79,
+          color: "bg-teal-500",
+          tone: "text-teal-700 dark:text-teal-400",
+        },
+        {
+          label: t("tenantAdmin.analytics.overview.quality.segments.potential"),
+          pct: pct(count40_59),
+          count: count40_59,
+          color: "bg-amber-500",
+          tone: "text-amber-700 dark:text-amber-400",
+        },
+        {
+          label: t("tenantAdmin.analytics.overview.quality.segments.consider"),
+          pct: pct(count0_39),
+          count: count0_39,
+          color: "bg-rose-400",
+          tone: "text-rose-700 dark:text-rose-400",
+        },
       ],
     };
   }, [charts, summary, t]);
@@ -599,6 +599,11 @@ function OverviewPanel({ range }: { range: TimeRange }) {
   return (
     <div className={cn("relative space-y-6 overflow-hidden rounded-xl transition-opacity duration-200", isOverviewRefreshing && "opacity-65")}>
       <TableRefreshBar active={isOverviewRefreshing} />
+      {chartsQuery.isError && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300">
+          Không tải được dữ liệu biểu đồ từ máy chủ (`/api/v1/dashboard/charts`). Vui lòng thử làm mới lại.
+        </div>
+      )}
       {/* 4 KPI Metrics */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {kpis.map((item) => (
@@ -664,22 +669,30 @@ function OverviewPanel({ range }: { range: TimeRange }) {
 
                     {/* Funnel Bar with inner conversion pill */}
                     <div className="h-9 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800/60 p-0.5 flex items-center">
-                      <div
-                        className={cn(
-                          "flex h-full items-center rounded-full bg-[#0d9488] transition-all duration-300 relative px-2.5 shadow-sm",
-                          isHovered && "brightness-105"
-                        )}
-                        style={{
-                          width: `${stage.width}%`,
-                          minWidth: stage.conversion ? "68px" : "36px",
-                        }}
-                      >
-                        {stage.conversion && (
-                          <span className="inline-flex items-center justify-center rounded-full bg-white/25 px-2 py-0.5 text-[11px] font-bold text-white shadow-xs">
+                      {stage.value > 0 ? (
+                        <div
+                          className={cn(
+                            "flex h-full items-center rounded-full bg-[#0d9488] transition-all duration-300 relative px-2.5 shadow-sm",
+                            isHovered && "brightness-105"
+                          )}
+                          style={{
+                            width: `${stage.width}%`,
+                            minWidth: stage.conversion ? "68px" : "36px",
+                          }}
+                        >
+                          {stage.conversion && (
+                            <span className="inline-flex items-center justify-center rounded-full bg-white/25 px-2 py-0.5 text-[11px] font-bold text-white shadow-xs">
+                              {stage.conversion}
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        stage.conversion && (
+                          <span className="px-3 text-[11px] font-semibold text-[var(--color-text-secondary)]">
                             {stage.conversion}
                           </span>
-                        )}
-                      </div>
+                        )
+                      )}
                     </div>
 
                     <strong className="text-right font-semibold text-xs sm:text-sm text-[var(--color-text-primary)]">
@@ -769,23 +782,35 @@ function OverviewPanel({ range }: { range: TimeRange }) {
                 {t("tenantAdmin.analytics.overview.quality.avgAiScore")}
               </p>
               <p className="mt-1 font-display text-4xl font-bold text-teal-700 dark:text-teal-400">
-                {qualityScore}
-                <span className="text-base font-normal text-[var(--color-text-secondary)]">/100</span>
+                {qualityScore != null ? (
+                  <>
+                    {qualityScore}
+                    <span className="text-base font-normal text-[var(--color-text-secondary)]">/100</span>
+                  </>
+                ) : (
+                  "—"
+                )}
               </p>
-              <p className="mt-1 text-[11px] text-teal-600 font-medium">
-                {t("tenantAdmin.analytics.overview.quality.avgAiScoreTrend")}
+              <p className="mt-1 text-[11px] text-[var(--color-text-secondary)] font-medium">
+                {totalEvaluated > 0
+                  ? `${formatNumber(totalEvaluated, undefined, locale)} hồ sơ đã chấm điểm`
+                  : "Chưa có dữ liệu điểm AI"}
               </p>
             </div>
 
             <div className="rounded-xl border border-[var(--color-border-default)] bg-surface-muted/40 p-4 text-center">
               <p className="text-xs text-[var(--color-text-secondary)] font-medium">
-                {t("tenantAdmin.analytics.overview.quality.consensusRateLabel")}
+                Tỷ lệ đạt chuẩn AI (≥ 60 điểm)
               </p>
               <p className="mt-1 font-display text-3xl font-bold text-[var(--color-text-primary)]">
-                {t("tenantAdmin.analytics.overview.quality.consensusRateValue")}
+                {totalEvaluated > 0
+                  ? `${Math.round(((qualitySegments[0].count + qualitySegments[1].count) / totalEvaluated) * 100)}%`
+                  : "—"}
               </p>
               <p className="mt-1 text-[11px] text-[var(--color-text-secondary)]">
-                {t("tenantAdmin.analytics.overview.quality.consensusRateDesc")}
+                {totalEvaluated > 0
+                  ? `${formatNumber(qualitySegments[0].count + qualitySegments[1].count, undefined, locale)}/${formatNumber(totalEvaluated, undefined, locale)} hồ sơ phù hợp tốt trở lên`
+                  : "Chưa có hồ sơ đạt chuẩn"}
               </p>
             </div>
           </div>
@@ -828,20 +853,29 @@ function OverviewPanel({ range }: { range: TimeRange }) {
                 <Sparkles className="size-4 text-teal-600" />
                 {t("tenantAdmin.analytics.overview.quality.aiInsightsTitle")}
               </div>
-              <p className="leading-relaxed">
-                {t("tenantAdmin.analytics.overview.quality.insight1Prefix")}
-                <strong>{t("tenantAdmin.analytics.overview.quality.insight1Group")}</strong>
-                {t("tenantAdmin.analytics.overview.quality.insight1Middle")}
-                <strong>{t("tenantAdmin.analytics.overview.quality.insight1Rate")}</strong>
-                {t("tenantAdmin.analytics.overview.quality.insight1Suffix")}
-              </p>
-              <p className="leading-relaxed">
-                {t("tenantAdmin.analytics.overview.quality.insight2Prefix")}
-                <em>{t("tenantAdmin.analytics.overview.quality.insight2Stage")}</em>
-                {t("tenantAdmin.analytics.overview.quality.insight2Middle")}
-                <strong>{t("tenantAdmin.analytics.overview.quality.insight2Duration")}</strong>
-                {t("tenantAdmin.analytics.overview.quality.insight2Suffix")}
-              </p>
+              {totalEvaluated > 0 ? (
+                <>
+                  <p className="leading-relaxed">
+                    Nhóm <strong>Xuất sắc (80–100 điểm)</strong> chiếm{" "}
+                    <strong>{qualitySegments[0].pct}%</strong> ({formatNumber(qualitySegments[0].count, undefined, locale)} hồ sơ); nhóm{" "}
+                    <strong>Phù hợp tốt (60–79 điểm)</strong> chiếm{" "}
+                    <strong>{qualitySegments[1].pct}%</strong> ({formatNumber(qualitySegments[1].count, undefined, locale)} hồ sơ).
+                  </p>
+                  <p className="leading-relaxed">
+                    Tỷ lệ chuyển đổi từ Ứng tuyển → Đã tuyển hiện đạt{" "}
+                    <strong>
+                      {funnelStages[0]?.value > 0
+                        ? `${Math.round(((funnelStages[5]?.value ?? 0) / funnelStages[0].value) * 100)}%`
+                        : "0%"}
+                    </strong>{" "}
+                    ({formatNumber(funnelStages[5]?.value ?? 0, undefined, locale)}/{formatNumber(funnelStages[0]?.value ?? 0, undefined, locale)} ứng viên).
+                  </p>
+                </>
+              ) : (
+                <p className="leading-relaxed">
+                  Chưa có hồ sơ nào được chấm điểm AI trong khoảng thời gian đã chọn. Khi ứng viên nộp CV hoặc hoàn thành đánh giá, thống kê phân khúc sẽ hiển thị tại đây.
+                </p>
+              )}
             </div>
 
             <div className="flex items-center justify-between text-xs text-[var(--color-text-secondary)] px-1">

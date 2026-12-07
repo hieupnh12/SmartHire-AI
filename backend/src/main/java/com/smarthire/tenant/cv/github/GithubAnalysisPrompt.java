@@ -21,6 +21,13 @@ public final class GithubAnalysisPrompt {
 
     private GithubAnalysisPrompt() {}
 
+    public static String systemPrompt(String languageName) {
+        if (languageName == null || languageName.isBlank() || "Vietnamese".equalsIgnoreCase(languageName)) {
+            return SYSTEM;
+        }
+        return SYSTEM.replace("Vietnamese", languageName.trim());
+    }
+
     public static String user(String promptVersion, String title, String description, List<String> required,
                               List<String> optional, String repo, String sha, String readme,
                               Map<String, String> files, Map<String, Boolean> manifests) {
