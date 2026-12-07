@@ -963,13 +963,15 @@ public class AiInterviewService {
 
     @Transactional
     public void signalProctorCandidateReadyByToken(long id) {
-        AiInterview interview = loadAccessibleForUpdate(id);
+        AiInterview interview = interviews.findByIdForUpdate(id)
+                .orElseThrow(() -> new BusinessException("AI interview not found", HttpStatus.NOT_FOUND, "AI_INTERVIEW_NOT_FOUND"));
         markProctorCandidateReady(interview);
     }
 
     @Transactional(readOnly = true)
     public java.util.Map<String, Object> publicProctorInfo(long id) {
-        AiInterview interview = loadAccessible(id);
+        AiInterview interview = interviews.findById(id)
+                .orElseThrow(() -> new BusinessException("AI interview not found", HttpStatus.NOT_FOUND, "AI_INTERVIEW_NOT_FOUND"));
         var application = interview.getApplication();
         String jobTitle = application != null && application.getJob() != null ? application.getJob().getTitle() : "";
         String candidateName = application != null && application.getCandidate() != null
