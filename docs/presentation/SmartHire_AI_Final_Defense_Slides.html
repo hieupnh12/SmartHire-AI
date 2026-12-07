@@ -1,0 +1,1844 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartHire AI — Graduation Defense Presentation (27 Slides)</title>
+    <!-- Chart.js for data visualization -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <!-- KaTeX for crisp math rendering -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+
+    <style>
+        :root {
+            --bg-primary: #EEF2F6;
+            --bg-secondary: #FFFFFF;
+            --bg-card: #F4F6FA;
+            --bg-card-blue: #EAF0FF;
+            --bg-card-dark: #1E1E1E;
+            --border-subtle: #D8DCE3;
+            --border-accent: #0066FF;
+            --color-primary: #0066FF;
+            --color-cyan: #008FA6;
+            --color-cyan-bright: #00FFFF;
+            --color-dark: #1E1E1E;
+            --color-body: #2B2B2E;
+            --color-muted: #6B7280;
+            --color-light-muted: #9CA3AF;
+            --color-accent: #059669;
+            --color-warning: #D97706;
+            --color-danger: #DC2626;
+            --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.06);
+            --font-main: Arial, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            background-color: var(--bg-primary);
+            color: var(--color-body);
+            font-family: var(--font-main);
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        /* Top Progress Bar */
+        .progress-bar-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 4px;
+            background: #E5E7EB;
+            z-index: 1000;
+        }
+        .progress-bar {
+            height: 100%;
+            width: 0%;
+            background: var(--color-primary);
+            transition: width 0.3s ease;
+        }
+
+        /* 16:9 Aspect Ratio Deck */
+        .slide-deck {
+            position: absolute;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        @media (min-width: 769px) {
+            .slide-viewport {
+                position: relative;
+                width: 100vw;
+                height: 100vh;
+                max-width: calc(100vh * 16 / 9);
+                max-height: calc(100vw * 9 / 16);
+                aspect-ratio: 16 / 9;
+                box-shadow: 0 16px 48px rgba(0, 0, 0, 0.15);
+                background: var(--bg-secondary);
+                overflow: hidden;
+                border: 1px solid var(--border-subtle);
+            }
+        }
+        @media (max-width: 768px) {
+            .slide-viewport {
+                position: relative;
+                width: 100vw;
+                height: 100vh;
+                background: var(--bg-secondary);
+                overflow-y: auto;
+            }
+        }
+
+        /* Slide Container */
+        .slide {
+            position: absolute;
+            inset: 0;
+            padding: 30px 48px 50px 48px;
+            display: flex;
+            flex-direction: column;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.25s ease;
+            background: var(--bg-secondary);
+            overflow: hidden;
+        }
+        .slide.active {
+            opacity: 1;
+            visibility: visible;
+            z-index: 10;
+        }
+
+        /* Kicker & Title */
+        .slide-kicker {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            color: var(--color-primary);
+            margin-bottom: 4px;
+        }
+        .slide-title {
+            font-size: clamp(20px, 2.1vw, 26px);
+            font-weight: 700;
+            color: var(--color-dark);
+            line-height: 1.25;
+            margin-bottom: 12px;
+        }
+
+        /* Slide Body Content */
+        .slide-body {
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding-right: 4px;
+        }
+        .slide-body::-webkit-scrollbar { width: 4px; }
+        .slide-body::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 4px; }
+
+        /* Grid Layouts */
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; height: 100%; }
+        .grid-split-55-45 { display: grid; grid-template-columns: 55fr 45fr; gap: 16px; height: 100%; }
+        .grid-split-45-55 { display: grid; grid-template-columns: 45fr 55fr; gap: 16px; height: 100%; }
+        .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; height: 100%; }
+        .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; height: 100%; }
+        .grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; height: 100%; }
+
+        /* Cards & Panels */
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 8px;
+            padding: 12px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .card-blue {
+            background: var(--bg-card-blue);
+            border: 1.2px solid var(--color-primary);
+            border-radius: 8px;
+            padding: 12px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .card-dark {
+            background: var(--bg-card-dark);
+            color: #FFFFFF;
+            border-radius: 8px;
+            padding: 12px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            border: none;
+        }
+        .card-dark .card-title, .card-dark h3, .card-dark strong { color: #FFFFFF; }
+        .card-dark p, .card-dark li { color: #D1D5DB; }
+
+        .card-title {
+            font-size: 13.5px;
+            font-weight: 700;
+            color: var(--color-dark);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        /* Typography */
+        p, li {
+            font-size: 11px;
+            color: var(--color-body);
+            line-height: 1.45;
+        }
+        ul {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        li {
+            position: relative;
+            padding-left: 14px;
+        }
+        li::before {
+            content: '•';
+            position: absolute;
+            left: 0;
+            color: var(--color-primary);
+            font-weight: bold;
+        }
+        .card-dark li::before { color: var(--color-cyan-bright); }
+
+        /* Circle Icons */
+        .circle-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: var(--color-primary);
+            color: #FFFFFF;
+            font-size: 15px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .circle-icon.cyan { background: var(--color-cyan); }
+        .circle-icon.dark { background: var(--color-dark); }
+
+        /* Pill Badge */
+        .pill-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 3px 10px;
+            border-radius: 9999px;
+            font-size: 10px;
+            font-weight: 700;
+            background: var(--bg-card-blue);
+            color: var(--color-primary);
+            width: fit-content;
+        }
+        .pill-badge.white { background: #FFFFFF; }
+        .pill-badge.dark { background: #374151; color: #FFFFFF; }
+
+        /* Metric Badges */
+        .metric-badge {
+            background: var(--bg-card-blue);
+            border: 1px solid var(--color-primary);
+            border-radius: 8px;
+            padding: 8px 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .metric-badge .val {
+            font-size: 20px;
+            font-weight: 700;
+            color: var(--color-primary);
+            line-height: 1;
+        }
+        .metric-badge .lbl {
+            font-size: 9px;
+            color: var(--color-muted);
+            line-height: 1.2;
+        }
+
+        /* Formula Hero Box */
+        .formula-hero {
+            background: var(--color-dark);
+            border: 1.5px solid var(--color-primary);
+            border-radius: 8px;
+            padding: 10px 16px;
+            color: #FFFFFF;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+        .formula-kicker {
+            font-size: 8.5px;
+            letter-spacing: 1.5px;
+            color: var(--color-cyan-bright);
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+        .formula-math {
+            font-size: 13.5px;
+            font-weight: 700;
+            color: #FFFFFF;
+            font-family: "Courier New", Courier, monospace;
+        }
+        .formula-sub {
+            font-size: 9.5px;
+            color: #D1D5DB;
+        }
+
+        /* Table Custom */
+        .table-custom {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0 6px;
+            font-size: 10.5px;
+        }
+        .table-custom th {
+            background: var(--color-dark);
+            color: #FFFFFF;
+            padding: 7px 10px;
+            text-align: left;
+            font-weight: 700;
+            font-size: 10.5px;
+        }
+        .table-custom th:first-child { border-radius: 6px 0 0 6px; }
+        .table-custom th:last-child { border-radius: 0 6px 6px 0; }
+        .table-custom td {
+            background: var(--bg-card);
+            padding: 6px 10px;
+            border-top: 1px solid var(--border-subtle);
+            border-bottom: 1px solid var(--border-subtle);
+            color: var(--color-body);
+        }
+        .table-custom tr td:first-child {
+            border-left: 1px solid var(--border-subtle);
+            border-radius: 6px 0 0 6px;
+        }
+        .table-custom tr td:last-child {
+            border-right: 1px solid var(--border-subtle);
+            border-radius: 0 6px 6px 0;
+        }
+
+        /* Image Containers */
+        .image-frame {
+            background: #FFFFFF;
+            border: 1px solid var(--border-subtle);
+            border-radius: 8px;
+            padding: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            height: 100%;
+        }
+        .image-frame img {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            border-radius: 4px;
+        }
+
+        /* Footer */
+        .slide-footer {
+            position: absolute;
+            bottom: 14px;
+            left: 48px;
+            right: 48px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 9.5px;
+            color: var(--color-light-muted);
+            border-top: 1px solid #ECEFF3;
+            padding-top: 6px;
+        }
+
+        /* Presenter Notes Drawer */
+        .notes-drawer {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: rgba(30, 30, 30, 0.95);
+            backdrop-filter: blur(10px);
+            color: #FFFFFF;
+            border-top: 2px solid var(--color-primary);
+            padding: 16px 24px;
+            transform: translateY(100%);
+            transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            z-index: 2000;
+            max-height: 38vh;
+            overflow-y: auto;
+        }
+        .notes-drawer.open {
+            transform: translateY(0);
+        }
+        .notes-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+            padding-bottom: 6px;
+        }
+        .notes-header-title {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--color-cyan-bright);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .notes-timing {
+            font-size: 11px;
+            color: #9CA3AF;
+            background: #374151;
+            padding: 2px 8px;
+            border-radius: 9999px;
+        }
+        .notes-content {
+            font-size: 12px;
+            line-height: 1.6;
+            color: #E5E7EB;
+        }
+
+        /* Bottom Controls Bar */
+        .nav-controls {
+            position: fixed;
+            bottom: 12px;
+            right: 18px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(8px);
+            border: 1px solid var(--border-subtle);
+            border-radius: 30px;
+            padding: 4px 10px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+            z-index: 1500;
+        }
+        .nav-btn {
+            background: none;
+            border: none;
+            font-size: 13px;
+            color: var(--color-dark);
+            cursor: pointer;
+            padding: 4px 8px;
+            border-radius: 6px;
+            transition: background 0.15s;
+        }
+        .nav-btn:hover { background: #E5E7EB; }
+        .slide-counter {
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--color-primary);
+            min-width: 50px;
+            text-align: center;
+        }
+        .tool-btn {
+            background: none;
+            border: none;
+            font-size: 11px;
+            color: var(--color-body);
+            cursor: pointer;
+            padding: 4px 8px;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .tool-btn:hover { background: #E5E7EB; }
+        .tool-btn.active { background: var(--bg-card-blue); color: var(--color-primary); font-weight: 700; }
+
+        /* Overview Modal */
+        .overview-modal {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(8px);
+            z-index: 3000;
+            display: none;
+            padding: 30px;
+            overflow-y: auto;
+        }
+        .overview-modal.open { display: block; }
+        .overview-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: #FFFFFF;
+            margin-bottom: 20px;
+        }
+        .overview-close {
+            background: #374151;
+            border: none;
+            color: #FFFFFF;
+            font-size: 16px;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+        .overview-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+            gap: 14px;
+        }
+        .overview-thumb {
+            background: #FFFFFF;
+            border-radius: 6px;
+            padding: 10px;
+            cursor: pointer;
+            border: 2px solid transparent;
+            transition: transform 0.15s, border-color 0.15s;
+        }
+        .overview-thumb:hover { transform: scale(1.02); border-color: var(--color-primary); }
+        .overview-thumb.active { border-color: var(--color-primary); box-shadow: 0 0 0 3px rgba(0, 102, 255, 0.3); }
+        .overview-thumb-num { font-size: 9px; font-weight: 700; color: var(--color-primary); margin-bottom: 2px; }
+        .overview-thumb-title { font-size: 11px; font-weight: 700; color: var(--color-dark); line-height: 1.25; }
+    </style>
+</head>
+<body>
+
+    <div class="progress-bar-container">
+        <div class="progress-bar" id="progressBar"></div>
+    </div>
+
+    <div class="slide-deck">
+        <div class="slide-viewport">
+
+            <!-- SLIDE 1: Title & Team Members -->
+            <div class="slide active" data-slide="1" data-presenter="Whole Team" data-timing="~45 giây" data-notes="Kính chào Quý Thầy Cô Hội đồng. Em xin đại diện nhóm SmartHire-AI trình bày đồ án tốt nghiệp: Nền tảng tuyển dụng SaaS Multi-Tenant tích hợp AI.">
+                <div class="slide-kicker">CAPSTONE GRADUATION DEFENSE | SOFTWARE ENGINEERING</div>
+                <div class="slide-title">SmartHire AI — Enterprise SaaS Multi-Tenant Recruitment Platform</div>
+                <div class="slide-body">
+                    <div style="font-size: 13px; font-weight: 700; color: var(--color-cyan); margin-bottom: 4px;">
+                        Pioneering Trustworthy, Explainable, and High-Throughput AI Recruitment
+                    </div>
+
+                    <div class="grid-5" style="margin-top: 4px;">
+                        <div class="card" style="align-items: center; text-align: center; justify-content: space-between;">
+                            <div class="circle-icon">S</div>
+                            <div style="font-size: 14px; font-weight: 700; color: var(--color-dark);">Sinh</div>
+                            <div class="pill-badge" style="font-size: 8.5px;">Part 3 — Architecture</div>
+                            <p style="font-size: 9.5px; color: var(--color-muted);">Security & Multi-Tenant Core, Separate DB, Dynamic HikariCP, Flyway</p>
+                        </div>
+                        <div class="card" style="align-items: center; text-align: center; justify-content: space-between;">
+                            <div class="circle-icon cyan">T</div>
+                            <div style="font-size: 14px; font-weight: 700; color: var(--color-dark);">Tiến</div>
+                            <div class="pill-badge" style="font-size: 8.5px; color: var(--color-cyan);">Part 1 — Candidate</div>
+                            <p style="font-size: 9.5px; color: var(--color-muted);">Candidate Portal, CV Builder, Job Application & Verification</p>
+                        </div>
+                        <div class="card" style="align-items: center; text-align: center; justify-content: space-between;">
+                            <div class="circle-icon">C</div>
+                            <div style="font-size: 14px; font-weight: 700; color: var(--color-dark);">Cường</div>
+                            <div class="pill-badge" style="font-size: 8.5px;">Part 2 — AI CV Screening</div>
+                            <p style="font-size: 9.5px; color: var(--color-muted);">Apache Tika, Gemini Parsing Pipeline, NFKC Normalization & Matching</p>
+                        </div>
+                        <div class="card" style="align-items: center; text-align: center; justify-content: space-between;">
+                            <div class="circle-icon">H</div>
+                            <div style="font-size: 14px; font-weight: 700; color: var(--color-dark);">Hiếu</div>
+                            <div class="pill-badge" style="font-size: 8.5px;">Part 4 — Intelligence</div>
+                            <p style="font-size: 9.5px; color: var(--color-muted);">Rank-v1, WebSocket Broadcast, GCP VPS & GitHub Actions CI/CD</p>
+                        </div>
+                        <div class="card" style="align-items: center; text-align: center; justify-content: space-between;">
+                            <div class="circle-icon cyan">L</div>
+                            <div style="font-size: 14px; font-weight: 700; color: var(--color-dark);">Lộc</div>
+                            <div class="pill-badge" style="font-size: 8.5px; color: var(--color-cyan);">Part 4, 5, 6 — Assessment</div>
+                            <p style="font-size: 9.5px; color: var(--color-muted);">Docker Code Sandbox, AI Voice Interview, Live Proctoring & 749 Tests</p>
+                        </div>
+                    </div>
+
+                    <div class="card-blue" style="padding: 10px 16px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-size: 11px; font-weight: 700; color: var(--color-primary);">Core Tech Stack: Java 21 • Spring Boot 3 • React 19 • PostgreSQL (Master) • MySQL (Tenant DBs) • RabbitMQ • Redis • Gemini 3.5 • Docker VPS</span>
+                        <span style="font-size: 10px; color: var(--color-muted);">Enterprise Monorepo</span>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>SmartHire AI | Speaker: Team SmartHire</span>
+                    <span>1</span>
+                </div>
+            </div>
+
+            <!-- SLIDE 2: Problem Statement & Motivation -->
+            <div class="slide" data-slide="2" data-presenter="Tiến (Part 1)" data-timing="~60 giây" data-notes="Quy trình tuyển dụng truyền thống đang đối mặt bài toán quá tải hồ sơ và thời gian kéo dài 45-60 ngày. Tuy nhiên, các giải pháp AI thương mại lại vấp phải rủi ro ảo giác, mô hình hộp đen không giải trình được và nguy cơ rò rỉ dữ liệu giữa các doanh nghiệp.">
+                <div class="slide-kicker">1.2 PROBLEM STATEMENT & MOTIVATION</div>
+                <div class="slide-title">The Enterprise Hiring Paradox: Overload vs. Black-Box AI</div>
+                <div class="slide-body">
+                    <div class="grid-2">
+                        <div class="card">
+                            <div class="pill-badge" style="color: var(--color-danger);">Traditional Pain Points</div>
+                            <div class="card-title">Recruiter Bottlenecks & Fatigue</div>
+                            <ul>
+                                <li><strong>CV Screening Overload:</strong> Recruiter mất 3–5 phút/CV; 75–88% không đạt chuẩn cơ bản, gây lãng phí 95% thời gian lọc ban đầu.</li>
+                                <li><strong>Human Bias & Fatigue:</strong> Đánh giá cảm tính và mệt mỏi dẫn đến bỏ sót nhân tài phù hợp khi khối lượng lớn.</li>
+                                <li><strong>Long Time-to-Hire:</strong> Chu kỳ tuyển dụng kéo dài 42–60 ngày làm doanh nghiệp mất ứng viên giỏi vào tay đối thủ.</li>
+                                <li><strong>Rampant Remote Cheating:</strong> Thi online thiếu công cụ giám sát dẫn đến copy-paste và thi hộ tràn lan.</li>
+                            </ul>
+                        </div>
+                        <div class="card-dark">
+                            <div class="pill-badge dark" style="color: var(--color-cyan-bright);">Commercial AI Flaws</div>
+                            <div class="card-title" style="color: #FFF;">Vulnerabilities of Pure LLM Approaches</div>
+                            <ul>
+                                <li><strong>Severe LLM Hallucinations:</strong> Mô hình sinh tự bịa đặt kỹ năng hoặc tính sai số năm kinh nghiệm.</li>
+                                <li><strong>Unexplainable Black-Box Scores:</strong> Cho điểm tùy tiện mà không có trích dẫn văn bản đối soát (audit trail).</li>
+                                <li><strong>Multi-Tenant Data Leakage:</strong> Dùng chung database tiềm ẩn nguy cơ rò rỉ dữ liệu mật giữa các doanh nghiệp.</li>
+                                <li><strong>Prohibitive Token Costs & Latency:</strong> Đẩy toàn bộ tác vụ tính toán vào LLM gây nghẽn và chi phí vận hành khổng lồ.</li>
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="card-blue" style="padding: 10px 16px; border-radius: 6px;">
+                        <strong style="color: var(--color-primary); font-size: 11px;">Core Mission:</strong>
+                        <span style="font-size: 10.5px; color: var(--color-body);"> Xây dựng nền tảng SaaS Tuyển dụng Doanh nghiệp kết hợp sức mạnh đọc hiểu của AI với <strong>chuẩn mực toán học tất định (Deterministic Math)</strong> và <strong>cách ly dữ liệu tuyệt đối (Separate Database per Tenant)</strong>.</span>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>SmartHire AI | Speaker: Tiến (Part 1)</span>
+                    <span>2</span>
+                </div>
+            </div>
+
+            <!-- SLIDE 3: Objectives & Vision -->
+            <div class="slide" data-slide="3" data-presenter="Tiến (Part 1)" data-timing="~50 giây" data-notes="Nhóm xác lập 4 trụ cột chiến lược: Cách ly dữ liệu độc lập 100%, AI minh bạch giải trình được, tự động hóa khép kín phễu tuyển dụng, và sẵn sàng thương mại hóa SaaS B2B.">
+                <div class="slide-kicker">1.3 PROJECT OBJECTIVES & PRODUCT VISION</div>
+                <div class="slide-title">Four Strategic Pillars of SmartHire AI</div>
+                <div class="slide-body">
+                    <div class="grid-4">
+                        <div class="card">
+                            <div style="font-size: 24px; font-weight: 700; color: var(--color-primary);">01</div>
+                            <div class="card-title">Absolute Data Isolation</div>
+                            <div class="pill-badge" style="font-size: 9px;">Enterprise Security</div>
+                            <p>Separate MySQL Database cho từng doanh nghiệp. Triệt tiêu 100% rủi ro rò rỉ dữ liệu xuyên tenant.</p>
+                        </div>
+                        <div class="card">
+                            <div style="font-size: 24px; font-weight: 700; color: var(--color-accent);">02</div>
+                            <div class="card-title">Explainable AI</div>
+                            <div class="pill-badge" style="font-size: 9px; color: var(--color-accent); background: #ECFDF5;">Zero Hallucination</div>
+                            <p>Kiến trúc Hybrid: Gemini trích xuất chứng cứ; công thức toán học backend quyết định điểm số.</p>
+                        </div>
+                        <div class="card">
+                            <div style="font-size: 24px; font-weight: 700; color: var(--color-primary);">03</div>
+                            <div class="card-title">End-to-End Pipeline</div>
+                            <div class="pill-badge" style="font-size: 9px;">Full Automation</div>
+                            <p>Khép kín từ Sàng lọc CV, Kiểm tra Coding Sandbox, Phỏng vấn AI Live Proctoring đến Xếp hạng thời gian thực.</p>
+                        </div>
+                        <div class="card">
+                            <div style="font-size: 24px; font-weight: 700; color: var(--color-warning);">04</div>
+                            <div class="card-title">Commercial B2B SaaS</div>
+                            <div class="pill-badge" style="font-size: 9px; color: var(--color-warning); background: #FFFBEB;">Production Ready</div>
+                            <p>Master Portal quản trị vòng đời thuê bao, đo chi phí token hàng ngày (AI Metering), hóa đơn & ký hợp đồng số.</p>
+                        </div>
+                    </div>
+                    <div class="card-dark" style="padding: 12px 16px; text-align: center;">
+                        <span style="font-size: 11px; font-weight: 700; color: #FFF;">Product Vision: Transforming AI from an unpredictable experimental novelty into an auditable, enterprise-ready hiring engine with mathematical guarantees.</span>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>SmartHire AI | Speaker: Tiến (Part 1)</span>
+                    <span>3</span>
+                </div>
+            </div>
+
+            <!-- SLIDE 4: Scope & Boundaries -->
+            <div class="slide" data-slide="4" data-presenter="Tiến (Part 1)" data-timing="~60 giây" data-notes="Hệ thống gồm 48 tính năng chia làm 2 miền: Master Domain 8 tính năng quản trị SaaS và Tenant Workspace 40 tính năng tuyển dụng hoàn chỉnh. Nhóm cũng xác định rõ các ranh giới kỹ thuật về độ trễ API bên thứ 3 và phạm vi của Sandbox.">
+                <div class="slide-kicker">1.4 SCOPE & BOUNDARIES</div>
+                <div class="slide-title">System Scope: Master Platform vs. Tenant Workspace</div>
+                <div class="slide-body">
+                    <div class="grid-3">
+                        <div class="card-blue">
+                            <div class="pill-badge white">Master Domain (8 Features)</div>
+                            <div class="card-title" style="margin-top: 4px;">Platform Landlord Suite</div>
+                            <ul>
+                                <li>Tenant Onboarding & Dynamic Provisioning trong &lt; 5s</li>
+                                <li>Quản lý Gói cước, Quota & Versioning</li>
+                                <li>Ký số Hợp đồng B2B qua Dropbox Sign API</li>
+                                <li>Thanh toán, Hóa đơn & VietQR Gateway</li>
+                                <li>AI Governance: Đo lường chi phí token daily</li>
+                                <li>Cascade Fallback Chain routing (HTTP 429/503)</li>
+                            </ul>
+                        </div>
+                        <div class="card">
+                            <div class="pill-badge">Tenant Workspace (40 Features)</div>
+                            <div class="card-title" style="margin-top: 4px;">Enterprise Recruitment Suite</div>
+                            <ul>
+                                <li>Job CRUD, Kanban Pipeline & Candidate Tracking</li>
+                                <li>CV Builder & Bóc tách đa định dạng qua Apache Tika</li>
+                                <li>Thuật toán Khớp hồ sơ Hybrid-v1 (6 thành phần)</li>
+                                <li>Technical Assessment: MCQ & Coding Sandbox</li>
+                                <li>AI Interview Room tương tác giọng nói & RAG</li>
+                                <li>Live Proctoring (Gaze tracking, WPM, Multi-person)</li>
+                                <li>Bảng xếp hạng Real-time WebSocket</li>
+                            </ul>
+                        </div>
+                        <div class="card-dark">
+                            <div class="pill-badge dark">System Boundaries</div>
+                            <div class="card-title" style="margin-top: 4px; color: #FFF;">Recognized Engineering Limits</div>
+                            <ul>
+                                <li><strong>Third-Party LLM Dependency:</strong> Phụ thuộc độ trễ mạng và quota rate-limit của Google Gemini.</li>
+                                <li><strong>Client-Side Proctoring:</strong> Phân tích camera chịu ảnh hưởng bởi ánh sáng và tiếng ồn môi trường client.</li>
+                                <li><strong>Sandbox Execution:</strong> Tối ưu cho 4 ngôn ngữ cốt lõi (Java, Python, TypeScript, C++).</li>
+                                <li><strong>Audio Streaming:</strong> STT/TTS thời gian thực đòi hỏi băng thông client ổn định.</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>SmartHire AI | Speaker: Tiến (Part 1)</span>
+                    <span>4</span>
+                </div>
+            </div>
+
+            <!-- SLIDE 5: 2.1 SDLC & Quality Management (PDCA) -->
+            <div class="slide" data-slide="5" data-presenter="Cường (Part 2)" data-timing="~60 giây" data-notes="Nhóm áp dụng chu trình PDCA và chiến lược kiểm thử đa tầng: từ Unit Test, Integration Test đến kiểm thử cách ly dữ liệu Multi-Tenant nhằm bảo đảm chất lượng trên toàn bộ 582 module nghiệp vụ.">
+                <div class="slide-kicker">2.1 SDLC & QUALITY MANAGEMENT</div>
+                <div class="slide-title">Continuous Quality Through PDCA Loop</div>
+                <div class="slide-body">
+                    <div class="grid-split-45-55">
+                        <div style="display: flex; flex-direction: column; gap: 8px;">
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                                <div class="card-blue" style="padding: 10px;">
+                                    <div style="font-size: 13.5px; font-weight: 700; color: var(--color-primary);">Plan</div>
+                                    <p style="font-size: 9.5px; margin-top: 2px;">Define test plan and quality metrics</p>
+                                </div>
+                                <div class="card-blue" style="padding: 10px;">
+                                    <div style="font-size: 13.5px; font-weight: 700; color: var(--color-primary);">Do</div>
+                                    <p style="font-size: 9.5px; margin-top: 2px;">Develop, write unit tests, conduct peer review</p>
+                                </div>
+                                <div class="card-blue" style="padding: 10px;">
+                                    <div style="font-size: 13.5px; font-weight: 700; color: var(--color-primary);">Check</div>
+                                    <p style="font-size: 9.5px; margin-top: 2px;">Run automated tests; measure coverage & defects</p>
+                                </div>
+                                <div class="card-dark" style="padding: 10px;">
+                                    <div style="font-size: 13.5px; font-weight: 700; color: #FFF;">Act</div>
+                                    <p style="font-size: 9.5px; margin-top: 2px; color: #C7D2E8;">Root Cause Analysis, fix bugs, improve next Sprint</p>
+                                </div>
+                            </div>
+                            <div style="text-align: center; font-size: 10.5px; font-style: italic; color: var(--color-muted);">A continuous improvement cycle</div>
+                        </div>
+
+                        <div style="display: flex; flex-direction: column; gap: 8px;">
+                            <div class="card" style="padding: 10px;">
+                                <strong style="color: var(--color-primary); font-size: 11px;">Why this approach?</strong>
+                                <p style="font-size: 10px; margin-top: 2px;">SmartHire AI includes highly complex features — AI CV Screening, Coding Challenge, AI Interview, Candidate Ranking. Applying PDCA with multi-layer testing catches early deviations in both AI algorithms and business logic.</p>
+                            </div>
+                            <div class="card-dark" style="padding: 10px;">
+                                <strong style="color: var(--color-cyan-bright); font-size: 11px;">Peer Review Enforcement:</strong>
+                                <p style="font-size: 10px; margin-top: 2px; color: #FFF;">Every Pull Request must pass review and automated checks before merging into main — limiting conflicts across 5 members working in parallel.</p>
+                            </div>
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                                <div class="metric-badge">
+                                    <div class="val">≥ 70%</div>
+                                    <div class="lbl">Unit Test coverage of business logic</div>
+                                </div>
+                                <div class="metric-badge">
+                                    <div class="val" style="color: var(--color-accent);">≥ 65%</div>
+                                    <div class="lbl">Integration Test coverage of module interactions</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>SmartHire AI | Speaker: Cường (Part 2)</span>
+                    <span>5</span>
+                </div>
+            </div>
+
+            <!-- SLIDE 6: 2.2 Team Organization -->
+            <div class="slide" data-slide="6" data-presenter="Cường (Part 2)" data-timing="~50 giây" data-notes="Bảng phân công trách nhiệm rõ ràng của 5 thành viên trong nhóm gắn liền với từng module kiến trúc và feature ownership.">
+                <div class="slide-kicker">2.2 TEAM ORGANIZATION</div>
+                <div class="slide-title">Responsibility Assignments & Feature Ownership</div>
+                <div class="slide-body">
+                    <table class="table-custom">
+                        <thead>
+                            <tr>
+                                <th style="width: 20%;">Team Member</th>
+                                <th style="width: 30%;">Feature Ownership</th>
+                                <th style="width: 50%;">Core Modules & Architectural Responsibility</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><div style="display: flex; align-items: center; gap: 8px;"><span class="circle-icon" style="width: 26px; height: 26px; font-size: 10px;">S</span><strong>Sinh</strong></div></td>
+                                <td><span class="pill-badge">Security & Multi-Tenant Core</span></td>
+                                <td>Authentication, User Management, Admin, Separate DB, Dynamic HikariCP, Flyway</td>
+                            </tr>
+                            <tr>
+                                <td><div style="display: flex; align-items: center; gap: 8px;"><span class="circle-icon cyan" style="width: 26px; height: 26px; font-size: 10px;">T</span><strong>Tiến</strong></div></td>
+                                <td><span class="pill-badge" style="color: var(--color-cyan);">Candidate Domain & CV</span></td>
+                                <td>Application + Candidate side of Job + CV Builder + Verification</td>
+                            </tr>
+                            <tr>
+                                <td><div style="display: flex; align-items: center; gap: 8px;"><span class="circle-icon" style="width: 26px; height: 26px; font-size: 10px;">C</span><strong>Cường</strong></div></td>
+                                <td><span class="pill-badge">AI CV Screening & Matching</span></td>
+                                <td>CV Screening + AI Matching + Apache Tika + NFKC Normalization</td>
+                            </tr>
+                            <tr>
+                                <td><div style="display: flex; align-items: center; gap: 8px;"><span class="circle-icon cyan" style="width: 26px; height: 26px; font-size: 10px;">L</span><strong>Lộc</strong></div></td>
+                                <td><span class="pill-badge" style="color: var(--color-cyan);">Assessment & AI Interview</span></td>
+                                <td>Technical Test + Coding Sandbox + AI Interview Room + Live Proctoring</td>
+                            </tr>
+                            <tr>
+                                <td><div style="display: flex; align-items: center; gap: 8px;"><span class="circle-icon" style="width: 26px; height: 26px; font-size: 10px;">H</span><strong>Hiếu</strong></div></td>
+                                <td><span class="pill-badge">Intelligence & DevOps</span></td>
+                                <td>Ranking + Recruitment Pipeline + Notification + Dashboard + Analytics + DevOps</td>
+                            </tr>
+                            <tr>
+                                <td><div style="display: flex; align-items: center; gap: 8px;"><span class="circle-icon dark" style="width: 26px; height: 26px; font-size: 10px;">★</span><strong>Whole Team</strong></div></td>
+                                <td><span class="pill-badge dark">Quality Assurance</span></td>
+                                <td>749 Automated Tests, Multi-Tenant Isolation Verification & System Defense</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="slide-footer">
+                    <span>SmartHire AI | Speaker: Cường (Part 2)</span>
+                    <span>6</span>
+                </div>
+            </div>
+
+            <!-- SLIDE 7: 2.3 System Actors & Boundaries -->
+            <div class="slide" data-slide="7" data-presenter="Cường (Part 2)" data-timing="~60 giây" data-notes="Hệ thống định hình 3 nhóm tác nhân chính với ranh giới phân quyền rõ ràng: Ứng viên, Nhà tuyển dụng / Quản trị viên doanh nghiệp, và Quản trị viên nền tảng SaaS.">
+                <div class="slide-kicker">2.3 SYSTEM ACTORS & BOUNDARIES</div>
+                <div class="slide-title">3 Core Persona Roles & Multi-Tenant Boundaries</div>
+                <div class="slide-body">
+                    <div class="grid-3">
+                        <div class="card">
+                            <div class="pill-badge" style="color: var(--color-cyan);">Candidate Portal</div>
+                            <div class="card-title" style="margin-top: 4px;">Candidate (Ứng viên)</div>
+                            <ul>
+                                <li>Khám phá & nộp đơn ứng tuyển theo JD công khai.</li>
+                                <li>Tạo & quản lý hồ sơ qua CV Builder / Tải file PDF.</li>
+                                <li>Làm bài kiểm tra trắc nghiệm MCQ & Coding Sandbox.</li>
+                                <li>Tham gia phỏng vấn giọng nói AI Interview Room.</li>
+                                <li>Nhận thông báo cập nhật kết quả thời gian thực.</li>
+                            </ul>
+                        </div>
+                        <div class="card-blue">
+                            <div class="pill-badge white">Enterprise Workspace</div>
+                            <div class="card-title" style="margin-top: 4px; color: var(--color-primary);">Recruiter & Tenant Admin</div>
+                            <ul>
+                                <li>Đăng tải & quản lý Job JD, tiêu chí tuyển dụng.</li>
+                                <li>Xem kết quả bóc tách CV, điểm khớp & bằng chứng.</li>
+                                <li>Duyệt bộ câu hỏi phỏng vấn AI và nạp vào RAG vector.</li>
+                                <li>Theo dõi bài thi coding, playback vi phạm Proctoring.</li>
+                                <li>Quan sát bảng xếp hạng thời gian thực & quyết định tuyển.</li>
+                            </ul>
+                        </div>
+                        <div class="card-dark">
+                            <div class="pill-badge dark">SaaS Landlord Portal</div>
+                            <div class="card-title" style="margin-top: 4px; color: #FFF;">Platform Super Admin</div>
+                            <ul>
+                                <li>Khởi tạo & Onboard doanh nghiệp mới (&lt; 5s).</li>
+                                <li>Cấu hình gói dịch vụ (Plans), Quotas & Giá cước B2B.</li>
+                                <li>Giám sát chi phí token AI tiêu thụ theo ngày (Daily Metering).</li>
+                                <li>Quản lý hóa đơn, hợp đồng số (Dropbox Sign) & VietQR.</li>
+                                <li>Cấu hình Waterfall Fallback routing cho chuỗi AI model.</li>
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="card-blue" style="padding: 8px 14px; border-radius: 6px;">
+                        <span style="font-size: 10.5px; color: var(--color-body);"><strong>Strict Authorization Boundaries:</strong> Candidate chỉ truy cập dữ liệu cá nhân; Recruiter bị giới hạn 100% trong Tenant Database riêng biệt; Platform Super Admin chỉ thao tác trên Master Database và không được can thiệp vào dữ liệu ứng viên nội bộ.</span>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>SmartHire AI | Speaker: Cường (Part 2)</span>
+                    <span>7</span>
+                </div>
+            </div>
+
+            <!-- SLIDE 8: 2.4 Recruitment Lifecycle -->
+            <div class="slide" data-slide="8" data-presenter="Cường (Part 2)" data-timing="~60 giây" data-notes="Toàn bộ hành trình tuyển dụng khép kín 5 giai đoạn: từ đăng tin, bóc tách CV bất đồng bộ, kiểm tra lập trình sandbox, phỏng vấn AI, cho tới bảng xếp hạng thời gian thực.">
+                <div class="slide-kicker">2.4 RECRUITMENT LIFECYCLE</div>
+                <div class="slide-title">End-to-End Automated Hiring Funnel</div>
+                <div class="slide-body">
+                    <div class="grid-5">
+                        <div class="card">
+                            <div style="font-size: 20px; font-weight: 700; color: var(--color-primary);">01</div>
+                            <div class="card-title">Job & Ingestion</div>
+                            <p style="font-size: 9.5px;">Recruiter publish JD. Ứng viên nộp CV. Apache Tika bóc tách text thô.</p>
+                        </div>
+                        <div class="card-blue">
+                            <div style="font-size: 20px; font-weight: 700; color: var(--color-primary);">02</div>
+                            <div class="card-title">AI CV Screening</div>
+                            <p style="font-size: 9.5px;">RabbitMQ đẩy Gemini. Cổng 1 công thức cứng knockout; Cổng 2 AI phân tích chứng cứ.</p>
+                        </div>
+                        <div class="card">
+                            <div style="font-size: 20px; font-weight: 700; color: var(--color-primary);">03</div>
+                            <div class="card-title">Assessment</div>
+                            <p style="font-size: 9.5px;">Thi trắc nghiệm đảo đề. Coding Challenge trong Docker Sandbox chống RCE.</p>
+                        </div>
+                        <div class="card-blue">
+                            <div style="font-size: 20px; font-weight: 700; color: var(--color-primary);">04</div>
+                            <div class="card-title">AI Interview</div>
+                            <p style="font-size: 9.5px;">Phỏng vấn giọng nói RAG 768-dim. Live Proctoring camera/mic. Chấm điểm lai 40/60.</p>
+                        </div>
+                        <div class="card">
+                            <div style="font-size: 20px; font-weight: 700; color: var(--color-primary);">05</div>
+                            <div class="card-title">Final Ranking</div>
+                            <p style="font-size: 9.5px;">Thuật toán Rank-v1 tính snapshot. Đẩy WebSocket tức thời. Recruiter gửi Offer.</p>
+                        </div>
+                    </div>
+                    <div class="card-dark" style="padding: 10px 16px; border-radius: 6px;">
+                        <span style="font-size: 10.5px; color: #FFF;"><strong>Automated Funnel Optimization:</strong> 100% hồ sơ được bóc tách và phân loại tự động qua RabbitMQ trong vài giây. Bộ lọc Cổng 1 loại bỏ ngay 75–85% hồ sơ không đạt yêu cầu tiên quyết, giúp Recruiter tập trung phỏng vấn top 15% ứng viên xuất sắc nhất.</span>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>SmartHire AI | Speaker: Cường (Part 2)</span>
+                    <span>8</span>
+                </div>
+            </div>
+
+            <!-- SLIDE 9: 3.1 System Architecture -->
+            <div class="slide" data-slide="9" data-presenter="Sinh (Part 3)" data-timing="~80 giây" data-notes="Kiến trúc tổng thể hệ thống: Client SPA React 19 đính kèm X-Tenant-ID; Backend Modular Monolith Spring Boot 3; Tầng dữ liệu áp dụng Separate DB với PostgreSQL cho Master và MySQL độc lập cho từng Tenant; kết hợp RabbitMQ worker và Redis.">
+                <div class="slide-kicker">3.1 SYSTEM ARCHITECTURE</div>
+                <div class="slide-title">Modular Monolith with Separate Database per Tenant</div>
+                <div class="slide-body">
+                    <div class="grid-split-55-45">
+                        <div class="image-frame">
+                            <img src="./images/image2.png" alt="System Architecture">
+                        </div>
+                        <div style="display: flex; flex-direction: column; gap: 8px;">
+                            <div class="card" style="padding: 10px;">
+                                <div class="card-title" style="font-size: 12px;">Client & Deployment Layer</div>
+                                <p style="font-size: 9.5px;">React 19 SPA (Zustand + TanStack Query) đứng sau Nginx TLS reverse proxy. Axios tự động chèn JWT + X-Tenant-ID header. Đóng gói Docker Compose trên Google Cloud VPS.</p>
+                            </div>
+                            <div class="card-blue" style="padding: 10px;">
+                                <div class="card-title" style="font-size: 12px; color: var(--color-primary);">Dual-Database Multi-Tenancy</div>
+                                <p style="font-size: 9.5px; color: var(--color-body);">PostgreSQL cho Master DB; MySQL Database độc lập cho từng doanh nghiệp qua Dynamic HikariCP Pool & ThreadLocal TenantContext. Cách ly an toàn 100%.</p>
+                            </div>
+                            <div class="card-dark" style="padding: 10px;">
+                                <div class="card-title" style="font-size: 12px; color: #FFF;">Async Queue & Real-Time Sync</div>
+                                <p style="font-size: 9.5px; color: #D1D5DB;">RabbitMQ Worker Pool xử lý nền AI CV, Docker sandbox, và phỏng vấn. Redis cache OTP & rate-limits. WebSocket đẩy thứ hạng tức thời.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>SmartHire AI | Speaker: Sinh (Part 3)</span>
+                    <span>9</span>
+                </div>
+            </div>
+
+            <!-- SLIDE 10: 3.2 Package Diagram -->
+            <div class="slide" data-slide="10" data-presenter="Sinh (Part 3)" data-timing="~45 giây" data-notes="Package Diagram được tổ chức theo cấu trúc phân lớp 4 cột rõ ràng từ trên xuống dưới, tránh phụ thuộc vòng và gom toàn bộ logic cách ly doanh nghiệp vào package multitenancy.">
+                <div class="slide-kicker">3.2 PACKAGE DIAGRAM</div>
+                <div class="slide-title">Clean 4-Layer Package Architecture: Avoid Circular Dependencies</div>
+                <div class="slide-body">
+                    <div class="grid-split-55-45">
+                        <div class="image-frame">
+                            <img src="./images/package-diagram.png" alt="Package Diagram">
+                        </div>
+                        <div style="display: flex; flex-direction: column; gap: 8px;">
+                            <div class="card">
+                                <div class="card-title">FrontEnd Architecture (React 19)</div>
+                                <ul>
+                                    <li>Presentation: Features tách đối xứng Master và Tenant.</li>
+                                    <li>State Layer: Zustand (Client session) & TanStack Query (Server cache).</li>
+                                    <li>Shared Components: Google Stitch tokens, ConfirmDialog, toasts.</li>
+                                    <li>Data Access: Multi-Tenant Axios client auto-attaches X-Tenant-ID.</li>
+                                </ul>
+                            </div>
+                            <div class="card-blue">
+                                <div class="card-title" style="color: var(--color-primary);">BackEnd Architecture (Spring Boot 3)</div>
+                                <ul>
+                                    <li>Controller: Thin controllers validating input via DTOs & MapStruct.</li>
+                                    <li>Service: Pure business logic without hardcoded datasource details.</li>
+                                    <li>Multi-Tenant Core: Interceptor, TenantContext, DynamicDataSource.</li>
+                                    <li>Data Access: Dual Spring Data JPA Repositories & Entity layers.</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>SmartHire AI | Speaker: Sinh (Part 3)</span>
+                    <span>10</span>
+                </div>
+            </div>
+
+            <!-- SLIDE 11: 3.3 Class Diagram – Core Modules -->
+            <div class="slide" data-slide="11" data-presenter="Sinh (Part 3)" data-timing="~60 giây" data-notes="Trục miền tuyển dụng xoay quanh Job - Application - Candidate, trong đó Candidate tách rời User nội bộ. Từ đơn tuyển nối liền mạch sang 3 module CV, Assessment và AI Interview.">
+                <div class="slide-kicker">3.3 CLASS DIAGRAM — CORE MODULES</div>
+                <div class="slide-title">Domain Model: Job ➔ Application ➔ Candidate Axis</div>
+                <div class="slide-body">
+                    <div class="grid-split-55-45">
+                        <div class="image-frame">
+                            <img src="./images/matching-class-diagram.png" alt="Class Diagram">
+                        </div>
+                        <div style="display: flex; flex-direction: column; gap: 8px;">
+                            <div class="card">
+                                <div class="card-title">Strict Layering & DTO Isolation</div>
+                                <p style="font-size: 10px;">Controller validates requests via jakarta.validation, calls Service, and returns standardized ApiResponse&lt;DTO&gt;. JPA entities are strictly encapsulated and never exposed to the public API.</p>
+                            </div>
+                            <div class="card-dark">
+                                <div class="card-title" style="color: #FFF;">Connection to 3 Value Modules</div>
+                                <ul>
+                                    <li>CV Screening: Application ➔ Cv ➔ MatchScore & CvExtraction.</li>
+                                    <li>Technical Assessment: Application ➔ JobTest ➔ Submission & Answers.</li>
+                                    <li>AI Interview: Application ➔ AiInterview ➔ Session & RAG Audit.</li>
+                                    <li>TenantJobExecutor: Restores TenantContext safely inside RabbitMQ workers.</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>SmartHire AI | Speaker: Sinh (Part 3)</span>
+                    <span>11</span>
+                </div>
+            </div>
+
+            <!-- SLIDE 12: 3.4 Database Design – ERD -->
+            <div class="slide" data-slide="12" data-presenter="Sinh (Part 3)" data-timing="~55 giây" data-notes="Thiết kế cơ sở dữ liệu ERD thể hiện kiến trúc Dual-Database: Master Database trên PostgreSQL quản lý vòng đời SaaS và Tenant Database trên MySQL gồm 75 bảng cho mỗi doanh nghiệp.">
+                <div class="slide-kicker">3.4 DATABASE DESIGN — ERD</div>
+                <div class="slide-title">Dual-Database Architecture & Automated Flyway Pipelines</div>
+                <div class="slide-body">
+                    <div class="grid-2">
+                        <div class="card-blue">
+                            <div class="pill-badge white">Master DB — PostgreSQL (19 Tables)</div>
+                            <div class="card-title" style="margin-top: 4px;">SaaS Lifecycle & Governance</div>
+                            <ul>
+                                <li>tenants: Workspace directory, subdomain, tenant status.</li>
+                                <li>subscription_plans & tenant_subscriptions: Plan versioning & proration.</li>
+                                <li>contracts & contract_signatures: Dropbox Sign API e-signatures & SHA-256.</li>
+                                <li>invoices & payment_transactions: VietQR & SePay gateway.</li>
+                                <li>ai_model_configs & ai_model_pricings: Fallback waterfall chain.</li>
+                                <li>tenant_ai_usage_daily: Asynchronous token & daily latency metrics.</li>
+                            </ul>
+                        </div>
+                        <div class="card">
+                            <div class="pill-badge">Tenant DB — MySQL (75 Tables, 98 FKs)</div>
+                            <div class="card-title" style="margin-top: 4px;">Recruitment Engine per Enterprise</div>
+                            <ul>
+                                <li>Core Axis: candidates, jobs, applications, match_scores.</li>
+                                <li>CV Hub: cvs, cv_extractions, github_analyses, github_repo_caches.</li>
+                                <li>Assessments: tests, questions, coding_problems, test_cases, submissions.</li>
+                                <li>AI Interview: ai_interviews, interview_sessions, ai_interview_rag_audits.</li>
+                                <li>Rankings: candidate_ranks, saved_jobs, job_alerts, email_outbox.</li>
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="card-dark" style="padding: 10px 16px; border-radius: 6px;">
+                        <span style="font-size: 10.5px; color: #FFF;">Dual-Pipeline Flyway: 40 Master Migrations + 57 Tenant Migrations. Tự động khởi tạo DB độc lập và chạy Flyway trong <strong>&lt; 5 giây</strong> khi doanh nghiệp mới đăng ký.</span>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>SmartHire AI | Speaker: Sinh (Part 3)</span>
+                    <span>12</span>
+                </div>
+            </div>
+
+            <!-- SLIDE 13: Part 4 Overview - Hybrid AI -->
+            <div class="slide" data-slide="13" data-presenter="Hiếu (Part 4)" data-timing="~60 giây" data-notes="Trong Part 4, chúng tôi áp dụng mô hình Hybrid tiên phong: AI đóng vai trò chuyên gia đọc hiểu trích xuất bằng chứng, trong khi toàn bộ việc tính điểm do thuật toán toán học tất định đảm nhiệm, minh bạch 100%.">
+                <div class="slide-kicker">PART 4: KEY ALGORITHMS & AI IMPLEMENTATION</div>
+                <div class="slide-title">Triết lý Kiến trúc Kết hợp (Hybrid AI & Deterministic Architecture)</div>
+                <div class="slide-body">
+                    <div class="grid-split-45-55">
+                        <div class="card">
+                            <div class="card-title">The Hybrid AI Philosophy</div>
+                            <div class="card-blue" style="padding: 10px;">
+                                <strong style="color: var(--color-primary); font-size: 11.5px;">🤖 LLM (Gemini): Semantic Reader</strong>
+                                <p style="font-size: 9.5px; margin-top: 2px;">Trích xuất văn bản phi cấu trúc thành JSON Schema; bóc tách chứng cứ (evidence). Không tự ý quyết định điểm số.</p>
+                            </div>
+                            <div class="card-dark" style="padding: 10px;">
+                                <strong style="color: var(--color-cyan-bright); font-size: 11.5px;">📐 Java Math: Deterministic Referee</strong>
+                                <p style="font-size: 9.5px; margin-top: 2px; color: #FFF;">Tính toán NFKC, Jaccard similarity, hợp các tháng không trùng lặp và phân bổ trọng số động. Giải trình 100%.</p>
+                            </div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-title">3-Tier Processing Flow</div>
+                            <div style="display: flex; flex-direction: column; gap: 6px;">
+                                <div class="card-blue" style="padding: 7px 10px;">
+                                    <strong>Tier 1: Input Ingestion</strong>
+                                    <p style="font-size: 9px;">File CV (PDF/DOCX) + Job JD ➔ Tách luồng qua Apache Tika</p>
+                                </div>
+                                <div class="card" style="padding: 7px 10px; background: #FFFFFF; border: 1px solid var(--border-accent);">
+                                    <strong>Tier 2: Dual Processing</strong>
+                                    <p style="font-size: 9px;">Gemini Schema Extractor (Evidence) || Java Engine (Jaccard + Non-overlap Months)</p>
+                                </div>
+                                <div class="card-dark" style="padding: 7px 10px;">
+                                    <strong style="color: var(--color-cyan-bright);">Tier 3: Unified Output</strong>
+                                    <p style="font-size: 9px; color: #FFF;">Auditable 0–100 Matching Score + Strengths/Risks + Verbatim Citations</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-dark" style="padding: 10px 16px; border-radius: 6px; text-align: center;">
+                        <span style="font-size: 10.5px; font-weight: 700; color: #FFF;">Nguyên tắc bất biến: Công thức toán học quyết định việc Đạt/Trượt. AI chỉ tư vấn chuyên sâu và <strong>không thể lật ngược</strong> kết quả của bộ lọc công thức.</span>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>SmartHire AI | Speaker: Hiếu (Part 4)</span>
+                    <span>13</span>
+                </div>
+            </div>
+
+            <!-- SLIDE 14: 14.1 Pipeline xử lý & trích xuất CV -->
+            <div class="slide" data-slide="14" data-presenter="Hiếu (Part 4)" data-timing="~60 giây" data-notes="Ở khâu Parsing CV, thách thức lớn nhất là định dạng CV rất đa dạng và không có cấu trúc cố định. SmartHire-AI giải quyết bằng pipeline 4 bước chạy qua RabbitMQ và engine Heuristic Fallback nội bộ.">
+                <div class="slide-kicker">14. AI-POWERED CV PARSING & SCREENING</div>
+                <div class="slide-title">Pipeline Xử lý & Trích xuất Dữ liệu Bất đồng bộ 4 Bước</div>
+                <div class="slide-body">
+                    <div class="grid-4">
+                        <div class="card">
+                            <div class="pill-badge">Bước 1</div>
+                            <div class="card-title">Multi-Format Parser</div>
+                            <p style="font-size: 9.5px;">Apache Tika & PDFBox bóc tách text thô từ PDF, DOC, DOCX. Bóc tách layout và bảng biểu.</p>
+                        </div>
+                        <div class="card">
+                            <div class="pill-badge">Bước 2</div>
+                            <div class="card-title">Message Queue</div>
+                            <p style="font-size: 9.5px;">Đẩy vào RabbitMQ queue cv.parse ➔ cv.extract kèm Header X-Tenant-ID. Đảm bảo Idempotent.</p>
+                        </div>
+                        <div class="card-blue">
+                            <div class="pill-badge white">Bước 3</div>
+                            <div class="card-title" style="color: var(--color-primary);">Schema Extraction</div>
+                            <p style="font-size: 9.5px;">Prompt Gemini ép khuôn JSON chuẩn: education, experience (YYYY-MM), skills có evidence.</p>
+                        </div>
+                        <div class="card">
+                            <div class="pill-badge">Bước 4</div>
+                            <div class="card-title">Fallback Heuristic</div>
+                            <p style="font-size: 9.5px;">Kích hoạt khi mất mạng / lỗi quota Gemini: dùng RegEx & phân tích cấu trúc cục bộ.</p>
+                        </div>
+                    </div>
+                    <div class="grid-2">
+                        <div class="card">
+                            <div class="card-title">Zero-Shot / Few-Shot Schema Extraction</div>
+                            <ul>
+                                <li>education: Bậc học, trường, niên khóa.</li>
+                                <li>experience: Mốc thời gian YYYY-MM, current=true, danh sách kỹ năng có trích dẫn (evidence).</li>
+                                <li>certifications, projects, languages.</li>
+                            </ul>
+                        </div>
+                        <div class="card-dark">
+                            <div class="card-title" style="color: #FFF;">Zero-Downtime Fallback Engine</div>
+                            <ul>
+                                <li>Tự động kích hoạt khi API Gemini gặp sự cố HTTP 429 hoặc 503.</li>
+                                <li>Engine RegEx nội bộ đảm bảo hệ thống không bao giờ bị dừng hoạt động.</li>
+                                <li>Idempotency: Lưu mã SHA-256 không xử lý trùng lặp CV.</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>SmartHire AI | Speaker: Hiếu (Part 4)</span>
+                    <span>14</span>
+                </div>
+            </div>
+
+            <!-- SLIDE 15: 14.2 Chuẩn hóa Taxonomy & Chống ảo giác -->
+            <div class="slide" data-slide="15" data-presenter="Hiếu (Part 4)" data-timing="~60 giây" data-notes="Một vấn đề rất phổ biến của LLM là ảo giác hoặc không đồng nhất thuật ngữ. Module SkillScoringService của chúng tôi giải quyết triệt để qua chuẩn hóa NFKC, Taxonomy và ràng buộc trích dẫn bằng chứng.">
+                <div class="slide-kicker">14. AI-POWERED CV PARSING</div>
+                <div class="slide-title">Chuẩn hóa Taxonomy Kỹ năng & Cơ chế Chống Ảo giác</div>
+                <div class="slide-body">
+                    <div class="grid-3">
+                        <div class="card">
+                            <div class="pill-badge">Trụ cột 1</div>
+                            <div class="card-title">Chuẩn hóa hình thức</div>
+                            <div class="pill-badge" style="font-size: 8.5px;">NFKC Normalization</div>
+                            <ul>
+                                <li>Chuẩn hóa Unicode NFKC, đưa về chữ thường và xóa khoảng trắng thừa.</li>
+                                <li>Từ điển Alias đa ngôn ngữ: Triệt tiêu sai lệch cách viết (SpringBoot ➔ spring boot, K8s ➔ kubernetes).</li>
+                                <li>Phân biệt ngữ cảnh tuyệt đối (Java ≠ JavaScript).</li>
+                            </ul>
+                        </div>
+                        <div class="card">
+                            <div class="pill-badge" style="color: var(--color-cyan);">Trụ cột 2</div>
+                            <div class="card-title">Phân loại & Kỹ năng tương đồng</div>
+                            <div class="pill-badge" style="font-size: 8.5px; color: var(--color-cyan);">Transferable Skills</div>
+                            <ul>
+                                <li>Gom nhóm Taxonomy: Backend, Frontend, Database, DevOps, Other.</li>
+                                <li>Quan hệ tương đồng: Cặp MySQL ↔ PostgreSQL đạt điểm tương thích 0.50 (Partial Credit) thay vì 0.0.</li>
+                                <li>Tránh đánh rớt oan ứng viên có năng lực chuyển đổi tốt.</li>
+                            </ul>
+                        </div>
+                        <div class="card-blue">
+                            <div class="pill-badge white">Trụ cột 3</div>
+                            <div class="card-title" style="color: var(--color-primary);">Chống bịa đặt kỹ năng</div>
+                            <div class="pill-badge" style="font-size: 8.5px;">Strict Grounding</div>
+                            <ul>
+                                <li>Prompt AI bắt buộc gửi kèm danh sách kỹ năng đúng của JD.</li>
+                                <li>Nghiêm cấm AI tự suy diễn kỹ năng không có trong CV.</li>
+                                <li>Mọi kỹ năng đều phải có trích dẫn (evidence citation) nguyên văn từ dự án hoặc kinh nghiệm thực tế.</li>
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="card-blue" style="padding: 8px 14px; border-radius: 6px;">
+                        <span style="font-size: 10px; color: var(--color-body);"><strong>Ví dụ Bằng chứng Đối soát (Evidence Grounding):</strong> Kỹ năng 'Docker' được trích xuất kèm câu trích: <em>"Containerized Spring Boot microservices and orchestrated multi-container deployment on AWS ECS."</em> ➔ Đảm bảo 100% không thể giả mạo năng lực.</span>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>SmartHire AI | Speaker: Hiếu (Part 4)</span>
+                    <span>15</span>
+                </div>
+            </div>
+
+            <!-- SLIDE 16: 15.1 Candidate-Job Matching (Hybrid-v1) -->
+            <div class="slide" data-slide="16" data-presenter="Hiếu (Part 4)" data-timing="~75 giây" data-notes="Thuật toán Matching Hybrid-v1 kết hợp 6 thành phần toán học: Kỹ năng bắt buộc, Kỹ năng bổ trợ, Chỉ số Jaccard, Thời gian kinh nghiệm tính theo tháng không trùng lặp, Bằng cấp và Ngữ nghĩa AI.">
+                <div class="slide-kicker">15. CANDIDATE–JOB MATCHING ALGORITHM</div>
+                <div class="slide-title">Công thức Khớp Hybrid-v1: 6 Thành phần Toán học Minh bạch</div>
+                <div class="slide-body">
+                    <div class="formula-hero">
+                        <div class="formula-kicker">HYBRID-V1 GENERAL FORMULA</div>
+                        <div class="formula-math">CV Matching Score = R · wR + P · wP + J · wJ + E · wE + D · wD + G · wG</div>
+                        <div class="formula-sub">Trong đó: w_* là trọng số do Recruiter cấu hình riêng cho từng Job, tuân thủ nghiêm ngặt Σ w_* = 100%.</div>
+                    </div>
+
+                    <div class="grid-3">
+                        <div class="card">
+                            <div class="card-title">Skills & Jaccard (R, P, J)</div>
+                            <ul>
+                                <li>R (Required Skills): MATCH=1.0, PARTIAL=0.5, MISSING=0.0.</li>
+                                <li>P (Preferred Skills): Kỹ năng ưu tiên bổ trợ.</li>
+                                <li>J (Jaccard Index): Độ tương đồng tập hợp:
+                                    <div style="font-weight: bold; color: var(--color-primary); margin-top: 2px;">$$J = rac{|A cap B|}{|A cup B|} 	imes 100$$</div>
+                                </li>
+                            </ul>
+                        </div>
+                        <div class="card">
+                            <div class="card-title">Experience & Education (E, D)</div>
+                            <ul>
+                                <li>E (Experience Score):
+                                    <div style="font-weight: bold; color: var(--color-primary); margin-top: 2px;">$$E = minleft(rac{	ext{relevantMonths}}{	ext{requiredMonths}}, 1.0ight) 	imes 100$$</div>
+                                </li>
+                                <li>Non-Overlapping Months: Hợp các tháng lịch YYYY-MM loại bỏ khai khống làm song song.</li>
+                                <li>D (Education): Mức độ tương thích học vị.</li>
+                            </ul>
+                        </div>
+                        <div class="card-blue">
+                            <div class="card-title" style="color: var(--color-primary);">Dynamic Redistribution</div>
+                            <ul>
+                                <li>G (Semantic Gemini): Phân tích bối cảnh sâu.</li>
+                                <li>Tái phân bổ tự động: Nếu Job không yêu cầu kinh nghiệm hoặc AI lỗi ➔ Trọng số tự động dồn về w_R.</li>
+                                <li>Đảm bảo tổng trọng số luôn đạt 100% mà không gây lệch thang điểm.</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>SmartHire AI | Speaker: Hiếu (Part 4)</span>
+                    <span>16</span>
+                </div>
+            </div>
+
+            <!-- SLIDE 17: 15.2 Dual-Gate Verification -->
+            <div class="slide" data-slide="17" data-presenter="Hiếu (Part 4)" data-timing="~60 giây" data-notes="Hệ thống áp dụng Cổng Thẩm định Hai lớp: Cổng 1 công thức cứng loại bỏ ngay ứng viên thiếu kỹ năng bắt buộc; Cổng 2 Cố vấn AI phân tích điểm mạnh, rủi ro và gợi ý câu hỏi phỏng vấn.">
+                <div class="slide-kicker">15. CANDIDATE–JOB MATCHING</div>
+                <div class="slide-title">Cơ chế Thẩm định Hai lớp & Explainable AI Advisor</div>
+                <div class="slide-body">
+                    <div class="grid-2">
+                        <div class="card">
+                            <div class="pill-badge" style="background: #FEE2E2; color: var(--color-danger);">Cổng 1 (Công thức Cứng)</div>
+                            <div class="card-title" style="margin-top: 4px;">Deterministic Formula Gate (Bắt buộc)</div>
+                            <div style="background: #FFF; border: 1.5px solid var(--color-danger); border-radius: 6px; padding: 8px; font-family: monospace; font-size: 10.5px; color: var(--color-danger);">
+                                CV Matching Score ≥ cvPassThreshold  AND  requiredMissing == 0
+                            </div>
+                            <ul>
+                                <li>Strict Knockout: Thiếu bất kỳ kỹ năng bắt buộc nào ➔ Loại hồ sơ ngay lập tức.</li>
+                                <li>Zero LLM Override: AI không có quyền can thiệp hay cứu vãn hồ sơ trượt Cổng 1.</li>
+                                <li>Tiết kiệm chi phí token cho các hồ sơ không đạt chuẩn.</li>
+                            </ul>
+                        </div>
+
+                        <div class="card-dark">
+                            <div class="pill-badge dark">Cổng 2 (Cố vấn Ngữ nghĩa)</div>
+                            <div class="card-title" style="margin-top: 4px; color: #FFF;">AI Semantic Advisor & Audit Trail</div>
+                            <ul>
+                                <li>strengths (≥ 2): Tối thiểu 2 điểm mạnh có đối soát bằng chứng từ CV.</li>
+                                <li>risks (≥ 2): Lỗ hổng chuyên môn hoặc điểm bất hợp lý cần xác minh.</li>
+                                <li>interviewQuestions: Bộ câu hỏi phỏng vấn xoáy trúng điểm nghi vấn.</li>
+                                <li>Dual Advice: Tách biệt lời khuyên cho Recruiter và hướng phát triển cho Ứng viên.</li>
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="grid-2">
+                        <div class="card-blue" style="padding: 8px 12px;">
+                            <strong style="color: var(--color-primary); font-size: 10.5px;">📋 recruiterAdvice:</strong>
+                            <p style="font-size: 9.5px; margin-top: 2px;">Gợi ý câu hỏi phỏng vấn xoáy vào lỗ hổng chuyên môn và các rủi ro cần kiểm chứng.</p>
+                        </div>
+                        <div class="card" style="padding: 8px 12px;">
+                            <strong style="color: var(--color-dark); font-size: 10.5px;">🌱 candidateAdvice:</strong>
+                            <p style="font-size: 9.5px; margin-top: 2px;">Chỉ ra các kỹ năng cần trau dồi thêm và định hướng hoàn thiện năng lực bản thân.</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>SmartHire AI | Speaker: Hiếu (Part 4)</span>
+                    <span>17</span>
+                </div>
+            </div>
+
+            <!-- SLIDE 18: 16.1 Thuật toán Xếp hạng Đa tầng Rank-v1 -->
+            <div class="slide" data-slide="18" data-presenter="Hiếu (Part 4)" data-timing="~60 giây" data-notes="Thuật toán xếp hạng 2 tầng Rank-v1: Tầng 1 phân nhóm chuyên môn, Tầng 2 tổng hợp toàn diện CV (35%), Kinh nghiệm (15%), Assessment (30%) và AI Interview (20%) bằng BigDecimal.">
+                <div class="slide-kicker">16. CANDIDATE RANKING & RECOMMENDATION</div>
+                <div class="slide-title">Thuật toán Xếp hạng Đa tầng Rank-v1: 4 Trục Năng lực</div>
+                <div class="slide-body">
+                    <div class="formula-hero">
+                        <div class="formula-kicker">TIER 2 OVERALL CANDIDATE SCORE FORMULA</div>
+                        <div class="formula-math">Overall Score = (S · wS + E · wE + A · wA + I · wI) / 100</div>
+                        <div class="formula-sub">Tier 1 Skill Grouping: S = Σ [ GroupScore_g × (w_g / 100) ] across Backend, Database, DevOps...</div>
+                    </div>
+
+                    <div class="grid-4">
+                        <div class="card">
+                            <div class="pill-badge">S — Skills Match</div>
+                            <div style="font-size: 26px; font-weight: 700; color: var(--color-primary); margin: 2px 0;">35%</div>
+                            <p>Độ phù hợp năng lực qua hồ sơ CV.</p>
+                        </div>
+                        <div class="card">
+                            <div class="pill-badge" style="color: var(--color-cyan);">E — Experience</div>
+                            <div style="font-size: 26px; font-weight: 700; color: var(--color-cyan); margin: 2px 0;">15%</div>
+                            <p>Số tháng kinh nghiệm thực chiến đã thẩm định.</p>
+                        </div>
+                        <div class="card">
+                            <div class="pill-badge" style="color: var(--color-accent);">A — Assessment</div>
+                            <div style="font-size: 26px; font-weight: 700; color: var(--color-accent); margin: 2px 0;">30%</div>
+                            <p>Điểm bài test trắc nghiệm & coding Sandbox.</p>
+                        </div>
+                        <div class="card">
+                            <div class="pill-badge" style="color: var(--color-warning);">I — AI Interview</div>
+                            <div style="font-size: 26px; font-weight: 700; color: var(--color-warning); margin: 2px 0;">20%</div>
+                            <p>Điểm phỏng vấn giọng nói & Cosine RAG.</p>
+                        </div>
+                    </div>
+                    <div class="card-blue" style="padding: 8px 14px; border-radius: 6px;">
+                        <span style="font-size: 10.5px; color: var(--color-primary); font-weight: 700;">Precision: Tính toán qua Java BigDecimal (HALF_UP, 2 decimals), lưu snapshot bất biến theo ranking_version.</span>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>SmartHire AI | Speaker: Hiếu (Part 4)</span>
+                    <span>18</span>
+                </div>
+            </div>
+
+            <!-- SLIDE 19: 16.2 Xếp hạng công bằng & Real-time Recompute -->
+            <div class="slide" data-slide="19" data-presenter="Hiếu (Part 4)" data-timing="~60 giây" data-notes="Hệ thống áp dụng cơ chế Cohort nghiêm ngặt: thứ hạng chỉ được trao cho các ứng viên đã hoàn thành đầy đủ các vòng đánh giá. Về kỹ thuật, hệ thống sử dụng kiến trúc hướng sự kiện qua RabbitMQ và WebSocket.">
+                <div class="slide-kicker">16. CANDIDATE RANKING</div>
+                <div class="slide-title">Xếp hạng Công bằng (Cohort Isolation) & Cập nhật Real-time</div>
+                <div class="slide-body">
+                    <div class="grid-2">
+                        <div class="card">
+                            <div class="pill-badge">Xếp hạng Công bằng</div>
+                            <div class="card-title">Cohort Isolation & Standard Competition</div>
+                            <ul>
+                                <li><strong>Phân lập Cohort:</strong> Chỉ ứng viên đủ tất cả thành phần dữ liệu (complete = true) mới được trao thứ hạng chính thức (#1, #2, #3).</li>
+                                <li><strong>Điểm Tạm tính (Provisional):</strong> Ứng viên chưa hoàn thành bài test/phỏng vấn chỉ hiển thị điểm tạm tính, không tham gia tranh hạng.</li>
+                                <li><strong>Đồng hạng Minh bạch:</strong> [91.5, 91.5, 87.0] ➔ [#1, #1, #3]. Thứ tự hiển thị theo applicationId tăng dần, không dùng thời gian nộp làm lợi thế.</li>
+                            </ul>
+                        </div>
+                        <div class="card-dark">
+                            <div class="pill-badge dark" style="color: var(--color-cyan-bright);">Hướng sự kiện</div>
+                            <div class="card-title" style="color: #FFF;">Event-Driven Asynchronous Pipeline</div>
+                            <ul>
+                                <li><strong>3 Nguồn sự kiện:</strong> Chấm CV xong / Nộp bài Test / Hoàn thành phiên phỏng vấn AI.</li>
+                                <li><strong>RabbitMQ Queue:</strong> Trigger RankingRecomputeTrigger sau commit DB ➔ đẩy message lên queue job.events kèm X-Tenant-ID.</li>
+                                <li><strong>Worker Recomputation:</strong> RankingRecomputeWorker tính snapshot mới, gộp sự kiện tối ưu CPU.</li>
+                                <li><strong>WebSocket Push:</strong> Phát sự kiện qua /ws/rankings giúp bảng xếp hạng nhảy số tức thời.</li>
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="card-blue" style="padding: 8px 14px; border-radius: 6px;">
+                        <span style="font-size: 10px; color: var(--color-body);"><strong>Cam kết không phân biệt đối xử:</strong> Tuyệt đối không dùng các đặc tính nhạy cảm (tuổi, giới tính, chủng tộc) trong thuật toán xếp hạng. Mọi thứ hạng đều dựa trên năng lực thực tế.</span>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>SmartHire AI | Speaker: Hiếu (Part 4)</span>
+                    <span>19</span>
+                </div>
+            </div>
+
+            <!-- SLIDE 20: 16.3 Engine gợi ý việc làm & Tài năng hai chiều -->
+            <div class="slide" data-slide="20" data-presenter="Hiếu (Part 4)" data-timing="~60 giây" data-notes="Recommendation Engine của SmartHire-AI tạo ra một hệ sinh thái hai chiều: Ứng viên được gợi ý công việc phù hợp, trong khi nhà tuyển dụng có thể lập tức tìm thấy những ứng viên tiềm năng có sẵn trong Talent Pool.">
+                <div class="slide-kicker">16. RECOMMENDATION ENGINE</div>
+                <div class="slide-title">Hệ thống Gợi ý Hai chiều & Vòng lặp Giữ chân (Retention Loop)</div>
+                <div class="slide-body">
+                    <div class="grid-2">
+                        <div class="card">
+                            <div class="pill-badge">Chiều 1: Ứng viên ➔ Việc làm</div>
+                            <div class="card-title">Candidate-to-Job Matching</div>
+                            <ul>
+                                <li>Quét kho tin tuyển dụng đang mở (PUBLISHED, còn hạn nộp).</li>
+                                <li>Đối chiếu trực tiếp kỹ năng từ CV với yêu cầu công việc qua SkillScoringService.</li>
+                                <li>Hiển thị trực quan: Tỷ lệ % Phù hợp + Nhãn kỹ năng khớp ngay trên tab 'Phù hợp với bạn'.</li>
+                                <li>Giúp ứng viên tự tin ứng tuyển đúng vị trí thế mạnh.</li>
+                            </ul>
+                        </div>
+                        <div class="card-blue">
+                            <div class="pill-badge white">Chiều 2: Việc làm ➔ Ứng viên</div>
+                            <div class="card-title" style="color: var(--color-primary);">Job-to-Candidate Discovery</div>
+                            <ul>
+                                <li>Tự động rà soát kho dữ liệu ứng viên đang hoạt động (ACTIVE) trong Tenant.</li>
+                                <li>Gợi ý danh sách ứng viên sáng giá có sẵn ngay khi Recruiter vừa xuất bản tin mới.</li>
+                                <li>Chủ động tiếp cận nhân tài mà không cần mất thời gian chờ nộp hồ sơ.</li>
+                                <li>Tối ưu hóa nguồn lực Talent Pool nội bộ của doanh nghiệp.</li>
+                            </ul>
+                        </div>
+                    </div>
+                    <div class="card-dark" style="padding: 10px 16px; border-radius: 6px;">
+                        <span style="font-size: 10.5px; color: #FFF;"><strong>Vòng lặp Giữ chân (Retention Loop):</strong> Saved Jobs hỗ trợ lưu việc làm quan tâm. Automated Job Alerts cho phép ứng viên đặt bộ lọc từ khóa, địa điểm; hệ thống tự động bắn thông báo Web và gửi email template đa ngôn ngữ (EN, VI, JA) ngay khi có JD mới.</span>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>SmartHire AI | Speaker: Hiếu (Part 4)</span>
+                    <span>20</span>
+                </div>
+            </div>
+
+            <!-- SLIDE 21: Tổng kết Part 4 — Ma trận Năng lực Kỹ thuật -->
+            <div class="slide" data-slide="21" data-presenter="Hiếu (Part 4)" data-timing="~60 giây" data-notes="Để khép lại Part 4, bảng ma trận này là lời khẳng định về năng lực công nghệ của SmartHire-AI: Chúng tôi làm chủ toàn diện từ khâu bóc tách dữ liệu CV, đối soát toán học Hybrid 6 thành phần, cho đến cơ chế xếp hạng đa tầng thời gian thực.">
+                <div class="slide-kicker">SUMMARY PART 4</div>
+                <div class="slide-title">Ma trận Năng lực Kỹ thuật & Giá trị Doanh nghiệp</div>
+                <div class="slide-body">
+                    <table class="table-custom">
+                        <thead>
+                            <tr>
+                                <th style="width: 20%;">Thành phần</th>
+                                <th style="width: 28%;">Thuật toán & Công nghệ</th>
+                                <th style="width: 28%;">Tính minh bạch & Giải trình</th>
+                                <th style="width: 24%;">Giá trị cho Doanh nghiệp</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><strong style="color: var(--color-primary);">14. CV Parsing & Screening</strong></td>
+                                <td>Apache Tika, Gemini 3.5, RegEx Fallback, NFKC</td>
+                                <td>Lưu JSON schema gốc, bắt buộc trích xuất bằng chứng (evidence) từ văn bản</td>
+                                <td><strong style="color: var(--color-accent);">Giảm 95% thời gian lọc CV, chống ảo giác kỹ năng</strong></td>
+                            </tr>
+                            <tr>
+                                <td><strong style="color: var(--color-primary);">15. Candidate–Job Matching</strong></td>
+                                <td>Công thức Hybrid-v1 (6 thành phần: R,P,J,E,D,G), Jaccard, Non-overlapping</td>
+                                <td>Công thức mở do Recruiter cấu hình; Cổng 2 lớp kiểm soát AI chặt chẽ</td>
+                                <td><strong style="color: var(--color-accent);">Lọc chính xác, loại ứng viên ảo, sinh câu hỏi phỏng vấn chuẩn xác</strong></td>
+                            </tr>
+                            <tr>
+                                <td><strong style="color: var(--color-primary);">16. Candidate Ranking & Recs</strong></td>
+                                <td>Rank-v1 2 tầng (35/15/30/20), Phân lập Cohort, RabbitMQ & WebSocket</td>
+                                <td>Minh bạch thứ hạng, phân biệt điểm chính thức vs tạm tính, không thiên vị</td>
+                                <td><strong style="color: var(--color-accent);">Xếp hạng theo thực chiến; rút ngắn mạnh mẽ Time-to-Hire</strong></td>
+                            </tr>
+                        </tbody>
+                    </table>
+
+                    <div class="grid-3" style="margin-top: 4px;">
+                        <div class="metric-badge">
+                            <div class="val">100%</div>
+                            <div class="lbl">Giải trình được công thức và nguồn gốc điểm số (Audit-ready)</div>
+                        </div>
+                        <div class="metric-badge">
+                            <div class="val" style="color: var(--color-accent);">Zero Hallucination</div>
+                            <div class="lbl">AI không thể tự ý cấp phép cho hồ sơ trượt Cổng 1</div>
+                        </div>
+                        <div class="metric-badge">
+                            <div class="val" style="color: var(--color-cyan);">Sub-Second</div>
+                            <div class="lbl">Cập nhật bảng xếp hạng tức thời qua WebSocket khi có điểm mới</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>SmartHire AI | Speaker: Hiếu (Part 4)</span>
+                    <span>21</span>
+                </div>
+            </div>
+
+            <!-- SLIDE 22: 17. AI Interview – Question Generation & Evaluation -->
+            <div class="slide" data-slide="22" data-presenter="Lộc (Part 4)" data-timing="~70 giây" data-notes="Module 17 AI Interview: Phân tích JD và CV sinh câu hỏi, vector hóa Key Points qua gemini-embedding 768 chiều. Chấm điểm lai 40% RAG Cosine + 60% LLM Rubric có trích dẫn evidence, kèm giám sát Live Proctoring.">
+                <div class="slide-kicker">17. AI INTERVIEW & HYBRID EVALUATION</div>
+                <div class="slide-title">Sinh đề Cá nhân hoá, Vector hoá RAG 768 chiều & Live Proctoring</div>
+                <div class="slide-body">
+                    <div class="formula-hero">
+                        <div class="formula-kicker">AI INTERVIEW HYBRID SCORING FORMULA</div>
+                        <div class="formula-math">OverallScore = 0.40 × ragSemanticMatch + 0.60 × llmScore</div>
+                        <div class="formula-sub">Kết hợp độ khớp vector ngữ nghĩa khách quan và phân tích định tính đa tiêu chí có bằng chứng trích dẫn.</div>
+                    </div>
+
+                    <div class="grid-2">
+                        <div class="card">
+                            <div class="card-title">RAG Approval & Hybrid Scoring</div>
+                            <ul>
+                                <li><strong>Question Generation:</strong> AI phân tích JD + Skills + CV ứng viên sinh câu hỏi kèm Reference Answer và Key Points.</li>
+                                <li><strong>RAG Vectorization:</strong> Key Points vector hóa qua gemini-embedding-001 (768 chiều), lưu vector_store và khóa đề.</li>
+                                <li><strong>Adaptive Follow-up:</strong> Hỏi bồi ngữ cảnh thực tế theo ngân sách thời gian (2-10 câu bồi).</li>
+                                <li><strong>ragSemanticMatch (40%):</strong> Cosine Similarity ≥ 0.65 so với Key Points.</li>
+                                <li><strong>llmScore (60%):</strong> 4 rubric chuẩn bắt buộc trích dẫn bằng chứng (evidence) nguyên văn.</li>
+                            </ul>
+                        </div>
+
+                        <div class="card-dark">
+                            <div class="card-title" style="color: #FFF;">Live Proctoring Anti-Cheating</div>
+                            <ul>
+                                <li><strong>Gaze & Head Pose Tracking:</strong> Cảnh báo khi ứng viên nhìn ra ngoài màn hình quá 5 giây.</li>
+                                <li><strong>Multi-Person Detection:</strong> Báo động đỏ khi có người thứ 2 xuất hiện trong camera.</li>
+                                <li><strong>Speech Metrics & WPM:</strong> Đo đếm tốc độ nói, độ ngập ngừng và tín hiệu micro phát hiện nhắc bài.</li>
+                                <li><strong>Audit Trail:</strong> Lưu vết toàn bộ chỉ số vào ai_interview_rag_audits.</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>SmartHire AI | Speaker: Lộc (Part 4)</span>
+                    <span>22</span>
+                </div>
+            </div>
+
+            <!-- SLIDE 23: 18. Technical Assessment / Code Evaluation -->
+            <div class="slide" data-slide="23" data-presenter="Lộc (Part 4)" data-timing="~60 giây" data-notes="Module 18 Technical Assessment: Chế độ thi trắc nghiệm đảo đề và coding challenge trong Docker Sandbox cô lập chống RCE, chấm qua Public và Hidden test cases, cùng bộ 3 vũ khí chống gian lận.">
+                <div class="slide-kicker">18. TECHNICAL ASSESSMENT & CODE SANDBOX</div>
+                <div class="slide-title">Dual Assessment Modes & Isolated Docker Code Sandbox</div>
+                <div class="slide-body">
+                    <div class="grid-3">
+                        <div class="card">
+                            <div class="pill-badge">Dual Modes</div>
+                            <div class="card-title" style="margin-top: 4px;">2 Chế độ Đánh giá</div>
+                            <ul>
+                                <li>Multiple-Choice: Trắc nghiệm giới hạn thời gian, tự động đảo câu hỏi và đáp án.</li>
+                                <li>Coding Challenge: IDE trực tuyến Monaco hỗ trợ Java, Python, TypeScript, C++.</li>
+                                <li>Ngân hàng câu hỏi: Quản lý câu hỏi độc lập và câu hỏi theo đề thi.</li>
+                            </ul>
+                        </div>
+                        <div class="card-blue">
+                            <div class="pill-badge white">Secure Sandbox</div>
+                            <div class="card-title" style="margin-top: 4px; color: var(--color-primary);">Docker Code Sandbox</div>
+                            <ul>
+                                <li>Chống RCE: Chạy cô lập trong container, tước quyền network và root.</li>
+                                <li>Dual Test Suite: Public Test Cases (debug) + Hidden Test Cases (chống hardcode).</li>
+                                <li>Tiêu chuẩn: Tỷ lệ pass, Execution time (ms), Memory footprint (MB).</li>
+                            </ul>
+                        </div>
+                        <div class="card-dark">
+                            <div class="pill-badge dark">Anti-Cheating</div>
+                            <div class="card-title" style="margin-top: 4px; color: #FFF;">Bộ 3 Vũ khí Chống gian lận</div>
+                            <ul>
+                                <li>Fullscreen Enforcement: Khóa toàn màn hình; tự nộp bài nếu thoát.</li>
+                                <li>Tab Switch Logging: Ghi nhận chính xác mốc thời gian rời tab thi.</li>
+                                <li>Copy-Paste Block: Vô hiệu hóa chuột phải, copy/paste mã nguồn.</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>SmartHire AI | Speaker: Lộc (Part 4)</span>
+                    <span>23</span>
+                </div>
+            </div>
+
+            <!-- SLIDE 24: 19. Testing Strategy & Coverage -->
+            <div class="slide" data-slide="24" data-presenter="Lộc (Part 5)" data-timing="~70 giây" data-notes="Chiến lược kiểm thử đa tầng đạt kết quả xuất sắc: 749 test cases với tỷ lệ thành công 98.4% (737 passed). Kiểm thử tự động chứng minh 100% dữ liệu được cách ly giữa các Tenant, và API non-AI phản hồi dưới 200ms.">
+                <div class="slide-kicker">5.1 IMPLEMENTATION & TESTING</div>
+                <div class="slide-title">Rigorous Quality Assurance: 749 Tests & 98.4% Pass Rate</div>
+                <div class="slide-body">
+                    <div class="grid-split-55-45">
+                        <div style="display: flex; flex-direction: column; gap: 8px;">
+                            <div class="image-frame" style="height: 1.8in;">
+                                <img src="./images/image1.png" alt="Test Summary Report">
+                            </div>
+                            <div class="image-frame" style="height: 1.1in;">
+                                <img src="./images/image5.png" alt="Module Test Cases">
+                            </div>
+                        </div>
+
+                        <div style="display: flex; flex-direction: column; gap: 8px;">
+                            <div class="card-dark" style="padding: 10px;">
+                                <div style="font-size: 9.5px; font-weight: 700; color: var(--color-cyan-bright); letter-spacing: 1px;">OFFICIAL TEST EXECUTION METRICS</div>
+                                <div style="display: flex; align-items: baseline; gap: 10px; margin-top: 4px;">
+                                    <span style="font-size: 32px; font-weight: 700; color: #10B981;">98.4%</span>
+                                    <span style="font-size: 10px; color: #FFF;">Success Pass Rate (737 Passed / 749 Total)</span>
+                                </div>
+                                <p style="font-size: 9.5px; color: #D1D5DB; margin-top: 4px;">• Test Classification: 342 Normal (45.7%) | 362 Abnormal (48.3%) | 45 Boundary (6.0%).<br>• JaCoCo Code Coverage: 68.45% Line Coverage | 56.80% Branch Coverage.<br>• Module Tests: 552 Passed, 9 Failed, 17 Pending / 582 Total (97.06% Coverage).</p>
+                            </div>
+
+                            <div class="card-blue" style="padding: 10px;">
+                                <div class="card-title" style="font-size: 12px; color: var(--color-primary);">Resilience & Performance Standards</div>
+                                <ul>
+                                    <li>Multi-Tenant Isolation: 100% test cases chứng minh không thể query xuyên DB.</li>
+                                    <li>AI Resilience: Exponential retry with jitter xử lý HTTP 429/503 rate-limits.</li>
+                                    <li>Latency: Non-AI API &lt; 200ms; AI Streaming SSE tối ưu TTFT.</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>SmartHire AI | Speaker: Lộc (Part 5)</span>
+                    <span>24</span>
+                </div>
+            </div>
+
+            <!-- SLIDE 25: 20. System Demonstration -->
+            <div class="slide" data-slide="25" data-presenter="Lộc (Part 5)" data-timing="~60 giây" data-notes="Kịch bản Demo trực tiếp 4 phân cảnh: Onboarding tenant trong 5s, Lọc CV tức thì qua RabbitMQ, Thi coding và phỏng vấn AI có Proctoring, và Bảng xếp hạng cập nhật WebSocket thời gian thực.">
+                <div class="slide-kicker">5.2 SYSTEM DEMONSTRATION</div>
+                <div class="slide-title">Live Demo: 4 Seamless Enterprise Recruitment Scenarios</div>
+                <div class="slide-body">
+                    <div class="grid-4">
+                        <div class="card">
+                            <div class="pill-badge">Scenario 01</div>
+                            <div class="card-title" style="margin-top: 4px;">SaaS Onboarding</div>
+                            <p>Admin tạo Tenant 'fpt-software'. Flyway tự động tạo database MySQL độc lập trong <strong>&lt; 5 giây</strong>.</p>
+                            <div style="background: #FFF; border: 1px dashed var(--border-subtle); border-radius: 6px; padding: 10px; text-align: center; margin-top: 6px; font-size: 9.5px; color: var(--color-muted);">
+                                📸 [Screen 01: Onboarding]
+                            </div>
+                        </div>
+                        <div class="card">
+                            <div class="pill-badge" style="color: var(--color-cyan);">Scenario 02</div>
+                            <div class="card-title" style="margin-top: 4px;">Async CV Screening</div>
+                            <p>Đăng JD, Ứng viên nộp CV. RabbitMQ chạy Tika + Gemini, trả kết quả Cổng 1 (88.5%) và Cổng 2.</p>
+                            <div style="background: #FFF; border: 1px dashed var(--border-subtle); border-radius: 6px; padding: 10px; text-align: center; margin-top: 6px; font-size: 9.5px; color: var(--color-muted);">
+                                📸 [Screen 02: CV Match]
+                            </div>
+                        </div>
+                        <div class="card">
+                            <div class="pill-badge" style="color: var(--color-accent);">Scenario 03</div>
+                            <div class="card-title" style="margin-top: 4px;">Sandbox & AI Interview</div>
+                            <p>Ứng viên thi coding full-screen; vào phòng phỏng vấn giọng nói có Live Proctoring camera.</p>
+                            <div style="background: #FFF; border: 1px dashed var(--border-subtle); border-radius: 6px; padding: 10px; text-align: center; margin-top: 6px; font-size: 9.5px; color: var(--color-muted);">
+                                📸 [Screen 03: Interview]
+                            </div>
+                        </div>
+                        <div class="card">
+                            <div class="pill-badge" style="color: var(--color-warning);">Scenario 04</div>
+                            <div class="card-title" style="margin-top: 4px;">Real-time Ranking Push</div>
+                            <p>Hoàn thành phỏng vấn, điểm tự động tính toán lại và đẩy WebSocket lên màn hình Recruiter.</p>
+                            <div style="background: #FFF; border: 1px dashed var(--border-subtle); border-radius: 6px; padding: 10px; text-align: center; margin-top: 6px; font-size: 9.5px; color: var(--color-muted);">
+                                📸 [Screen 04: Ranking]
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>SmartHire AI | Speaker: Lộc (Part 5)</span>
+                    <span>25</span>
+                </div>
+            </div>
+
+            <!-- SLIDE 26: 21. Achievements, Limitations & Future Roadmap -->
+            <div class="slide" data-slide="26" data-presenter="Lộc (Part 6)" data-timing="~60 giây" data-notes="Tổng kết thành tựu: nền tảng SaaS Multi-Tenant hoàn chỉnh, AI Hybrid Scoring có căn cứ, và hệ thống phòng thi an toàn. Hướng phát triển: tự host mô hình HR LLM và nâng cấp Proctoring đa phương thức.">
+                <div class="slide-kicker">6.1 CONCLUSION & FUTURE WORK</div>
+                <div class="slide-title">Project Achievements, Current Limitations & Roadmap</div>
+                <div class="slide-body">
+                    <div class="grid-3">
+                        <div class="card">
+                            <div class="pill-badge" style="color: var(--color-accent); background: #ECFDF5;">Section 6.1</div>
+                            <div class="card-title" style="margin-top: 4px;">Key Achievements</div>
+                            <ul>
+                                <li>Separate Database per Tenant: Bảo mật dữ liệu doanh nghiệp 100%.</li>
+                                <li>Explainable Hybrid AI: Công thức toán học triệt tiêu ảo giác, audit-ready 100%.</li>
+                                <li>Production-Grade Proctoring: Live gaze tracking, anti-cheating và Docker sandbox an toàn.</li>
+                                <li>Automated SaaS Monetization: Master portal với chữ ký số và AI cost metering.</li>
+                            </ul>
+                        </div>
+                        <div class="card">
+                            <div class="pill-badge" style="color: var(--color-warning); background: #FFFBEB;">Section 6.2</div>
+                            <div class="card-title" style="margin-top: 4px;">Current Limitations</div>
+                            <ul>
+                                <li>Third-Party Token Latency: Các phiên phỏng vấn kéo dài phụ thuộc vào rate-limit cloud API.</li>
+                                <li>Client Hardware Sensitivity: Proctoring âm thanh/hình ảnh nhạy cảm với ánh sáng và tạp âm.</li>
+                                <li>Sandbox Scope: Môi trường biên dịch hiện tập trung vào 4 ngôn ngữ cốt lõi.</li>
+                            </ul>
+                        </div>
+                        <div class="card-blue">
+                            <div class="pill-badge white">Section 6.3</div>
+                            <div class="card-title" style="margin-top: 4px; color: var(--color-primary);">Future Roadmap</div>
+                            <ul>
+                                <li>Self-Hosted Domain LLMs: Fine-tune mô hình mã nguồn mở (vLLM) để giảm chi phí token.</li>
+                                <li>Multimodal Voice & Vision: Phân tích vi biểu cảm khuôn mặt và ngữ điệu giọng nói.</li>
+                                <li>Multi-File Project Sandbox: Hỗ trợ bài thi thiết kế hệ thống và mini repository.</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>SmartHire AI | Speaker: Lộc (Part 6)</span>
+                    <span>26</span>
+                </div>
+            </div>
+
+            <!-- SLIDE 27: 22. Q&A & Thank You -->
+            <div class="slide" data-slide="27" data-presenter="Whole Team" data-timing="~30 giây" data-notes="Nhóm xin chân thành cảm ơn Quý Thầy Cô trong Hội đồng và trân trọng kính mời Hội đồng đặt câu hỏi phản biện.">
+                <div class="slide-kicker">CONCLUSION</div>
+                <div class="slide-title">Questions & Answers (Q&A)</div>
+                <div class="slide-body" style="justify-content: center; align-items: center; text-align: center;">
+                    <div class="card-dark" style="max-width: 680px; padding: 32px; border-radius: 12px;">
+                        <h2 style="font-size: 24px; font-weight: 700; color: #FFF; margin-bottom: 8px;">THANK YOU FOR YOUR ATTENTION!</h2>
+                        <p style="font-size: 13px; color: var(--color-cyan-bright); margin-bottom: 18px;">SmartHire AI — Pioneering Trustworthy, Auditable, and Enterprise-Ready AI Recruitment</p>
+                        
+                        <div style="background: #2B2B2E; border: 1px solid var(--color-primary); border-radius: 8px; padding: 14px; text-align: center;">
+                            <div style="font-size: 12px; color: #FFF; font-weight: 700;">We welcome questions and feedback from the Evaluation Committee!</div>
+                            <div style="font-size: 11px; color: #9CA3AF; margin-top: 6px;">• Live System: https://smarthire.top  |  • GitHub Enterprise Monorepo</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="slide-footer">
+                    <span>SmartHire AI | Speaker: Whole Team</span>
+                    <span>27</span>
+                </div>
+            </div>
+
+        </div><!-- /.slide-viewport -->
+    </div><!-- /.slide-deck -->
+
+    <!-- Speaker Notes Drawer -->
+    <div class="notes-drawer" id="notesDrawer">
+        <div class="notes-header">
+            <div class="notes-header-title">🎙️ Presenter Notes & Speech Guide</div>
+            <div class="notes-timing" id="notesTiming">~60 giây</div>
+        </div>
+        <div class="notes-content" id="notesContent">Loading speech...</div>
+    </div>
+
+    <!-- Navigation & Bottom Controls -->
+    <div class="nav-controls">
+        <button class="nav-btn" onclick="prevSlide()" title="Slide trước (←)">←</button>
+        <span class="slide-counter"><span id="current">1</span> / <span id="total">27</span></span>
+        <button class="nav-btn" onclick="nextSlide()" title="Slide sau (→ / Space)">→</button>
+        <div style="width: 1px; height: 16px; background: #D1D5DB; margin: 0 4px;"></div>
+        <button class="tool-btn" id="notesToggleBtn" onclick="toggleNotes()" title="Phím tắt: N">
+            <span>🎙️</span> Ghi chú
+        </button>
+        <button class="tool-btn" onclick="toggleOverview()" title="Phím tắt: O">
+            <span>🔲</span> Tổng quan
+        </button>
+        <button class="tool-btn" onclick="toggleFullscreen()" title="Phím tắt: F">
+            <span>⛶</span> Toàn màn hình
+        </button>
+    </div>
+
+    <!-- Slide Overview Modal -->
+    <div class="overview-modal" id="overviewModal">
+        <div class="overview-header">
+            <div style="font-size: 18px; font-weight: 700;">Slide Overview (Press O or Esc to Close)</div>
+            <button class="overview-close" onclick="toggleOverview()">✕</button>
+        </div>
+        <div class="overview-grid" id="overviewGrid"></div>
+    </div>
+
+    <!-- Scripts -->
+    <script>
+        let current = 1;
+        const slides = document.querySelectorAll('.slide');
+        const total = slides.length;
+        document.getElementById('total').textContent = total;
+
+        const progressBar = document.getElementById('progressBar');
+        const currentLabel = document.getElementById('current');
+        const notesDrawer = document.getElementById('notesDrawer');
+        const notesContent = document.getElementById('notesContent');
+        const notesTiming = document.getElementById('notesTiming');
+        const notesToggleBtn = document.getElementById('notesToggleBtn');
+        const overviewModal = document.getElementById('overviewModal');
+        const overviewGrid = document.getElementById('overviewGrid');
+
+        // Populate Overview Grid
+        slides.forEach((s, idx) => {
+            const titleEl = s.querySelector('.slide-title');
+            const title = titleEl ? titleEl.textContent.trim() : 'Slide ' + (idx + 1);
+            const kickerEl = s.querySelector('.slide-kicker');
+            const kicker = kickerEl ? kickerEl.textContent.trim() : '';
+
+            const thumb = document.createElement('div');
+            thumb.className = 'overview-thumb ' + (idx === 0 ? 'active' : '');
+            thumb.innerHTML = '<div class="overview-thumb-num">Slide ' + (idx + 1) + ' &bull; ' + kicker + '</div><div class="overview-thumb-title">' + title + '</div>';
+            thumb.onclick = () => {
+                showSlide(idx + 1);
+                toggleOverview();
+            };
+            overviewGrid.appendChild(thumb);
+        });
+
+        function showSlide(n) {
+            if (n < 1) n = 1;
+            if (n > total) n = total;
+            current = n;
+
+            slides.forEach((s, i) => {
+                s.classList.toggle('active', i === n - 1);
+            });
+
+            currentLabel.textContent = n;
+            progressBar.style.width = (n / total * 100) + '%';
+
+            const activeSlide = slides[n - 1];
+            const notes = activeSlide.getAttribute('data-notes') || 'Không có ghi chú riêng.';
+            const timing = activeSlide.getAttribute('data-timing') || '~45 giây';
+            const presenter = activeSlide.getAttribute('data-presenter') || '';
+            notesContent.textContent = presenter ? '[' + presenter + ']: ' + notes : notes;
+            notesTiming.textContent = timing;
+
+            document.querySelectorAll('.overview-thumb').forEach((thumb, idx) => {
+                thumb.classList.toggle('active', idx === n - 1);
+            });
+        }
+
+        function nextSlide() { showSlide(current + 1); }
+        function prevSlide() { showSlide(current - 1); }
+        function toggleNotes() {
+            notesDrawer.classList.toggle('open');
+            notesToggleBtn.classList.toggle('active');
+        }
+        function toggleOverview() { overviewModal.classList.toggle('open'); }
+        function toggleFullscreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(() => {});
+            } else {
+                document.exitFullscreen().catch(() => {});
+            }
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+                e.preventDefault(); nextSlide();
+            } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+                e.preventDefault(); prevSlide();
+            } else if (e.key === 'n' || e.key === 'N') {
+                toggleNotes();
+            } else if (e.key === 'o' || e.key === 'O') {
+                toggleOverview();
+            } else if (e.key === 'f' || e.key === 'F') {
+                toggleFullscreen();
+            } else if (e.key === 'Escape') {
+                overviewModal.classList.remove('open');
+                notesDrawer.classList.remove('open');
+                notesToggleBtn.classList.remove('active');
+            } else if (e.key === 'Home') {
+                e.preventDefault(); showSlide(1);
+            } else if (e.key === 'End') {
+                e.preventDefault(); showSlide(total);
+            }
+        });
+
+        document.addEventListener('DOMContentLoaded', () => {
+            showSlide(1);
+            if (window.renderMathInElement) {
+                renderMathInElement(document.body, {
+                    delimiters: [
+                        { left: '$$', right: '$$', display: true },
+                        { left: '$', right: '$', display: false }
+                    ],
+                    throwOnError: false
+                });
+            }
+        });
+    </script>
+</body>
+</html>

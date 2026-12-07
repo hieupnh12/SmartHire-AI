@@ -206,7 +206,50 @@ public class MasterBillingService {
         response.setLineItems(items.stream().map(InvoiceLineItemResponse::from).toList());
 
         try {
-            masterNotificationService.sendInvoiceCreated(tenant.getCode(), saved);
+            String resolvedPlanName = plan != null && StringUtils.hasText(plan.getName())
+                    ? plan.getName()
+                    : "Gói dịch vụ B2B SmartHire-AI";
+            byte[] invoicePdfBytes = null;
+            if (orderPdfGeneratorService != null) {
+                try {
+                    com.smarthire.config.PlatformProperties.Payment.Bank bank = getPlatformProperties().getPayment().getBank();
+                    BigDecimal invoiceAmount = saved.getAmount() != null ? saved.getAmount() : BigDecimal.ZERO;
+                    String transferSyntax = "SH " + saved.getInvoiceNumber();
+                    String orderDate = saved.getCreatedAt() != null
+                            ? saved.getCreatedAt().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                            : LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+                    String customerName = StringUtils.hasText(tenant.getCompanyLegalName())
+                            ? tenant.getCompanyLegalName()
+                            : tenant.getName();
+                    String recipientEmail = StringUtils.hasText(tenant.getBillingEmail())
+                            ? tenant.getBillingEmail()
+                            : tenant.getContactEmail();
+
+                    OrderPdfData pdfData = OrderPdfData.builder()
+                            .invoiceNumber(saved.getInvoiceNumber())
+                            .orderDate(orderDate)
+                            .customerName(customerName)
+                            .taxCode(tenant.getTaxCode())
+                            .companyLegalName(tenant.getCompanyLegalName())
+                            .billingAddress(tenant.getBillingAddress())
+                            .adminEmail(recipientEmail)
+                            .planName(resolvedPlanName)
+                            .quantity(1)
+                            .unitPrice(invoiceAmount)
+                            .totalPrice(invoiceAmount)
+                            .bankName(bank.getName())
+                            .bankBranch(bank.getBranch())
+                            .accountNumber(bank.getAccountNumber())
+                            .accountName(bank.getAccountName())
+                            .transferSyntax(transferSyntax)
+                            .qrUrl(bank.buildVietQrUrl(invoiceAmount, transferSyntax))
+                            .build();
+                    invoicePdfBytes = orderPdfGeneratorService.generateOrderPdf(pdfData);
+                } catch (Exception pdfEx) {
+                    log.warn("Could not generate PDF attachment for B2B invoice #{}: {}", saved.getInvoiceNumber(), pdfEx.getMessage());
+                }
+            }
+            masterNotificationService.sendInvoiceCreated(tenant.getCode(), saved, resolvedPlanName, invoicePdfBytes);
         } catch (Exception ex) {
             log.warn("Could not dispatch invoice-created notification for invoice #{}: {}", saved.getInvoiceNumber(), ex.getMessage());
         }

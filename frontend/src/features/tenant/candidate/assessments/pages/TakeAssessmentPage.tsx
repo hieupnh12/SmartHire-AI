@@ -46,6 +46,7 @@ function SubmissionRoom({ id }: { id: number }) {
   const [proctor, setProctor] = useState<ProctorSession | null>(() => getAssessmentProctor(id));
   const [fullscreen, setFullscreen] = useState(examIsFullscreen);
   const submission = room.query.data;
+  const isDemo = isDemoAssessmentTitle(submission?.title);
   const quiz = submission?.questions.filter((q) => isQuiz(q.questionType)) ?? [];
   const coding = submission?.questions.filter((q) => q.questionType === "CODING") ?? [];
   const inCoding = quiz.length === 0 || !!submission?.objectiveCompletedAt;
@@ -115,7 +116,7 @@ function SubmissionRoom({ id }: { id: number }) {
 
   const uploadCapturedScreen = useCallback(
     async (capture: CapturedScreenVideo | null) => {
-      if (!capture || recordingUploadedRef.current) return;
+      if (isDemo || !capture || recordingUploadedRef.current) return;
       recordingUploadedRef.current = true;
       const ok = await screenRecorder.uploadRecording({
         capture,
@@ -129,13 +130,13 @@ function SubmissionRoom({ id }: { id: number }) {
         void room.query.refetch();
       }
     },
-    [id, room.query, screenRecorder],
+    [id, isDemo, room.query, screenRecorder],
   );
 
   useEffect(() => {
-    if (!active || !proctor?.screen) return;
+    if (!active || !proctor?.screen || isDemo) return;
     screenRecorder.startRecording(proctor.screen, proctor.camera.getAudioTracks());
-  }, [active, proctor, screenRecorder.startRecording]);
+  }, [active, isDemo, proctor, screenRecorder.startRecording]);
 
   // Handle timer auto-submit or external termination cleanly without losing the recorded video.
   useEffect(() => {
@@ -204,7 +205,7 @@ function SubmissionRoom({ id }: { id: number }) {
 
   if (!active) {
     return (
-      <section className="flex h-dvh flex-col overflow-hidden bg-[var(--color-surface-alt)] px-4 py-4 text-[var(--color-on-surface)] sm:px-6 sm:py-5 lg:px-8">
+      <section className="flex h-dvh flex-col overflow-hidden bg-[var(--color-surface-alt)] px-2.5 py-2.5 text-[var(--color-on-surface)] sm:px-4 sm:py-3.5">
         <AssessmentError error={room.query.error} retry={() => void room.query.refetch()} />
         {room.query.isPending && (
           <div className="flex-1 space-y-4 p-6" role="status" aria-busy="true">
@@ -214,7 +215,7 @@ function SubmissionRoom({ id }: { id: number }) {
           </div>
         )}
         {submission && (
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto">
+          <div className="scrollbar-subtle min-h-0 flex-1 space-y-3 overflow-y-auto">
             {screenRecorder.uploadState !== "idle" && screenRecorder.uploadState !== "recording" && (
               <div
                 className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-medium ${
@@ -334,7 +335,7 @@ function SubmissionRoom({ id }: { id: number }) {
             <div
               role="timer"
               aria-label={t("candidate.assess.take.timerAria")}
-              className={`flex shrink-0 items-center gap-2 rounded-xl border px-3 py-1.5 font-semibold tabular-nums shadow-xs ${
+              className={`flex shrink-0 items-center gap-2 rounded-xl border px-3 py-1.5 font-semibold tabular-nums shadow-sm ${
                 seconds < 60
                   ? "border-[var(--color-status-danger)] bg-[var(--color-error-container)] text-[var(--color-status-danger)] animate-pulse"
                   : seconds < 300
@@ -342,7 +343,7 @@ function SubmissionRoom({ id }: { id: number }) {
                     : "border-[var(--color-border-default)] bg-[var(--color-surface-container-low)] text-[var(--color-on-surface)]"
               }`}
             >
-              <Clock3 className={`size-4.5 shrink-0 ${seconds < 60 ? "text-[var(--color-status-danger)]" : "text-[var(--color-primary)]"}`} aria-hidden="true" />
+              <Clock3 className={`size-4 shrink-0 ${seconds < 60 ? "text-[var(--color-status-danger)]" : "text-[var(--color-primary)]"}`} aria-hidden="true" />
               <span className="font-mono text-base sm:text-lg">{formatTimer(seconds)}</span>
             </div>
           </div>
@@ -350,7 +351,7 @@ function SubmissionRoom({ id }: { id: number }) {
 
         {/* QUESTION NAVIGATOR SUB-HEADER */}
         {visible.length > 0 && (
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border-default)]/70 bg-white px-4 py-2 sm:px-6 shadow-2xs">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border-default)]/70 bg-white px-4 py-2 sm:px-6">
             <div className="flex items-center gap-1.5 overflow-x-auto py-0.5 scrollbar-none max-w-full">
               <span className="mr-1 text-xs font-semibold text-[var(--color-on-surface-variant)] shrink-0">
                 {inCoding ? t("candidate.assess.take.codingNavLabel") : t("candidate.assess.take.quizNavLabel")}
@@ -391,7 +392,7 @@ function SubmissionRoom({ id }: { id: number }) {
           </div>
         )}
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-3 sm:p-5">
+        <div className={`flex min-h-0 flex-1 flex-col overflow-hidden ${inCoding ? "p-2 sm:p-2.5" : "p-3 sm:p-5"}`}>
           <AssessmentError error={room.query.error} retry={() => void room.query.refetch()} />
           <AssessmentError error={room.error} retry={seconds > 0 ? room.retrySave : undefined} />
           {room.query.isPending && (
@@ -416,9 +417,16 @@ function SubmissionRoom({ id }: { id: number }) {
                     onChange={room.choose}
                     locked={locked}
                     number={safeIndex + 1}
-                    onSave={room.saveNow}
-                    saving={room.saving}
-                    isDemo={isDemoAssessmentTitle(submission?.title)}
+                    isDemo={isDemo}
+                    onSubmitExam={confirmSubmit}
+                    submittingExam={room.submitting}
+                    submitExamLabel={
+                      room.submitting
+                        ? t("candidate.assess.take.submittingButton")
+                        : seconds === 0
+                          ? t("candidate.assess.take.finishButton")
+                          : t("candidate.assess.take.submitExamButton")
+                    }
                   />
                 </div>
               )}
@@ -443,28 +451,28 @@ function SubmissionRoom({ id }: { id: number }) {
                 </div>
               )}
               {question && question.questionType !== "ESSAY" && (
-                <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-[var(--color-border-default)] bg-white shadow-sm">
-                  <div className="shrink-0 border-b border-[var(--color-border-default)] px-4 py-3.5 sm:px-6">
+                <section className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-2xl border border-[var(--color-border-default)] bg-white shadow-sm">
+                  <div className="shrink-0 border-b border-[var(--color-border-default)]/80 bg-[var(--color-surface-alt)]/60 px-5 py-4 sm:px-7">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="rounded-lg bg-[var(--color-primary-subtle)] px-2.5 py-1 text-xs font-bold text-[var(--color-primary)]">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center rounded-md bg-[var(--color-primary-subtle)] px-2.5 py-0.5 text-xs font-bold text-[var(--color-primary)]">
                           {t("candidate.assess.take.questionCounter", { current: safeIndex + 1, total: quiz.length })}
                         </span>
-                        <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                        <span className="inline-flex items-center rounded-md bg-[var(--color-surface-container)] px-2.5 py-0.5 text-xs font-semibold text-[var(--color-on-surface-variant)]">
                           {t("candidate.assess.common.points", { count: question.points })}
                         </span>
-                        <span className="rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700">
+                        <span className="inline-flex items-center rounded-md bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700">
                           {question.questionType === "MULTIPLE_CHOICE"
                             ? t("candidate.assess.take.questionTypeMultiple")
                             : t("candidate.assess.take.questionTypeSingle")}
                         </span>
                       </div>
                     </div>
-                    <h2 className="mt-3 whitespace-pre-wrap break-words text-base font-semibold leading-7 sm:text-lg sm:leading-8">
+                    <h2 className="mt-3 text-left whitespace-pre-wrap break-words text-[15px] font-semibold leading-6 text-[var(--color-on-surface)] sm:text-[17px] sm:leading-7">
                       {question.questionText}
                     </h2>
                   </div>
-                  <fieldset disabled={locked} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
+                  <fieldset disabled={locked} className="scrollbar-subtle min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-7 sm:py-5">
                     <AssessmentAnswerInput
                       submissionId={id}
                       question={question}
@@ -482,23 +490,24 @@ function SubmissionRoom({ id }: { id: number }) {
           )}
         </div>
 
-        <footer className="shrink-0 border-t border-[var(--color-border-default)] bg-white px-4 py-3 sm:px-6">
+        <footer className={`shrink-0 border-t border-[var(--color-border-default)] bg-white px-4 sm:px-6 ${inCoding ? "py-2" : "py-3"}`}>
           {inCoding ? (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2.5">
                 {coding.length > 1 && (
                   <>
-                    <Button variant="secondary" disabled={safeIndex === 0} onClick={() => setIndex(Math.max(0, safeIndex - 1))}>
-                      <ArrowLeft className="size-4" aria-hidden="true" />
+                    <Button size="sm" variant="secondary" disabled={safeIndex === 0} onClick={() => setIndex(Math.max(0, safeIndex - 1))}>
+                      <ArrowLeft className="size-3.5" aria-hidden="true" />
                       {t("candidate.assess.take.prevProblem")}
                     </Button>
                     <Button
+                      size="sm"
                       variant="secondary"
                       disabled={safeIndex >= coding.length - 1}
                       onClick={() => setIndex(safeIndex + 1)}
                     >
                       {t("candidate.assess.take.nextProblem")}
-                      <ArrowRight className="size-4" aria-hidden="true" />
+                      <ArrowRight className="size-3.5" aria-hidden="true" />
                     </Button>
                   </>
                 )}
@@ -510,14 +519,18 @@ function SubmissionRoom({ id }: { id: number }) {
                   })}
                 </p>
               </div>
-              <Button disabled={room.submitting} onClick={confirmSubmit} className="gap-2 bg-emerald-600 hover:bg-emerald-700 font-bold">
-                <Send className="size-4" aria-hidden="true" />
-                {room.submitting
-                  ? t("candidate.assess.take.submittingButton")
-                  : seconds === 0
-                    ? t("candidate.assess.take.finishButton")
-                    : t("candidate.assess.take.submitExamButton")}
-              </Button>
+              {!question && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button size="sm" disabled={room.submitting} onClick={confirmSubmit} className="gap-1.5 bg-emerald-600 hover:bg-emerald-700 font-bold">
+                    <Send className="size-3.5" aria-hidden="true" />
+                    {room.submitting
+                      ? t("candidate.assess.take.submittingButton")
+                      : seconds === 0
+                        ? t("candidate.assess.take.finishButton")
+                        : t("candidate.assess.take.submitExamButton")}
+                  </Button>
+                </div>
+              )}
             </div>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-3">

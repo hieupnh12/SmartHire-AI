@@ -1,6 +1,6 @@
 import { lazy, Suspense } from "react";
 const CandidateCodingStudio = lazy(() => import("./CandidateCodingStudio").then(module => ({ default: module.CandidateCodingStudio })));
-import { RotateCcw } from "lucide-react";
+import { Check, RotateCcw } from "lucide-react";
 import type { CandidateQuestion, SavedAnswer } from "@/api/types/assessment";
 import { Button } from "@/components/ux/Button";
 import { Skeleton } from "@/components/ux/Skeleton";
@@ -8,9 +8,10 @@ import { useT } from "@/i18n";
 import { hasAnswer } from "../utils/hasAnswer";
 import { CandidateEssayWorkspace } from "./CandidateEssayWorkspace";
 
-export function AssessmentAnswerInput({ submissionId, question, answer, onChange, locked, number, draftSavedAt, draftError, onSave, saving, isDemo = false }: {
+export function AssessmentAnswerInput({ submissionId, question, answer, onChange, locked, number, draftSavedAt, draftError, isDemo = false, onSubmitExam, submittingExam, submitExamLabel }: {
   submissionId: number; question: CandidateQuestion; answer?: SavedAnswer; onChange: (answer: SavedAnswer) => void; locked: boolean;
-  number?: number; draftSavedAt?: number; draftError?: boolean; onSave?: () => Promise<void>; saving?: boolean; isDemo?: boolean;
+  number?: number; draftSavedAt?: number; draftError?: boolean; isDemo?: boolean;
+  onSubmitExam?: () => void; submittingExam?: boolean; submitExamLabel?: string;
 }) {
   const t = useT();
   const questionId = question.id;
@@ -36,9 +37,10 @@ export function AssessmentAnswerInput({ submissionId, question, answer, onChange
             answer={answer}
             onChange={onChange}
             locked={locked}
-            onSave={onSave}
-            saving={saving}
             isDemo={isDemo}
+            onSubmitExam={onSubmitExam}
+            submittingExam={submittingExam}
+            submitExamLabel={submitExamLabel}
           />
         </Suspense>
       </div>
@@ -63,8 +65,8 @@ export function AssessmentAnswerInput({ submissionId, question, answer, onChange
   const selected = (optionId: number) => multiple ? !!answer?.selectedOptionIds?.includes(optionId) : answer?.selectedOptionId === optionId;
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
         <p className="text-xs font-medium text-[var(--color-on-surface-variant)]">
           {multiple ? t("candidate.assess.answerInput.selectMultiplePrompt") : t("candidate.assess.answerInput.selectSinglePrompt")}
         </p>
@@ -72,7 +74,7 @@ export function AssessmentAnswerInput({ submissionId, question, answer, onChange
           <Button
             variant="ghost"
             size="sm"
-            className="gap-1.5 text-xs text-[var(--color-on-surface-variant)] hover:text-[var(--color-status-danger)]"
+            className="h-7 gap-1.5 px-2 text-xs text-[var(--color-on-surface-variant)] hover:text-[var(--color-status-danger)]"
             onClick={() => onChange(multiple ? { questionId, selectedOptionIds: [] } : { questionId, selectedOptionId: null })}
           >
             <RotateCcw className="size-3.5" aria-hidden="true" /> {t("candidate.assess.answerInput.clearSelection")}
@@ -80,19 +82,19 @@ export function AssessmentAnswerInput({ submissionId, question, answer, onChange
         )}
       </div>
 
-      <div className="space-y-3" role={multiple ? "group" : "radiogroup"} aria-label={t("candidate.assess.answerInput.optionsAriaLabel")}>
+      <div className="space-y-2" role={multiple ? "group" : "radiogroup"} aria-label={t("candidate.assess.answerInput.optionsAriaLabel")}>
         {question.options.map((option, i) => {
           const isSelected = selected(option.id);
           const letter = String.fromCharCode(65 + i);
           return (
             <label
               key={option.id}
-              className={`group flex cursor-pointer items-start gap-3.5 rounded-2xl border p-4.5 transition-all ${
+              className={`group flex w-full cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2.5 transition-all sm:px-4 sm:py-3 ${
                 locked ? "cursor-not-allowed opacity-75" : ""
               } ${
                 isSelected
-                  ? "border-[var(--color-primary)] bg-[var(--color-primary-subtle)]/60 shadow-xs ring-1 ring-[var(--color-primary)]"
-                  : "border-[var(--color-border-default)] bg-white hover:border-slate-400 hover:bg-slate-50/70"
+                  ? "border-[var(--color-primary)] bg-[var(--color-primary-subtle)]/75 shadow-sm ring-1 ring-[var(--color-primary)]"
+                  : "border-[var(--color-border-default)] bg-white hover:border-[var(--color-primary)]/45 hover:bg-[var(--color-surface-alt)]"
               }`}
             >
               <input
@@ -116,16 +118,40 @@ export function AssessmentAnswerInput({ submissionId, question, answer, onChange
                 }
               />
               <span
-                className={`flex size-7.5 shrink-0 items-center justify-center rounded-xl text-xs font-bold transition-colors ${
+                className={`flex size-7 shrink-0 items-center justify-center rounded-lg text-xs font-bold transition-colors ${
                   isSelected
-                    ? "bg-[var(--color-primary)] text-white shadow-xs"
-                    : "bg-[var(--color-surface-container)] text-[var(--color-on-surface-variant)] group-hover:bg-slate-200"
+                    ? "bg-[var(--color-primary)] text-white"
+                    : "bg-[var(--color-surface-container)] text-[var(--color-on-surface-variant)] group-hover:bg-[var(--color-surface-container-highest)] group-hover:text-[var(--color-on-surface)]"
                 }`}
               >
                 {letter}
               </span>
-              <span className="min-w-0 flex-1 whitespace-pre-wrap break-words text-sm leading-6 text-[var(--color-on-surface)]">
+              <span
+                className={`min-w-0 flex-1 whitespace-pre-wrap break-words text-sm leading-5 sm:leading-6 ${
+                  isSelected
+                    ? "font-medium text-[var(--color-on-surface)]"
+                    : "font-normal text-[var(--color-on-surface)]"
+                }`}
+              >
                 {option.optionText}
+              </span>
+              <span
+                aria-hidden="true"
+                className={`flex size-5 shrink-0 items-center justify-center border transition-colors ${
+                  multiple ? "rounded-md" : "rounded-full"
+                } ${
+                  isSelected
+                    ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white"
+                    : "border-[var(--color-outline-variant)] bg-white group-hover:border-[var(--color-primary)]/60"
+                }`}
+              >
+                {isSelected && (
+                  multiple ? (
+                    <Check className="size-3 stroke-[3]" />
+                  ) : (
+                    <span className="size-2 rounded-full bg-white" />
+                  )
+                )}
               </span>
             </label>
           );

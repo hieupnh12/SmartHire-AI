@@ -461,6 +461,10 @@ export const masterOpsJa = {
         shortName: "回答内容分析 (NLP)",
         description: "セッション終了後、面接トランスクリプト全体を専門知識・問題解決力・論理構成・コミュニケーション力の4軸で採点・評価します。",
       },
+      INTERVIEW_EMBEDDING: {
+        shortName: "ベクトル埋め込み (RAG)",
+        description: "社内ナレッジ文書・評価キーポイント・候補者回答を768次元ベクトル（pgvector）へ変換し、文脈検索と意味照合を実行します。",
+      },
       CV_PARSING: {
         shortName: "履歴書プロフィール抽出",
         description: "候補者の履歴書ファイル（PDF/DOCX）を読み取り、学歴・職歴・スキル・プロジェクトを含む標準化JSONデータへ変換します。",
@@ -796,12 +800,12 @@ export const masterOpsJa = {
     },
     toasts: {
       statusUpdated: "テナント {code} のステータスを {status} に更新しました",
-      confirmSoftDelete: "テナント {code} を論理削除（アーカイブ）してもよろしいですか？データベースは保持され、後から復元できます。",
-      softDeleteConfirmTitle: "テナント {code} を論理削除しますか？",
+      confirmSoftDelete: "テナント {code} を削除してもよろしいですか？データベースは保持され、後から復元できます。",
+      softDeleteConfirmTitle: "テナント {code} を削除しますか？",
       softDeleteConfirmDesc: "データベースは保持され、後から復元できます。",
-      softDeleteConfirmBtn: "論理削除",
-      softDeleteSuccess: "テナント {code} を論理削除しました。",
-      softDeleteError: "テナントの論理削除に失敗しました。",
+      softDeleteConfirmBtn: "削除",
+      softDeleteSuccess: "テナント {code} を削除しました。",
+      softDeleteError: "テナントの削除に失敗しました。",
       restoreSuccess: "テナント {code} を SUSPENDED 状態で復元しました。",
       restoreError: "テナントの復元に失敗しました。",
     },
@@ -856,7 +860,7 @@ export const masterOpsJa = {
       restoreBtn: "復元",
       restoreTitle: "削除済みテナントを復元",
       softDeleteBtn: "削除",
-      softDeleteTitle: "論理削除（アーカイブ）",
+      softDeleteTitle: "削除",
       empty: "一致するテナントが見つかりません。",
     },
     create: {

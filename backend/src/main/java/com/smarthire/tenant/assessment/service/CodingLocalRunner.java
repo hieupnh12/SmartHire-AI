@@ -49,6 +49,7 @@ public class CodingLocalRunner {
 
     private static final List<String> PYTHON_CANDIDATES = List.of(
             "python3",
+            "python",
             "/usr/bin/python3",
             "/usr/local/bin/python3",
             "/opt/homebrew/bin/python3"
@@ -150,7 +151,7 @@ public class CodingLocalRunner {
 
             // Step 1: If javac is available, compile first (clean LeetCode/HackerRank style)
             if (javacBinary != null) {
-                ProcessBuilder compilePb = new ProcessBuilder(javacBinary, "-d", tempDir.getAbsolutePath(), mainFile.getAbsolutePath());
+                ProcessBuilder compilePb = new ProcessBuilder(javacBinary, "-encoding", "UTF-8", "-d", tempDir.getAbsolutePath(), mainFile.getAbsolutePath());
                 long compileStartMs = System.currentTimeMillis();
                 Process compileProcess = compilePb.start();
                 boolean finished = compileProcess.waitFor(6, TimeUnit.SECONDS);
@@ -170,17 +171,21 @@ public class CodingLocalRunner {
                 }
 
                 if (compileProcess.exitValue() != 0) {
-                    return buildResult(6, "Compilation Error", compileStdout, compileStderr, compileDurationMs);
+                    String rawErr = !compileStderr.isBlank()
+                            ? compileStderr
+                            : (!compileStdout.isBlank() ? compileStdout : "Compilation failed (exit code " + compileProcess.exitValue() + ")");
+                    String cleanErr = sanitizeTempPath(rawErr, tempDir);
+                    return buildResult(6, "Compilation Error", compileStdout, cleanErr, compileDurationMs);
                 }
 
                 // Step 2: Run the compiled Main class directly
-                String[] runCmd = new String[]{javaBinary, "-cp", tempDir.getAbsolutePath(), "Main"};
-                return executeProcessAndCaptureResult(runCmd, input, expected);
+                String[] runCmd = new String[]{javaBinary, "-Dfile.encoding=UTF-8", "-cp", tempDir.getAbsolutePath(), "Main"};
+                return executeProcessAndCaptureResult(runCmd, input, expected, tempDir, null, null);
             }
 
             // Fallback if javac is not present: single file runner
-            String[] fullCmd = new String[]{javaBinary, mainFile.getAbsolutePath()};
-            return executeProcessAndCaptureResult(fullCmd, input, expected);
+            String[] fullCmd = new String[]{javaBinary, "-Dfile.encoding=UTF-8", mainFile.getAbsolutePath()};
+            return executeProcessAndCaptureResult(fullCmd, input, expected, tempDir, null, null);
         } catch (Exception e) {
             log.warn("Java process execution failed: {}", e.getMessage());
             return null;
@@ -201,7 +206,8 @@ public class CodingLocalRunner {
             System.arraycopy(cmd, 0, fullCmd, 0, cmd.length);
             fullCmd[cmd.length] = tempScript.getAbsolutePath();
 
-            return executeProcessAndCaptureResult(fullCmd, input, expected);
+            String displayFileName = "solution" + ext;
+            return executeProcessAndCaptureResult(fullCmd, input, expected, null, tempScript, displayFileName);
         } catch (Exception e) {
             log.warn("Process execution failed: {}", e.getMessage());
             return null;
@@ -214,8 +220,16 @@ public class CodingLocalRunner {
         }
     }
 
-    private JsonNode executeProcessAndCaptureResult(String[] fullCmd, String input, String expected) throws Exception {
+    private JsonNode executeProcessAndCaptureResult(
+            String[] fullCmd,
+            String input,
+            String expected,
+            File tempDir,
+            File tempScript,
+            String displayFileName) throws Exception {
         ProcessBuilder pb = new ProcessBuilder(fullCmd);
+        pb.environment().put("PYTHONUTF8", "1");
+        pb.environment().put("PYTHONIOENCODING", "utf-8");
         long startMs = System.currentTimeMillis();
         Process process = pb.start();
 
@@ -247,23 +261,49 @@ public class CodingLocalRunner {
             stderr = readAll(stderrReader);
         }
 
+        String cleanStderr = sanitizeErrorOutput(stderr, tempDir, tempScript, displayFileName);
         int exitCode = process.exitValue();
         if (exitCode != 0) {
-            String lowerErr = stderr.toLowerCase();
-            if (lowerErr.contains("compilation failed") || lowerErr.contains("syntaxerror")
-                    || lowerErr.contains("error:") || lowerErr.contains("illegal start")) {
-                return buildResult(6, "Compilation Error", stdout, stderr, durationMs);
+            String errText = !cleanStderr.isBlank()
+                    ? cleanStderr
+                    : (!stdout.isBlank() ? sanitizeErrorOutput(stdout, tempDir, tempScript, displayFileName)
+                    : "Process exited with code " + exitCode);
+            if (isCompilationOrSyntaxError(errText)) {
+                return buildResult(6, "Compilation Error", stdout, errText, durationMs);
             }
-            return buildResult(11, "Runtime Error", stdout, stderr, durationMs);
+            return buildResult(11, "Runtime Error", stdout, errText, durationMs);
         }
 
         String actualTrimmed = stdout.trim();
         String expectedTrimmed = expected != null ? expected.trim() : "";
+        String nonBlankStderr = cleanStderr.isBlank() ? null : cleanStderr;
         if (expectedTrimmed.isEmpty() || actualTrimmed.equals(expectedTrimmed)) {
-            return buildResult(3, "Accepted", stdout, null, durationMs);
+            return buildResult(3, "Accepted", stdout, nonBlankStderr, durationMs);
         } else {
-            return buildResult(4, "Wrong Answer", stdout, null, durationMs);
+            return buildResult(4, "Wrong Answer", stdout, nonBlankStderr, durationMs);
         }
+    }
+
+    private static boolean isCompilationOrSyntaxError(String errText) {
+        if (errText == null || errText.isBlank()) return false;
+        String lower = errText.toLowerCase();
+        return lower.contains("compilation failed")
+                || lower.contains("syntaxerror")
+                || lower.contains("indentationerror")
+                || lower.contains("taberror")
+                || lower.contains("illegal start")
+                || (lower.contains("main.java:") && lower.contains("error:"));
+    }
+
+    private static String sanitizeErrorOutput(String text, File tempDir, File tempScript, String displayFileName) {
+        String out = sanitizeTempPath(text, tempDir);
+        if (out != null && tempScript != null) {
+            String replacement = displayFileName != null ? displayFileName : tempScript.getName();
+            String abs = tempScript.getAbsolutePath();
+            out = out.replace(abs, replacement)
+                    .replace(abs.replace('\\', '/'), replacement);
+        }
+        return out;
     }
 
     private boolean isDemoProblem(CodingProblem problem) {
@@ -308,13 +348,28 @@ public class CodingLocalRunner {
         status.put("description", description);
         root.put("stdout", stdout);
         if (stderr != null && !stderr.isBlank()) {
-            root.put("stderr", stderr);
+            if (statusId == 6) {
+                root.put("compile_output", stderr);
+                root.putNull("stderr");
+            } else {
+                root.put("stderr", stderr);
+                root.putNull("compile_output");
+            }
         } else {
             root.putNull("stderr");
+            root.putNull("compile_output");
         }
         root.put("time", String.format("%.3f", timeMs / 1000.0));
         root.put("memory", 1024);
         return root;
+    }
+
+    private static String sanitizeTempPath(String text, File tempDir) {
+        if (text == null || tempDir == null) return text;
+        String dirPath = tempDir.getAbsolutePath();
+        return text
+                .replace(dirPath + File.separator, "")
+                .replace(dirPath.replace('\\', '/') + "/", "");
     }
 
     private String readAll(BufferedReader reader) throws Exception {
@@ -329,9 +384,11 @@ public class CodingLocalRunner {
     private String findJavaBinary() {
         String javaHome = System.getProperty("java.home");
         if (javaHome != null && !javaHome.isBlank()) {
-            File jvmBin = new File(javaHome, "bin/java");
-            if (jvmBin.exists() && jvmBin.canExecute()) {
-                return jvmBin.getAbsolutePath();
+            for (String rel : List.of("bin/java.exe", "bin/java")) {
+                File jvmBin = new File(javaHome, rel);
+                if (jvmBin.exists() && jvmBin.canExecute()) {
+                    return jvmBin.getAbsolutePath();
+                }
             }
         }
         return findBinary(JAVA_CANDIDATES);
@@ -340,9 +397,11 @@ public class CodingLocalRunner {
     private String findJavacBinary() {
         String javaHome = System.getProperty("java.home");
         if (javaHome != null && !javaHome.isBlank()) {
-            File jvmBin = new File(javaHome, "bin/javac");
-            if (jvmBin.exists() && jvmBin.canExecute()) {
-                return jvmBin.getAbsolutePath();
+            for (String rel : List.of("bin/javac.exe", "bin/javac")) {
+                File jvmBin = new File(javaHome, rel);
+                if (jvmBin.exists() && jvmBin.canExecute()) {
+                    return jvmBin.getAbsolutePath();
+                }
             }
         }
         return findBinary(JAVAC_CANDIDATES);

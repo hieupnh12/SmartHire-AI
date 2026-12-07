@@ -461,6 +461,10 @@ export const masterOpsVi = {
         shortName: "Phân tích câu trả lời (NLP)",
         description: "Chấm điểm và nhận xét toàn bộ transcript phỏng vấn theo 4 tiêu chí cốt lõi: Kiến thức chuyên môn, Giải quyết vấn đề, Lập luận và Kỹ năng giao tiếp sau khi kết thúc phiên.",
       },
+      INTERVIEW_EMBEDDING: {
+        shortName: "Vector Embedding (RAG)",
+        description: "Chuyển đổi tài liệu kiến thức nội bộ, keypoint và câu trả lời ứng viên thành vector 768 chiều (pgvector) để truy xuất ngữ cảnh và đối soát ngữ nghĩa.",
+      },
       CV_PARSING: {
         shortName: "Trích xuất hồ sơ CV",
         description: "Đọc và phân tích cấu trúc file CV ứng viên (PDF/DOCX), chuyển đổi thành dữ liệu JSON chuẩn hóa gồm Học vấn, Kinh nghiệm làm việc, Kỹ năng và Dự án.",
@@ -796,12 +800,12 @@ export const masterOpsVi = {
     },
     toasts: {
       statusUpdated: "Đã cập nhật trạng thái tenant {code} sang {status}",
-      confirmSoftDelete: "Bạn có chắc muốn xoá mềm (lưu trữ) tenant {code}? Database vẫn được giữ lại và có thể khôi phục sau.",
-      softDeleteConfirmTitle: "Xoá mềm tenant {code}?",
+      confirmSoftDelete: "Bạn có chắc muốn xóa tenant {code}? Database vẫn được giữ lại và có thể khôi phục sau.",
+      softDeleteConfirmTitle: "Xóa tenant {code}?",
       softDeleteConfirmDesc: "Database vẫn được giữ lại và có thể khôi phục sau.",
-      softDeleteConfirmBtn: "Xoá mềm",
-      softDeleteSuccess: "Đã xoá mềm tenant {code}.",
-      softDeleteError: "Lỗi khi xoá mềm tenant.",
+      softDeleteConfirmBtn: "Xóa",
+      softDeleteSuccess: "Đã xóa tenant {code}.",
+      softDeleteError: "Lỗi khi xóa tenant.",
       restoreSuccess: "Đã khôi phục tenant {code} về trạng thái SUSPENDED.",
       restoreError: "Lỗi khi khôi phục tenant.",
     },
@@ -856,7 +860,7 @@ export const masterOpsVi = {
       restoreBtn: "Khôi phục",
       restoreTitle: "Khôi phục tenant đã xóa",
       softDeleteBtn: "Xóa",
-      softDeleteTitle: "Xóa mềm (Lưu trữ)",
+      softDeleteTitle: "Xóa",
       empty: "Không tìm thấy tenant phù hợp.",
     },
     create: {

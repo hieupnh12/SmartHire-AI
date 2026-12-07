@@ -461,6 +461,10 @@ export const masterOpsEn = {
         shortName: "Response Evaluation (NLP)",
         description: "Scores and critiques the full interview transcript across 4 core dimensions: Domain Knowledge, Problem Solving, Reasoning, and Communication.",
       },
+      INTERVIEW_EMBEDDING: {
+        shortName: "Vector Embedding (RAG)",
+        description: "Encodes internal knowledge documents, rubric keypoints, and candidate answers into 768-dim vectors (pgvector) for context retrieval and semantic evaluation.",
+      },
       CV_PARSING: {
         shortName: "CV Profile Extraction",
         description: "Parses candidate resume files (PDF/DOCX) into structured normalized JSON containing Education, Work Experience, Skills, and Projects.",
@@ -796,12 +800,12 @@ export const masterOpsEn = {
     },
     toasts: {
       statusUpdated: "Updated tenant {code} status to {status}",
-      confirmSoftDelete: "Are you sure you want to soft-delete (archive) tenant {code}? The database will be retained and can be restored later.",
-      softDeleteConfirmTitle: "Soft-delete tenant {code}?",
+      confirmSoftDelete: "Are you sure you want to delete tenant {code}? The database will be retained and can be restored later.",
+      softDeleteConfirmTitle: "Delete tenant {code}?",
       softDeleteConfirmDesc: "The database will be retained and can be restored later.",
-      softDeleteConfirmBtn: "Soft Delete",
-      softDeleteSuccess: "Soft-deleted tenant {code}.",
-      softDeleteError: "Failed to soft-delete tenant.",
+      softDeleteConfirmBtn: "Delete",
+      softDeleteSuccess: "Deleted tenant {code}.",
+      softDeleteError: "Failed to delete tenant.",
       restoreSuccess: "Restored tenant {code} to SUSPENDED status.",
       restoreError: "Failed to restore tenant.",
     },
@@ -856,7 +860,7 @@ export const masterOpsEn = {
       restoreBtn: "Restore",
       restoreTitle: "Restore deleted tenant",
       softDeleteBtn: "Delete",
-      softDeleteTitle: "Soft delete (Archive)",
+      softDeleteTitle: "Delete",
       empty: "No matching tenants found.",
     },
     create: {

@@ -853,6 +853,7 @@ class AssessmentFlowTest {
             for (var cp : em.createQuery("select c from CodingProblem c where c.test.id = :id",
                     com.smarthire.domain.tenant.entity.CodingProblem.class).setParameter("id", testId).getResultList()) {
                 cp.setVerifiedAt(java.time.Instant.now());
+                cp.setVerifiedLanguage("python");
             }
         });
     }

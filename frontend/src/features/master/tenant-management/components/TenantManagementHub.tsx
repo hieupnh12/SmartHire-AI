@@ -66,8 +66,9 @@ function DirectoryPanel({
 
   const filtered = tenants.filter((tenant) => {
     const matchStatus =
-      status === "ALL" ||
-      (status === "DELETED" ? Boolean(tenant.deleted) : (!tenant.deleted && tenant.status === status));
+      status === "DELETED"
+        ? Boolean(tenant.deleted)
+        : !tenant.deleted && (status === "ALL" || tenant.status === status);
     const matchSearch = [tenant.name, tenant.code, tenant.subdomain].some((value) =>
       value.toLowerCase().includes(search.toLowerCase())
     );
@@ -242,7 +243,9 @@ function DirectoryPanel({
 
 function ProvisioningPanel({ tenants, onRetryProvisioning }: Pick<Props, "tenants" | "onRetryProvisioning">) {
   const t = useT();
-  const relevant = tenants.filter((tenant) => tenant.status === "PROVISIONING" || tenant.status === "FAILED");
+  const relevant = tenants.filter(
+    (tenant) => !tenant.deleted && (tenant.status === "PROVISIONING" || tenant.status === "FAILED")
+  );
   const sample = relevant[0];
   const stages = [
     t("master.ops.tenants.provisioning.stage1"),

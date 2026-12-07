@@ -11,7 +11,7 @@ Quản lý toàn bộ vòng đời hợp đồng kinh tế B2B (`contracts`, `co
 ## Actor
 
 - **Workspace Admin (`WORKSPACE_ADMIN`):** Soạn thảo hợp đồng B2B, chỉnh sửa bản nháp (`DRAFT`), xuất file PDF hợp đồng chuẩn pháp lý Việt Nam, gửi yêu cầu ký số qua Dropbox Sign, đồng bộ trạng thái ký, cập nhật trạng thái/chấm dứt hoặc xoá hợp đồng chưa ký.
-- **Đại diện Bên B (Signer):** Nhận email ký số từ Dropbox Sign kèm email thông báo liên kết cổng tra cứu trực tuyến (`/contracts/sign/:token` hoặc `/contracts/view/:token`), xem nội dung hợp đồng, tải PDF và tự kích hoạt đồng bộ trạng thái ký.
+- **Đại diện Bên B (Signer):** Nhận duy nhất 01 email yêu cầu ký số trực tiếp từ Dropbox Sign (`noreply@mail.hellosign.com`) để thực hiện ký hợp đồng; có thể tra cứu hợp đồng & tải PDF qua liên kết cổng tra cứu (`/contracts/sign/:token` hoặc `/contracts/view/:token`) khi cần.
 - **Dropbox Sign API (HelloSign):** Xử lý quy trình ký số từ xa, đóng dấu Audit Trail và gửi Callback Webhook về hệ thống.
 
 ## Luồng hoạt động
@@ -25,7 +25,7 @@ Quản lý toàn bộ vòng đời hợp đồng kinh tế B2B (`contracts`, `co
 ### 2. Gửi Yêu cầu Ký số qua Dropbox Sign API v3 (`DROPBOX_SIGN`)
 1. Khi Admin bấm **Gửi Ký số Dropbox Sign** (`POST /api/v1/master/contracts/{id}/send`), `ContractPdfGeneratorService` render file PDF hợp đồng kinh tế chuẩn thể thức văn bản Việt Nam (Quốc hiệu, Tiêu ngữ, các điều khoản SaaS, SLA & Luật Bảo vệ dữ liệu cá nhân 2025 / NĐ 356/2025/NĐ-CP) và tính mã băm bản thảo SHA-256 (`draftChecksum`).
 2. `DropboxSignClient.sendSignatureRequest()` gửi yêu cầu ký tới Dropbox Sign API v3. Hệ thống lưu `external_signature_request_id`, `esign_details_url`, `esign_provider = 'DROPBOX_SIGN'`, `esign_test_mode`, gia hạn `token_expires_at` sang **+14 ngày** và chuyển trạng thái hợp đồng sang **`PENDING_SIGNATURE`**.
-3. Tạo/cập nhật bản ghi người ký Bên B ở trạng thái `PENDING` trong `contract_signatures`, ghi nhận nhật ký kiểm toán `SEND_CONTRACT_DROPBOX_SIGN` vào `platform_audit_logs` và đẩy RabbitMQ job gửi email kèm liên kết cổng `/contracts/sign/{token}` (`contract-invitation`).
+3. Tạo/cập nhật bản ghi người ký Bên B ở trạng thái `PENDING` trong `contract_signatures`, ghi nhận nhật ký kiểm toán `SEND_CONTRACT_DROPBOX_SIGN` vào `platform_audit_logs`. Hệ thống **không** gửi thêm email thứ hai từ SmartHire để tránh trùng lặp/gây nhầm lẫn cho người ký (chỉ gửi duy nhất email ký số từ Dropbox Sign).
 
 ### 3. Nhận Webhook / Đồng bộ Trạng thái Ký số, Từ chối & Hủy
 1. Khi có sự kiện ký số, Dropbox Sign gửi multipart/JSON callback tới `POST /api/v1/public/contracts/webhook/dropbox-sign` (hoặc Admin/Đối tác bấm đồng bộ `POST /api/v1/master/contracts/{id}/sync-esign` / `POST /api/v1/public/contracts/{token}/sync-esign`).

@@ -3,6 +3,7 @@ package com.smarthire.tenant.auth.service;
 import com.smarthire.domain.master.entity.TenantInfo;
 import com.smarthire.multitenancy.context.TenantContext;
 import com.smarthire.multitenancy.service.TenantRegistryService;
+import com.smarthire.tenant.notification.service.TenantAdminNotificationService;
 import jakarta.mail.internet.MimeMessage;
 import java.nio.charset.StandardCharsets;
 import java.util.function.Supplier;
@@ -29,6 +30,9 @@ public class InviteMailSender {
     private final ObjectProvider<JavaMailSender> mailSender;
     private final String from;
     private final ObjectProvider<TenantRegistryService> tenantRegistry;
+
+    @Autowired(required = false)
+    private TenantAdminNotificationService tenantAdminNotifications;
 
     public InviteMailSender(ObjectProvider<JavaMailSender> mailSender, String from) {
         this(mailSender, from, null);
@@ -136,7 +140,24 @@ public class InviteMailSender {
             return true;
         } catch (Exception ex) {
             log.warn("Invite email was not delivered to {}: {}", to, ex.getMessage());
+            notifySmtpFailure(to);
             return false;
+        }
+    }
+
+    private void notifySmtpFailure(String to) {
+        if (tenantAdminNotifications == null || !StringUtils.hasText(TenantContext.getCurrentTenant())) {
+            return;
+        }
+        try {
+            tenantAdminNotifications.notifyCompanyAdmins(
+                    "ADMIN_EMAIL_DELIVERY_FAILED",
+                    "Gửi email hệ thống thất bại",
+                    "Không thể gửi email tới " + to + ". Vui lòng kiểm tra lại cấu hình Gmail SMTP.",
+                    java.util.Map.of("path", "/internal/admin/system"),
+                    java.time.Instant.now().minus(java.time.Duration.ofHours(6)));
+        } catch (Exception ignored) {
+            // Never propagate notification errors from mail delivery path.
         }
     }
 

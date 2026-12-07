@@ -22,11 +22,8 @@ import com.smarthire.master.contract.dto.ContractResponse;
 import com.smarthire.master.contract.dto.ContractSignatureResponse;
 import com.smarthire.master.contract.dto.CreateContractRequest;
 import com.smarthire.master.contract.dto.UpdateContractStatusRequest;
-import com.smarthire.master.notification.dto.MasterEmailPayload;
-import com.smarthire.master.notification.messaging.MasterNotificationPublisher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,13 +58,9 @@ public class MasterContractService {
     private final ConsultationRequestRepository consultationRequestRepository;
     private final TenantSystemLogRepository auditLogRepository;
     private final MasterBillingService billingService;
-    private final MasterNotificationPublisher notificationPublisher;
     private final ContractPdfGeneratorService contractPdfGeneratorService;
     private final DropboxSignClient dropboxSignClient;
     private final ObjectMapper objectMapper;
-
-    @Value("${smarthire.invite.public-origin:http://localhost:5173}")
-    private String publicOrigin;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.smarthire.config.PlatformProperties platformProperties;
@@ -326,29 +319,6 @@ public class MasterContractService {
                     .build());
         } catch (Exception e) {
             log.warn("Could not write TenantSystemLog for sendContract {}: {}", saved.getContractNumber(), e.getMessage());
-        }
-
-        // Send companion notification email with reference link
-        try {
-            String signUrl = publicOrigin + "/contracts/sign/" + saved.getSigningToken();
-            MasterEmailPayload emailPayload = MasterEmailPayload.builder()
-                    .tenantCode(tenant != null ? tenant.getCode() : "MASTER")
-                    .toEmail(saved.getPartyBEmail())
-                    .subject("Thông báo phát hành Hợp đồng B2B qua Dropbox Sign - " + saved.getContractNumber())
-                    .templateName("contract-invitation")
-                    .notificationType("CONTRACT_INVITATION")
-                    .templateVariables(Map.of(
-                            "contractNumber", saved.getContractNumber(),
-                            "planName", plan != null ? plan.getName() : "Gói Tùy Biến B2B",
-                            "contractValue", saved.getContractValue() != null ? saved.getContractValue() : 0,
-                            "currency", saved.getCurrency() != null ? saved.getCurrency() : "VND",
-                            "partyBName", saved.getPartyBName() != null ? saved.getPartyBName() : "Khách hàng",
-                            "signUrl", signUrl
-                    ))
-                    .build();
-            notificationPublisher.publishEmail(emailPayload);
-        } catch (Exception e) {
-            log.warn("Failed to publish companion email notification for contract {}: {}", saved.getContractNumber(), e.getMessage());
         }
 
         return enrichContractResponse(saved, tenant, plan);

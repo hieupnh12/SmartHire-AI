@@ -256,12 +256,20 @@ public class MasterTenantService {
     }
 
     public TenantInfo retryProvisioning(Long id, TenantAdminRequest request) {
-        getTenantById(id);
+        TenantInfo tenant = getTenantById(id);
+        if (tenant.isDeleted()) {
+            throw new BusinessException("Không thể khởi tạo lại doanh nghiệp đang ở trạng thái xóa mềm (Lưu trữ). Vui lòng khôi phục trước.",
+                    HttpStatus.CONFLICT, "TENANT_SOFT_DELETED");
+        }
         return provisionAndNotify(id, request).tenant();
     }
 
     public TenantResponse retryProvisioningResponse(Long id, TenantAdminRequest request) {
-        getTenantById(id);
+        TenantInfo tenant = getTenantById(id);
+        if (tenant.isDeleted()) {
+            throw new BusinessException("Không thể khởi tạo lại doanh nghiệp đang ở trạng thái xóa mềm (Lưu trữ). Vui lòng khôi phục trước.",
+                    HttpStatus.CONFLICT, "TENANT_SOFT_DELETED");
+        }
         ProvisionedWorkspace result = provisionAndNotify(id, request);
         return TenantResponse.from(result.tenant(), result.activationUrl());
     }
@@ -363,6 +371,10 @@ public class MasterTenantService {
 
     public String provisionPendingTenant(Long id) {
         TenantInfo tenant = getTenantById(id);
+        if (tenant.isDeleted()) {
+            throw new BusinessException("Không thể khởi tạo doanh nghiệp đang ở trạng thái xóa mềm (Lưu trữ). Vui lòng khôi phục trước.",
+                    HttpStatus.CONFLICT, "TENANT_SOFT_DELETED");
+        }
         if (!"PENDING_PAYMENT".equals(tenant.getStatus())
                 && !"PROVISIONING".equals(tenant.getStatus())
                 && !"FAILED".equals(tenant.getStatus())) {

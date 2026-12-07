@@ -1,0 +1,2 @@
+ALTER TABLE tenants
+    ADD COLUMN IF NOT EXISTS ai_language VARCHAR(16) NOT NULL DEFAULT 'vi';

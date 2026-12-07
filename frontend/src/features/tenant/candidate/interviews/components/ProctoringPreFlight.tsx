@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   Camera,
@@ -29,36 +29,53 @@ export function ProctoringPreFlight({ data, busy, onReady }: Props) {
   const [pledgeAccepted, setPledgeAccepted] = useState(false);
   const [phoneReady, setPhoneReady] = useState(false);
   const [signalingReady, setSignalingReady] = useState(false);
+  const [cameraToken, setCameraToken] = useState<string | null>(null);
 
-  const meetUrl = data.proctorMeetUrl || `https://meet.jit.si/smarthire-proctor-${data.id}#config.prejoinPageEnabled=false&config.disableDeepLinking=true`;
+  useEffect(() => {
+    let cancelled = false;
+    candidateInterviewApi.proctorCameraToken(data.id)
+      .then((res) => {
+        if (!cancelled) setCameraToken(res.token);
+      })
+      .catch(() => {
+        if (!cancelled) setCameraToken(null);
+      });
+    return () => { cancelled = true; };
+  }, [data.id]);
+
+  const meetUrl = cameraToken
+    ? `${window.location.origin}/proctor-camera/${data.id}?token=${encodeURIComponent(cameraToken)}`
+    : "";
   const isApproved = !!data.proctorApproved;
+  const isCandidateReady = phoneReady || !!data.proctorCandidateReady || isApproved;
 
   const copyMeetUrl = async () => {
+    if (!meetUrl) return;
     try {
       await navigator.clipboard.writeText(meetUrl);
-      toast.success("Đã sao chép đường dẫn phòng giám sát trực tuyến!");
+      toast.success("Đã sao chép đường dẫn camera giám sát!");
     } catch {
       toast.error("Không thể sao chép đường dẫn.");
     }
   };
 
   const handlePhoneReady = async () => {
+    if (isCandidateReady) return;
     setSignalingReady(true);
     try {
       await candidateInterviewApi.signalProctorReady(data.id);
       setPhoneReady(true);
       toast.success("Đã gửi thông báo sẵn sàng tới Giám sát viên!");
-    } catch {
-      setPhoneReady(true);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Không thể gửi thông báo tới Giám sát viên. Vui lòng thử lại.");
     } finally {
       setSignalingReady(false);
     }
   };
 
-  // QR Code URL using lightweight QR image service with fallback
-  const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(
-    meetUrl
-  )}&margin=8`;
+  const qrCodeUrl = meetUrl
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(meetUrl)}&margin=8`
+    : "";
 
   return (
     <div className="space-y-6">
@@ -167,12 +184,18 @@ export function ProctoringPreFlight({ data, busy, onReady }: Props) {
         <div className="mt-5 grid gap-6 md:grid-cols-[220px_1fr]">
           {/* QR Code Container */}
           <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 p-4 text-center">
-            <img
-              src={qrCodeUrl}
-              alt="Mã QR mở Google Meet giám sát trên điện thoại"
-              className="size-44 rounded-xl border border-white bg-white p-2 shadow-xs"
-              loading="lazy"
-            />
+            {qrCodeUrl ? (
+              <img
+                src={qrCodeUrl}
+                alt="Mã QR mở camera giám sát trên điện thoại"
+                className="size-44 rounded-xl border border-white bg-white p-2 shadow-xs"
+                loading="lazy"
+              />
+            ) : (
+              <div className="size-44 rounded-xl border border-white bg-white p-2 shadow-xs grid place-items-center text-[11px] text-slate-400">
+                Đang tạo mã QR…
+              </div>
+            )}
             <span className="mt-2.5 inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
               <QrCode className="size-3.5 text-[#0066FF]" />
               Quét bằng camera điện thoại
@@ -229,22 +252,31 @@ export function ProctoringPreFlight({ data, busy, onReady }: Props) {
               </button>
             </div>
 
-            {/* Checkbox đã kết nối điện thoại */}
+            {/* Xác nhận kết nối điện thoại & đặt góc quay */}
             <div className="pt-2">
-              <Button
-                variant={phoneReady ? "secondary" : "primary"}
-                size="md"
-                disabled={!pledgeAccepted || signalingReady || phoneReady}
-                onClick={handlePhoneReady}
-                className="w-full sm:w-auto"
-              >
-                <CheckCircle2 className="size-4" />
-                {phoneReady
-                  ? "✓ Đã báo sẵn sàng camera điện thoại"
-                  : signalingReady
-                  ? "Đang gửi tín hiệu..."
-                  : "Xác nhận đã kết nối điện thoại & đặt góc quay"}
-              </Button>
+              {isCandidateReady ? (
+                <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800">
+                  <CheckCircle2 className="size-4 shrink-0 text-emerald-600" />
+                  <span>
+                    {isApproved
+                      ? "Giám sát viên đã kiểm tra và duyệt góc quay camera."
+                      : "Đã gửi thông báo cho Giám sát viên — vui lòng chờ kiểm tra & duyệt góc quay."}
+                  </span>
+                </div>
+              ) : (
+                <Button
+                  variant="primary"
+                  size="md"
+                  disabled={!pledgeAccepted || signalingReady}
+                  onClick={handlePhoneReady}
+                  className="w-full sm:w-auto"
+                >
+                  <CheckCircle2 className="size-4" />
+                  {signalingReady
+                    ? "Đang gửi tín hiệu..."
+                    : "Xác nhận đã kết nối điện thoại & đặt góc quay"}
+                </Button>
+              )}
             </div>
           </div>
         </div>
