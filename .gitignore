@@ -8,6 +8,7 @@ deploy/.env.production
 docker-compose.override.yml
 **/application-local.yml
 **/application-local.yaml
+**/firebase-service-account.json
 
 # === Dependencies & build ===
 **/node_modules/

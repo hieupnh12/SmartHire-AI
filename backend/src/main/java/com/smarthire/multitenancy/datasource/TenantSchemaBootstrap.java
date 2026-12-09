@@ -135,6 +135,23 @@ public class TenantSchemaBootstrap {
             WHERE rs.stage_code IS NULL
             """;
 
+    private static final String CREATE_CANDIDATE_DEVICE_TOKENS = """
+            CREATE TABLE IF NOT EXISTS candidate_device_tokens (
+                id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                candidate_id BIGINT NOT NULL,
+                fcm_token VARCHAR(512) NOT NULL,
+                platform VARCHAR(32) NULL,
+                device_model VARCHAR(128) NULL,
+                app_version VARCHAR(64) NULL,
+                last_seen_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                CONSTRAINT fk_cdt_candidate FOREIGN KEY (candidate_id) REFERENCES candidates (id) ON DELETE CASCADE,
+                UNIQUE KEY uk_cdt_fcm_token (fcm_token),
+                KEY idx_cdt_candidate (candidate_id)
+            )
+            """;
+
     public void apply(DataSource dataSource) {
         try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
             statement.execute(CREATE_ROLES);
@@ -157,6 +174,7 @@ public class TenantSchemaBootstrap {
             ensureTestFlagsAndProctoring(statement);
             ensureScreenRecordings(statement);
             ensureSavedJobsAlertsAndAiTables(statement);
+            statement.execute(CREATE_CANDIDATE_DEVICE_TOKENS);
         } catch (SQLException ex) {
             log.error("Failed to ensure tenant role tables", ex);
             throw new IllegalStateException("Failed to ensure tenant role tables", ex);

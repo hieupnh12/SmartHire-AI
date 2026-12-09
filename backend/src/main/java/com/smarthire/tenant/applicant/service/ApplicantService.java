@@ -245,6 +245,9 @@ public class ApplicantService {
         record(application, ApplicationStatus.NEW, "Applied");
         notifyStaff(application, "STAFF_NEW_APPLICATION", "Ứng viên mới ứng tuyển",
                 actor.getFullName() + " vừa nộp hồ sơ vào vị trí " + job.getTitle() + ".");
+        if (candidateNotifications != null) {
+            candidateNotifications.notifyApplicationSubmitted(application);
+        }
         return mapper.summary(application, false);
     }
 
@@ -484,6 +487,9 @@ public class ApplicantService {
         notifyStaff(application, "STAFF_APPLICATION_WITHDRAWN", "Ứng viên rút hồ sơ",
                 actor.getFullName() + " đã rút hồ sơ khỏi vị trí " + application.getJob().getTitle()
                         + (application.getWithdrawReason() == null ? "." : ". Lý do: " + application.getWithdrawReason()));
+        if (candidateNotifications != null) {
+            candidateNotifications.notifyApplicationWithdrawn(application);
+        }
         closures.onClosed(application, null);
         return toDetail(application);
     }
