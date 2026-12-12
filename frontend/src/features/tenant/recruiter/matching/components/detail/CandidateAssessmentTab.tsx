@@ -22,6 +22,7 @@ import type { SubmissionGradingDetail } from "@/api/types/assessment";
 import { getAssessmentStatusLabel } from "@/components/ux/assessmentUi";
 import { Skeleton, SkeletonCard } from "@/components/ux/Skeleton";
 import { cn } from "@/lib/utils";
+import { PillNav } from "@/components/ux/PillNav";
 
 type Props = {
   applicationId: number;
@@ -276,6 +277,7 @@ export function CandidateAssessmentTab({
   }, [essayReviews.length, objectiveCount, codingReviews.length, proctorCount, t]);
 
   const [activeCategory, setActiveCategory] = useState<CategoryKey>("ESSAY");
+  const [tabDirection, setTabDirection] = useState<"left" | "right">("right");
   const [selectedEssayIdx, setSelectedEssayIdx] = useState<number>(0);
   const [selectedCodingIdx, setSelectedCodingIdx] = useState<number>(0);
   const [selectedMcqIdx, setSelectedMcqIdx] = useState<number>(0);
@@ -381,8 +383,9 @@ export function CandidateAssessmentTab({
 
   return (
     <div className="space-y-6">
+      <div>
       {/* 1. Header Overview Strip */}
-      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900 sm:p-6">
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 pb-7 shadow-2xs dark:border-slate-800 dark:bg-slate-900 sm:p-6 sm:pb-7">
         <div className="flex flex-col gap-4 border-b border-slate-100 pb-5 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
             <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 border border-indigo-100 dark:bg-indigo-950 dark:text-indigo-300">
@@ -479,41 +482,25 @@ export function CandidateAssessmentTab({
       </section>
 
       {/* 2. CATEGORY TABS */}
+      <PillNav
+        items={categories.map((cat) => ({
+          id: cat.key,
+          label: `${cat.label} (${cat.badge})`,
+          icon: cat.icon,
+        }))}
+        activeId={activeCategory}
+        onSelect={setActiveCategory}
+        onDirectionChange={setTabDirection}
+        ariaLabel={t("recruiter.screening.assessment.essayTab")}
+        variant="docked"
+        dockGroup="ranking-assessment"
+        className="flex justify-center"
+      />
+      </div>
+
       <section className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
-          <div className="flex flex-wrap items-center gap-2">
-            {categories.map((cat) => {
-              const Icon = cat.icon;
-              const isActive = activeCategory === cat.key;
-              return (
-                <button
-                  key={cat.key}
-                  type="button"
-                  onClick={() => setActiveCategory(cat.key)}
-                  className={cn(
-                    "inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-all cursor-pointer",
-                    isActive
-                      ? "bg-brand-primary text-white shadow-xs"
-                      : "bg-white border border-slate-200/90 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                  )}
-                >
-                  <Icon className="size-4" />
-                  <span>{cat.label}</span>
-                  <span
-                    className={cn(
-                      "rounded-md px-1.5 py-0.2 text-[10px] font-semibold",
-                      isActive
-                        ? "bg-white/20 text-white"
-                        : "bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-300"
-                    )}
-                  >
-                    {cat.badge}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+
+        <div key={activeCategory} className={tabDirection === "left" ? "animate-nav-panel-left" : "animate-nav-panel-right"}>
 
         {/* A. ESSAY */}
         {activeCategory === "ESSAY" && (
@@ -1097,6 +1084,7 @@ export function CandidateAssessmentTab({
             )}
           </div>
         )}
+        </div>
       </section>
     </div>
   );

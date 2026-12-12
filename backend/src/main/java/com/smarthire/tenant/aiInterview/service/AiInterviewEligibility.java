@@ -20,7 +20,11 @@ public final class AiInterviewEligibility {
     }
 
     public static void require(Application application) {
-        if (application.getCvScreeningStatus() != CvScreeningStatus.PASSED) {
+        require(application, true);
+    }
+
+    public static void require(Application application, boolean requireCvPassed) {
+        if (requireCvPassed && application.getCvScreeningStatus() != CvScreeningStatus.PASSED) {
             throw new BusinessException("CV screening must be passed first", HttpStatus.CONFLICT, "CV_SCREENING_NOT_PASSED");
         }
         var job = application.getJob();
@@ -36,8 +40,13 @@ public final class AiInterviewEligibility {
 
     /** In-flight sessions keep the snapshot taken when questions were created. */
     public static void requireExisting(com.smarthire.domain.tenant.entity.AiInterview interview) {
+        requireExisting(interview, true);
+    }
+
+    public static void requireExisting(com.smarthire.domain.tenant.entity.AiInterview interview, boolean requireCvPassed) {
         var application = interview.getApplication();
-        if (application.getCvScreeningStatus() != CvScreeningStatus.PASSED || application.getArchivedAt() != null
+        if ((requireCvPassed && application.getCvScreeningStatus() != CvScreeningStatus.PASSED)
+                || application.getArchivedAt() != null
                 || application.getWithdrawnAt() != null) {
             throw new BusinessException("Application is not in the interview round", HttpStatus.CONFLICT, "AI_INTERVIEW_NOT_ELIGIBLE");
         }

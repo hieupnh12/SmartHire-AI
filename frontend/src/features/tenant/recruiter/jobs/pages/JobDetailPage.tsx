@@ -10,6 +10,7 @@ import type { ApiResponse } from "@/types/api";
 import type { JobDetail } from "@/api/types/job";
 import { JobPermissionsModal } from "../components/JobPermissionsModal";
 import { JobKnowledgeSection } from "../components/JobKnowledgeSection";
+import { JobRecruitmentStagesPanel } from "../components/JobRecruitmentStagesPanel";
 import { jobApi } from "@/api/tenant/jobApi";
 import { Button } from "@/components/ux/Button";
 import { StatusPill } from "@/components/ux/StatusPill";
@@ -245,6 +246,27 @@ export function JobDetailPage() {
               />
             )}
           </div>}
+
+          {/* Recruitment Pipeline Stages */}
+          <section className={card}>
+            <div className="mb-4 flex items-center gap-3">
+              <IconBubble icon={Settings2} />
+              <div>
+                <h2 className="font-semibold">{t("recruiter.ops.jobs.stagesPanel.title")}</h2>
+                <p className="text-xs text-[var(--color-on-surface-variant)]">
+                  {job.canEditRecruitmentWorkflow
+                    ? "Bật/tắt hoặc kéo thả để sắp xếp thứ tự các vòng tuyển dụng cho vị trí này."
+                    : "Quy trình tuyển dụng đang áp dụng theo cấu hình của công ty."}
+                </p>
+              </div>
+            </div>
+            <JobRecruitmentStagesPanel
+              jobId={job.id}
+              stages={job.stages}
+              editable={Boolean(job.canEditRecruitmentWorkflow)}
+              onSaved={refresh}
+            />
+          </section>
 
           {/* RAG Knowledge Base Section */}
           <JobKnowledgeSection jobId={job.id} canEdit={canEdit} />

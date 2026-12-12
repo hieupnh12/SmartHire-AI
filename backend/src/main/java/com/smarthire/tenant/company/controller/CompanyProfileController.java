@@ -8,6 +8,8 @@ import com.smarthire.tenant.company.dto.SubscriptionChangePreviewResponse;
 import com.smarthire.tenant.company.dto.SubscriptionChangeRequest;
 import com.smarthire.tenant.company.dto.TenantAiSettingsDto.AiSettingsResponse;
 import com.smarthire.tenant.company.dto.TenantAiSettingsDto.UpdateAiSettingsRequest;
+import com.smarthire.tenant.company.dto.TenantRecruitmentPolicyModels.TenantRecruitmentPolicyView;
+import com.smarthire.tenant.company.dto.TenantRecruitmentPolicyModels.UpdateTenantRecruitmentPolicyRequest;
 import com.smarthire.tenant.company.dto.TenantSubscriptionQuotaResponse;
 import com.smarthire.tenant.company.dto.UpdateAutoRenewRequest;
 import com.smarthire.tenant.company.dto.UpdateCompanyProfileRequest;
@@ -16,6 +18,7 @@ import com.smarthire.tenant.company.dto.CompanyDirectoryModels.UpdateCompanyDire
 import com.smarthire.tenant.company.service.CompanyDirectoryService;
 import com.smarthire.tenant.company.service.CompanyProfileService;
 import com.smarthire.tenant.company.service.TenantAiLanguageService;
+import com.smarthire.tenant.company.service.TenantRecruitmentPolicyService;
 import com.smarthire.tenant.company.service.TenantSubscriptionQuotaService;
 import com.smarthire.tenant.landing.dto.UploadImageResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -51,6 +54,9 @@ public class CompanyProfileController {
 
     @Autowired(required = false)
     private TenantAiLanguageService aiLanguageService;
+
+    @Autowired(required = false)
+    private TenantRecruitmentPolicyService recruitmentPolicyService;
 
     @GetMapping("/subscription")
     @Operation(summary = "Get current tenant subscription plan, quotas, usage, and invoices",
@@ -173,5 +179,20 @@ public class CompanyProfileController {
     public ResponseEntity<ApiResponse<AiSettingsResponse>> updateAiSettings(
             @Valid @RequestBody UpdateAiSettingsRequest request) {
         return ResponseEntity.ok(ApiResponse.ok("AI settings updated successfully", aiLanguageService.updateSettings(request)));
+    }
+
+    @GetMapping("/recruitment-policy")
+    @Operation(summary = "Get Tenant Recruitment Workflow Policy", description = "Returns default recruitment stages order/activation and job override flag.")
+    public ResponseEntity<ApiResponse<TenantRecruitmentPolicyView>> getRecruitmentPolicy() {
+        return ResponseEntity.ok(ApiResponse.ok(recruitmentPolicyService.getPolicy()));
+    }
+
+    @PutMapping("/recruitment-policy")
+    @Operation(summary = "Update Tenant Recruitment Workflow Policy", description = "Updates default recruitment stages and whether recruiters can customize stages per job.")
+    public ResponseEntity<ApiResponse<TenantRecruitmentPolicyView>> updateRecruitmentPolicy(
+            @Valid @RequestBody UpdateTenantRecruitmentPolicyRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                "Đã lưu cấu hình quy trình tuyển dụng mặc định",
+                recruitmentPolicyService.updatePolicy(request)));
     }
 }

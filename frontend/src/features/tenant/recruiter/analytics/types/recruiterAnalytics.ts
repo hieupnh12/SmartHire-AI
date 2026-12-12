@@ -200,3 +200,26 @@ export type JobInsightsData = {
     passingScore: number | null;
   };
 };
+
+export type ExportFormat = "PDF" | "XLSX" | "CSV";
+
+export type RecruiterExportSection =
+  | "OVERVIEW"
+  | "PIPELINE"
+  | "QUALITY"
+  | "PERFORMANCE"
+  | "INSIGHTS"
+  | "CANDIDATES";
+
+export type RecruiterExportPayload = {
+  jobId?: number;
+  from: string;
+  to: string;
+  format: ExportFormat;
+  sections?: RecruiterExportSection[];
+  anonymizePii?: boolean;
+  stageCode?: string;
+  stageMode?: "STAGE" | "SLA";
+  locale?: string;
+  labels?: Record<string, string>;
+};

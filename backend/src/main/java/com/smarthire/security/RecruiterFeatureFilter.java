@@ -53,7 +53,10 @@ public class RecruiterFeatureFilter extends OncePerRequestFilter {
             if ("DELETE".equalsIgnoreCase(method)) {
                 action = "DELETE";
             } else if ("POST".equalsIgnoreCase(method)) {
-                if (feature == RecruiterFeature.JOBS && "/api/v1/jobs".equals(path)) {
+                if (feature == RecruiterFeature.ANALYTICS && "/api/v1/analytics/recruiter/export".equals(path)) {
+                    // Export is read-only; POST only carries filter and i18n label payloads.
+                    action = "VIEW";
+                } else if (feature == RecruiterFeature.JOBS && "/api/v1/jobs".equals(path)) {
                     action = "CREATE";
                 } else {
                     action = "EDIT";

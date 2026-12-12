@@ -2,6 +2,7 @@ package com.smarthire.tenant.aiInterview.service;
 
 import com.smarthire.common.exception.BusinessException;
 import com.smarthire.domain.enums.AiInterviewStatus;
+import com.smarthire.domain.enums.RecruitmentStageCode;
 import com.smarthire.domain.tenant.entity.AiAnswer;
 import com.smarthire.domain.tenant.entity.AiFeedback;
 import com.smarthire.domain.tenant.entity.AiInterview;
@@ -110,7 +111,14 @@ public class AiInterviewService {
         this.statusHistory = statusHistory;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.smarthire.tenant.workflow.service.RecruitmentWorkflowService workflow;
+
     private void requireAssessmentPassedIfConfigured(Application application) {
+        if (workflow != null) {
+            workflow.requirePrerequisites(application, RecruitmentStageCode.INTERVIEW);
+            return;
+        }
         if (application.getCvScreeningStatus() != com.smarthire.domain.enums.CvScreeningStatus.PASSED) {
             throw new BusinessException("Ứng viên phải vượt qua vòng lọc CV trước khi phỏng vấn AI",
                     HttpStatus.CONFLICT, "CV_SCREENING_NOT_PASSED");
@@ -121,6 +129,21 @@ public class AiInterviewService {
             throw new BusinessException("Ứng viên phải vượt qua bài kiểm tra kỹ thuật trước khi phỏng vấn AI",
                     HttpStatus.CONFLICT, "ASSESSMENT_NOT_PASSED");
         }
+    }
+
+    private boolean shouldAdvanceToInterviewForCreate(Application application) {
+        if (application == null || application.getArchivedAt() != null || application.getWithdrawnAt() != null) {
+            return false;
+        }
+        var status = application.getStatus();
+        if (workflow != null) {
+            return status == com.smarthire.domain.enums.ApplicationStatus.NEW
+                    || status == com.smarthire.domain.enums.ApplicationStatus.IN_REVIEW
+                    || status == com.smarthire.domain.enums.ApplicationStatus.ASSESSMENT
+                    || status == com.smarthire.domain.enums.ApplicationStatus.HUMAN_INTERVIEW;
+        }
+        return status == com.smarthire.domain.enums.ApplicationStatus.ASSESSMENT
+                || status == com.smarthire.domain.enums.ApplicationStatus.HUMAN_INTERVIEW;
     }
 
     public AiInterviewService(
@@ -171,7 +194,8 @@ public class AiInterviewService {
         }
         if (existing.isEmpty()) {
             requireAssessmentPassedIfConfigured(application);
-            AiInterviewEligibility.require(application);
+            boolean requireCv = workflow == null || workflow.isEnabled(application.getJob(), RecruitmentStageCode.SCREENING);
+            AiInterviewEligibility.require(application, requireCv);
             return generateForStart(invitations.invite(applicationId, null));
         }
         AiInterview current = existing.get(0);
@@ -228,14 +252,13 @@ public class AiInterviewService {
         requireAssessmentPassedIfConfigured(application);
         RecruitmentStage stage = resolveStage(request.workflowStageId(), application);
 
-        if (application.getStatus() == com.smarthire.domain.enums.ApplicationStatus.ASSESSMENT
-                || application.getStatus() == com.smarthire.domain.enums.ApplicationStatus.HUMAN_INTERVIEW) {
+        if (shouldAdvanceToInterviewForCreate(application)) {
             if (statusHistory != null) {
                 var row = new com.smarthire.domain.tenant.entity.ApplicationStatusHistory();
                 row.setApplication(application);
                 row.setFromStatus(application.getStatus().name());
                 row.setToStatus(com.smarthire.domain.enums.ApplicationStatus.INTERVIEW.name());
-                row.setNote("Mời phỏng vấn AI sau vòng Technical Assessment");
+                row.setNote("Mời phỏng vấn AI");
                 statusHistory.save(row);
             }
             application.setStatus(com.smarthire.domain.enums.ApplicationStatus.INTERVIEW);
@@ -444,8 +467,9 @@ public class AiInterviewService {
 
     private void requireActiveApplication(AiInterview interview) {
         InterviewPolicies.requireCommunicationOnly(interview);
-        if (interview.getConfigSnapshotJson() == null) AiInterviewEligibility.require(interview.getApplication());
-        else AiInterviewEligibility.requireExisting(interview);
+        boolean requireCv = workflow == null || workflow.isEnabled(interview.getApplication().getJob(), RecruitmentStageCode.SCREENING);
+        if (interview.getConfigSnapshotJson() == null) AiInterviewEligibility.require(interview.getApplication(), requireCv);
+        else AiInterviewEligibility.requireExisting(interview, requireCv);
         var application = interview.getApplication();
         if (!AiInterviewEligibility.openRound(application.getStatus())
                 || application.getArchivedAt() != null || application.getWithdrawnAt() != null) {

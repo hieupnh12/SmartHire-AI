@@ -19,7 +19,7 @@ import {
 import { companyApi } from "@/api/tenant/companyApi";
 import { Button } from "@/components/ux/Button";
 import { Card } from "@/components/ux/Card";
-import { PageSkeleton } from "@/components/ux/Skeleton";
+import { Skeleton } from "@/components/ux/Skeleton";
 import { useT, type TranslateFn } from "@/i18n";
 import { getApiErrorMessage } from "@/lib/axios";
 import { toast } from "@/stores/toastStore";
@@ -467,7 +467,47 @@ export function CompanyDirectoryCard() {
     return departments.filter((d) => d.toLowerCase().includes(q));
   }, [departments, masterDeptQuery]);
 
-  if (directoryQuery.isLoading) return <PageSkeleton variant="list" />;
+  if (directoryQuery.isLoading) {
+    return (
+      <Card className="p-4" role="status" aria-busy="true">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3.5">
+            <Skeleton className="size-9 shrink-0 rounded-lg" />
+            <div className="flex flex-wrap items-center gap-2">
+              <Skeleton className="h-4 w-44" />
+              <Skeleton className="h-5 w-28 rounded-full" />
+            </div>
+          </div>
+          <Skeleton className="h-9 w-28 shrink-0 rounded-lg" />
+        </div>
+      </Card>
+    );
+  }
+
+  if (directoryQuery.isError) {
+    return (
+      <Card className="p-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-rose-50 text-status-danger">
+              <MapPin className="size-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold text-[var(--color-text-primary)]">
+                {t("tenantAdmin.companyDirectory.cardTitle")}
+              </h3>
+              <p className="text-xs text-status-danger">
+                {getApiErrorMessage(directoryQuery.error, t("common.errorGeneric"))}
+              </p>
+            </div>
+          </div>
+          <Button type="button" variant="secondary" size="sm" onClick={() => directoryQuery.refetch()}>
+            {t("common.retry")}
+          </Button>
+        </div>
+      </Card>
+    );
+  }
 
   return (
     <>

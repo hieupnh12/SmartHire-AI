@@ -33,7 +33,11 @@ import {
 } from "lucide-react";
 import { jobApi } from "@/api/tenant/jobApi";
 import { companyApi } from "@/api/tenant/companyApi";
-import type { CvScreeningConfig, GateScreeningConfig, JobUpsertRequest } from "@/api/types/job";
+import type { CvScreeningConfig, GateScreeningConfig, JobUpsertRequest, StageItemInput } from "@/api/types/job";
+import {
+  normalizeStageInputs,
+  StageWorkflowConfigurator,
+} from "@/features/tenant/shared/components/StageWorkflowConfigurator";
 import { formatDateTime as formatI18nDateTime, useLocale, useT, type Locale, type TranslateFn } from "@/i18n";
 import { getApiErrorMessage } from "@/lib/axios";
 import { queryKeys } from "@/lib/query-keys";
@@ -184,6 +188,10 @@ export function JobFormPage() {
     queryKey: ["tenant", "company", "directory"],
     queryFn: companyApi.getDirectory,
   });
+  const recruitmentPolicy = useQuery({
+    queryKey: ["tenant", "company", "recruitment-policy"],
+    queryFn: companyApi.getRecruitmentPolicy,
+  });
   const [form, setForm] = useState<JobUpsertRequest>({
     title: "",
     description: "",
@@ -203,9 +211,20 @@ export function JobFormPage() {
     minYearsExperience: 1,
     educationLevel: "",
     skills: [],
+    stages: normalizeStageInputs(),
     cvScreening: INITIAL_CV,
     gateScreening: INITIAL_GATE,
   });
+
+  useEffect(() => {
+    if (editing || !recruitmentPolicy.data?.data) return;
+    const defaultStages = normalizeStageInputs(recruitmentPolicy.data.data.stages);
+    setForm((current) => ({
+      ...current,
+      stages: defaultStages,
+      gateScreening: rebalanceGateWeights(defaultStages, current.gateScreening ?? INITIAL_GATE),
+    }));
+  }, [editing, recruitmentPolicy.data]);
 
   useEffect(() => {
     const job = existing.data?.data;
@@ -235,6 +254,9 @@ export function JobFormPage() {
         weight: Number(skill.weight),
         minLevel: skill.minLevel ?? undefined,
       })),
+      stages: normalizeStageInputs(
+        job.stages.map((s) => ({ stageCode: s.stageCode, sortOrder: s.sortOrder, active: s.active })),
+      ),
       cvScreening: job.cvScreening ?? INITIAL_CV,
       gateScreening: job.gateScreening ?? INITIAL_GATE,
     });
@@ -263,6 +285,17 @@ export function JobFormPage() {
     return all.filter((d) => !locSet.has(d.toLowerCase()));
   }, [locationDepts, directory.data]);
 
+  const canEditWorkflow = editing
+    ? (existing.data?.data?.canEditRecruitmentWorkflow ?? true)
+    : (recruitmentPolicy.data?.data?.allowJobOverride ?? true);
+  const activeStages = useMemo(() => normalizeStageInputs(form.stages), [form.stages]);
+  const isStageActive = (code: StageItemInput["stageCode"]) =>
+    activeStages.find((s) => s.stageCode === code)?.active ?? true;
+  const cvRoundActive = isStageActive("SCREENING");
+  const aiRoundActive = isStageActive("INTERVIEW");
+  const assessmentRoundActive = isStageActive("ASSESSMENT");
+  const anyAutoRoundActive = cvRoundActive || aiRoundActive || assessmentRoundActive;
+
   const cv = form.cvScreening ?? INITIAL_CV;
   const gate = form.gateScreening ?? INITIAL_GATE;
   const cvTotal = weightSum([
@@ -272,7 +305,7 @@ export function JobFormPage() {
 
   const save = useMutation({
     mutationFn: async (publish: boolean) => {
-      const body = payload(form);
+      const body = payload(form, canEditWorkflow);
       const saved = editing ? await jobApi.update(id!, body) : await jobApi.create(body);
       if (!publish || saved.data.status === "PUBLISHED") return saved;
       return jobApi.publish(saved.data.id);
@@ -296,6 +329,15 @@ export function JobFormPage() {
 
   const setGate = (key: keyof GateScreeningConfig, value: number) => {
     setForm((current) => ({ ...current, gateScreening: { ...(current.gateScreening ?? INITIAL_GATE), [key]: value } }));
+  };
+
+  const setStages = (nextStages: StageItemInput[]) => {
+    const normalized = normalizeStageInputs(nextStages);
+    setForm((current) => ({
+      ...current,
+      stages: normalized,
+      gateScreening: rebalanceGateWeights(normalized, current.gateScreening ?? INITIAL_GATE),
+    }));
   };
 
   const toggleSkill = (name: string, category: string) => {
@@ -349,7 +391,7 @@ export function JobFormPage() {
     Boolean(form.title.trim()),
     Boolean((form.description ?? "").trim()) && !salaryInvalid,
     selected.length > 0,
-    cvTotal === 100 && gateTotal === 100,
+    (!cvRoundActive || cvTotal === 100) && (!anyAutoRoundActive || gateTotal === 100),
     false,
   ];
   const requiredCount = selected.filter((skill) => skill.required).length;
@@ -641,6 +683,23 @@ export function JobFormPage() {
 
             {step === 3 && (
               <>
+                <FieldGroup
+                  title="Quy trình vòng tuyển dụng"
+                  description={
+                    canEditWorkflow
+                      ? "Chọn các vòng áp dụng cho vị trí này và kéo thả để sắp xếp thứ tự. Các trọng số đánh giá sẽ tự động cân bằng theo các vòng đang bật."
+                      : "Quy trình tuyển dụng đang khóa theo cấu hình mặc định của công ty."
+                  }
+                >
+                  <StageWorkflowConfigurator
+                    value={activeStages}
+                    onChange={setStages}
+                    editable={canEditWorkflow}
+                    readOnlyNotice="Quản trị viên công ty đã khóa tính năng chỉnh sửa vòng tuyển dụng riêng trên từng vị trí."
+                  />
+                </FieldGroup>
+
+                {cvRoundActive && (
                 <FieldGroup title={t("recruiter.ops.jobs.form.groupScreeningMode")} description={t("recruiter.ops.jobs.form.groupScreeningModeDesc")}>
                   <ChoiceGroup
                     label={t("recruiter.ops.jobs.form.groupScreeningMode")}
@@ -651,7 +710,9 @@ export function JobFormPage() {
                     columns="sm:grid-cols-2"
                   />
                 </FieldGroup>
+                )}
 
+                {cvRoundActive && (
                 <FieldGroup
                   title={t("recruiter.ops.jobs.form.groupCvWeights")}
                   description={t("recruiter.ops.jobs.form.groupCvWeightsDesc")}
@@ -677,16 +738,24 @@ export function JobFormPage() {
                     />
                   </div>
                 </FieldGroup>
+                )}
 
+                {anyAutoRoundActive && (
                 <FieldGroup
                   title={t("recruiter.ops.jobs.form.groupGateWeights")}
                   description={t("recruiter.ops.jobs.form.groupGateWeightsDesc")}
                   aside={<TotalBadge total={gateTotal} />}
                 >
                   <div className="grid gap-4 sm:grid-cols-3">
-                    <WeightField label={t("recruiter.ops.jobs.form.gateCvLabel")} help={t("recruiter.ops.jobs.form.gateHelp.cv")} value={gate.cvWeight} onChange={(v) => setGate("cvWeight", v)} />
-                    <WeightField label={t("recruiter.ops.jobs.form.gateAiLabel")} help={t("recruiter.ops.jobs.form.gateHelp.aiInterview")} value={gate.aiInterviewWeight} onChange={(v) => setGate("aiInterviewWeight", v)} />
-                    <WeightField label={t("recruiter.ops.jobs.form.gateAssessmentLabel")} help={t("recruiter.ops.jobs.form.gateHelp.assessment")} value={gate.assessmentWeight} onChange={(v) => setGate("assessmentWeight", v)} />
+                    {cvRoundActive && (
+                      <WeightField label={t("recruiter.ops.jobs.form.gateCvLabel")} help={t("recruiter.ops.jobs.form.gateHelp.cv")} value={gate.cvWeight} onChange={(v) => setGate("cvWeight", v)} />
+                    )}
+                    {aiRoundActive && (
+                      <WeightField label={t("recruiter.ops.jobs.form.gateAiLabel")} help={t("recruiter.ops.jobs.form.gateHelp.aiInterview")} value={gate.aiInterviewWeight} onChange={(v) => setGate("aiInterviewWeight", v)} />
+                    )}
+                    {assessmentRoundActive && (
+                      <WeightField label={t("recruiter.ops.jobs.form.gateAssessmentLabel")} help={t("recruiter.ops.jobs.form.gateHelp.assessment")} value={gate.assessmentWeight} onChange={(v) => setGate("assessmentWeight", v)} />
+                    )}
                   </div>
                   <TotalMeter total={gateTotal} />
                   <div className="grid gap-4 sm:grid-cols-2">
@@ -700,6 +769,7 @@ export function JobFormPage() {
                     />
                   </div>
                 </FieldGroup>
+                )}
               </>
             )}
 
@@ -1337,7 +1407,49 @@ function toDateTimeLocal(value?: string | null) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function payload(form: JobUpsertRequest): JobUpsertRequest {
+function rebalanceGateWeights(
+  stages: StageItemInput[],
+  current: GateScreeningConfig,
+): GateScreeningConfig {
+  const active = {
+    cv: stages.find((s) => s.stageCode === "SCREENING")?.active ?? true,
+    ai: stages.find((s) => s.stageCode === "INTERVIEW")?.active ?? true,
+    as: stages.find((s) => s.stageCode === "ASSESSMENT")?.active ?? true,
+  };
+  const activeKeys = (["cv", "ai", "as"] as const).filter((k) => active[k]);
+  if (activeKeys.length === 0) {
+    return { ...current, cvWeight: 0, aiInterviewWeight: 0, assessmentWeight: 0 };
+  }
+  const raw = {
+    cv: active.cv ? Math.max(0, Number(current.cvWeight) || 0) : 0,
+    ai: active.ai ? Math.max(0, Number(current.aiInterviewWeight) || 0) : 0,
+    as: active.as ? Math.max(0, Number(current.assessmentWeight) || 0) : 0,
+  };
+  const sum = raw.cv + raw.ai + raw.as;
+  if (sum === 100) {
+    return { ...current, cvWeight: raw.cv, aiInterviewWeight: raw.ai, assessmentWeight: raw.as };
+  }
+  const next = { cv: 0, ai: 0, as: 0 };
+  if (sum <= 0) {
+    const share = Math.floor(100 / activeKeys.length);
+    activeKeys.forEach((k, idx) => {
+      next[k] = idx === 0 ? 100 - share * (activeKeys.length - 1) : share;
+    });
+  } else {
+    let allocated = 0;
+    activeKeys.forEach((k, idx) => {
+      if (idx === activeKeys.length - 1) {
+        next[k] = Math.max(0, 100 - allocated);
+      } else {
+        next[k] = Math.round((raw[k] * 100) / sum);
+        allocated += next[k];
+      }
+    });
+  }
+  return { ...current, cvWeight: next.cv, aiInterviewWeight: next.ai, assessmentWeight: next.as };
+}
+
+function payload(form: JobUpsertRequest, includeStages: boolean): JobUpsertRequest {
   const skills = form.skills ?? [];
   const weight = skills.length === 0 ? 1 : Math.max(1, Math.round(100 / skills.length));
   return {
@@ -1348,6 +1460,7 @@ function payload(form: JobUpsertRequest): JobUpsertRequest {
       name: skill.name.trim(),
       weight,
     })),
+    stages: includeStages ? form.stages : undefined,
     cvScreening: form.cvScreening,
     gateScreening: form.gateScreening,
   };

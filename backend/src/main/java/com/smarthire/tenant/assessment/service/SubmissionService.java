@@ -3,6 +3,7 @@ package com.smarthire.tenant.assessment.service;
 import com.smarthire.common.exception.BusinessException;
 import com.smarthire.domain.enums.AiInterviewStatus;
 import com.smarthire.domain.enums.ApplicationStatus;
+import com.smarthire.domain.enums.RecruitmentStageCode;
 import com.smarthire.domain.enums.TestStatus;
 import com.smarthire.domain.enums.TestSubmissionStatus;
 import com.smarthire.domain.tenant.entity.*;
@@ -49,6 +50,8 @@ public class SubmissionService {
     private org.springframework.beans.factory.ObjectProvider<SubmissionGradingDetailService> gradingDetailService;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.smarthire.common.storage.FileStorageService storage;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.smarthire.tenant.workflow.service.RecruitmentWorkflowService workflow;
 
     public SubmissionService(JobTestRepository tests, ApplicationRepository applications, SubmissionRepository submissions,
             QuestionRepository questions, OptionRepository options, AnswerRepository answers,
@@ -385,6 +388,9 @@ public class SubmissionService {
     }
 
     private void requireEligible(Application application) {
+        if (workflow != null) {
+            workflow.requireStageEnabled(application.getJob(), RecruitmentStageCode.ASSESSMENT);
+        }
         if (application.getArchivedAt() != null || application.getWithdrawnAt() != null
                 || application.getJob().getDeletedAt() != null
                 || application.getStatus() != ApplicationStatus.ASSESSMENT) {

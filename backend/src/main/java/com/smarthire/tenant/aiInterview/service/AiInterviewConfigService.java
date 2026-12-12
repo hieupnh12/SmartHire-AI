@@ -3,6 +3,7 @@ package com.smarthire.tenant.aiInterview.service;
 import com.smarthire.common.exception.BusinessException;
 import com.smarthire.domain.enums.ApplicationStatus;
 import com.smarthire.domain.enums.CvScreeningStatus;
+import com.smarthire.domain.enums.RecruitmentStageCode;
 import com.smarthire.domain.tenant.entity.Application;
 import com.smarthire.domain.tenant.entity.Job;
 import com.smarthire.domain.tenant.repository.JobRepository;
@@ -34,6 +35,7 @@ public class AiInterviewConfigService {
     private final com.smarthire.domain.tenant.repository.JobSkillRepository skills;
     private Executor inviteExecutor;
     private TenantJobExecutor tenantExecutor;
+    private com.smarthire.tenant.workflow.service.RecruitmentWorkflowService workflow;
 
     public AiInterviewConfigService(JobRepository jobs, ApplicationRepository applications, CvAccess access,
                                      AiInterviewInvitationService invitations, com.smarthire.domain.tenant.repository.JobSkillRepository skills) {
@@ -49,6 +51,11 @@ public class AiInterviewConfigService {
     @Autowired(required = false)
     public void setTenantExecutor(TenantJobExecutor tenantExecutor) {
         this.tenantExecutor = tenantExecutor;
+    }
+
+    @Autowired(required = false)
+    public void setWorkflow(com.smarthire.tenant.workflow.service.RecruitmentWorkflowService workflow) {
+        this.workflow = workflow;
     }
     @Transactional(readOnly = true)
     public AiInterviewConfigRequest get(long id) { return view(job(id)); }
@@ -75,15 +82,23 @@ public class AiInterviewConfigService {
                 .mapToInt(p -> InterviewProcessSettings.questionCount(p.config())).sum());
         job.setAiInterviewAvailableFrom(relative ? null : request.availableFrom());
         job.setAiInterviewAvailableUntil(relative ? null : request.availableUntil());
-        if (request.enabled()) {
+        if (request.enabled() && (workflow == null || workflow.isEnabled(job, RecruitmentStageCode.INTERVIEW))) {
             List<Long> eligibleAppIds = applications.findByJob_IdOrderByIdDesc(id).stream()
-                    .filter(a -> a.getStatus() == ApplicationStatus.INTERVIEW && a.getCvScreeningStatus() == CvScreeningStatus.PASSED
-                            && a.getArchivedAt() == null && a.getWithdrawnAt() == null)
+                    .filter(a -> a.getStatus() == ApplicationStatus.INTERVIEW
+                            && a.getArchivedAt() == null && a.getWithdrawnAt() == null
+                            && isEligibleForAutoInvite(job, a))
                     .map(Application::getId)
                     .toList();
             dispatchPendingInvitations(eligibleAppIds);
         }
         return view(job);
+    }
+
+    private boolean isEligibleForAutoInvite(Job job, Application application) {
+        if (workflow != null) {
+            return workflow.areAllPrerequisitesMet(application, RecruitmentStageCode.INTERVIEW);
+        }
+        return application.getCvScreeningStatus() == CvScreeningStatus.PASSED;
     }
     public AiInterviewConfigRequest suggest(long id, AiInterviewConfigRequest request) {
         job(id);

@@ -59,6 +59,9 @@ public final class JobModels {
     public record StageView(
             long id, String stageCode, String name, int sortOrder, boolean terminal, boolean active) {}
 
+    public record WorkflowStepView(
+            String stageCode, String status, String name, int sortOrder, boolean terminal) {}
+
     public record StagesRequest(@NotEmpty @Valid List<StageItem> stages) {}
 
     public record JobListItem(

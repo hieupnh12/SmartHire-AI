@@ -311,10 +311,7 @@ export function RoleShell({ brandKey, basePath, links }: RoleShellProps) {
       return groups;
     }, []);
 
-    const isSingleViewportAdmin =
-      location.pathname.endsWith("/recruiter-assignments") ||
-      location.pathname === basePath ||
-      location.pathname === `${basePath}/`;
+    const isSingleViewportAdmin = location.pathname.endsWith("/recruiter-assignments");
 
     return (
       <div className={cn("tenant-workspace-theme bg-surface-page", isSingleViewportAdmin ? "h-screen overflow-hidden" : "min-h-screen")} style={tenantThemeStyle}>
@@ -365,11 +362,7 @@ export function RoleShell({ brandKey, basePath, links }: RoleShellProps) {
               const GroupIcon = group.icon;
               const groupIsActive =
                 openAdminGroup === group.id ||
-                group.items.some((item) =>
-                  item.to === "/recruiter" || item.to.startsWith("/recruiter/")
-                    ? location.pathname === "/recruiter" || location.pathname.startsWith("/recruiter/")
-                    : location.pathname === `${basePath}${item.to}`,
-                );
+                group.items.some((item) => location.pathname === `${basePath}${item.to}`);
               return (
                 <div key={group.id} className="relative" style={{ order: index < 2 ? index + 1 : index + 2 }}>
                   <Tooltip content={`${t(group.labelKey)} · ${t(group.descriptionKey ?? group.labelKey)}`} side="right" disabled={openAdminGroup === group.id} className="w-full">
@@ -396,8 +389,7 @@ export function RoleShell({ brandKey, basePath, links }: RoleShellProps) {
                         {group.items.map((item) => {
                           const ItemIcon = item.icon;
                           const label = t(item.labelKey);
-                          const isRecruiterWorkspace = item.to === "/recruiter" || item.to.startsWith("/recruiter/");
-                          const targetTo = isRecruiterWorkspace ? item.to : `${basePath}${item.to}`;
+                          const targetTo = `${basePath}${item.to}`;
                           return (
                             <NavLink key={item.to} to={targetTo} role="menuitem" onClick={() => setOpenAdminGroup(null)} className={({ isActive }) => cn("flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary", isActive ? "border-brand-primary/30 bg-[var(--color-primary-soft)] text-brand-primary" : "border-transparent hover:border-[var(--color-border-default)] hover:bg-[var(--color-surface-alt)]")}>
                               {ItemIcon && <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-[var(--color-border-default)] bg-white"><ItemIcon className="size-5" aria-hidden="true" /></span>}

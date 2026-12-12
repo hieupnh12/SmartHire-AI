@@ -1,0 +1,351 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${labels.lang()}">
+<head>
+  <meta charset="utf-8" />
+  <title th:text="${reportTitle}">Enterprise Recruitment Analytics Report</title>
+  <style th:utext="${fontFacesCss}"></style>
+  <style th:inline="text">
+    @page {
+      size: A4 portrait;
+      margin: 12mm 12mm 14mm 12mm;
+      @bottom-right {
+        content: counter(page) " / " counter(pages);
+        font-family: "Arial", "Noto Sans CJK JP", "Hiragino Sans", sans-serif;
+        font-size: 9px;
+        color: #64748b;
+      }
+      @bottom-left {
+        content: "[[${labels.t('footerExecutive')}]]";
+        font-family: "Arial", "Noto Sans CJK JP", "Hiragino Sans", sans-serif;
+        font-size: 9px;
+        color: #64748b;
+      }
+    }
+  </style>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: "Arial", "Noto Sans CJK JP", "Hiragino Sans", sans-serif;
+      font-size: 11px;
+      line-height: 1.45;
+      color: #191b23;
+      background: #ffffff;
+    }
+    .header-card {
+      border: 1px solid #d8e2ff;
+      border-radius: 12px;
+      padding: 16px 18px;
+      background: linear-gradient(135deg, #f2f5ff 0%, #ffffff 70%);
+      margin-bottom: 14px;
+    }
+    .header-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    .brand-eyebrow {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #0058be;
+      margin: 0 0 4px 0;
+    }
+    .report-title {
+      font-size: 19px;
+      font-weight: 700;
+      color: #0f172a;
+      margin: 0 0 4px 0;
+    }
+    .scope-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      margin: 0;
+    }
+    .privacy-pill {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 9.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      border: 1px solid #bfdbfe;
+      background: #eff6ff;
+      color: #1d4ed8;
+    }
+    .privacy-pill.internal {
+      border-color: #fde68a;
+      background: #fffbeb;
+      color: #b45309;
+    }
+    .meta-row {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid #e2e8f0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-size: 10px;
+      color: #475569;
+    }
+    .section {
+      margin-bottom: 14px;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 12px 14px;
+      background: #ffffff;
+    }
+    .section-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #0f172a;
+      margin: 0 0 10px 0;
+      padding-bottom: 6px;
+      border-bottom: 1px solid #f1f5f9;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+    .kpi-box {
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 9px 10px;
+      background: #f8f9ff;
+      break-inside: avoid;
+    }
+    .kpi-label {
+      font-size: 9.5px;
+      color: #64748b;
+      margin: 0 0 4px 0;
+    }
+    .kpi-value {
+      font-size: 16px;
+      font-weight: 700;
+      color: #0f172a;
+      margin: 0;
+    }
+    .kpi-sub {
+      font-size: 9px;
+      color: #475569;
+      margin: 3px 0 0 0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 10px;
+    }
+    th {
+      text-align: left;
+      padding: 6px 8px;
+      background: #f2f5ff;
+      color: #334155;
+      font-weight: 700;
+      border-bottom: 1px solid #cbd5e1;
+    }
+    td {
+      padding: 6px 8px;
+      border-bottom: 1px solid #f1f5f9;
+      color: #1e293b;
+      vertical-align: middle;
+    }
+    tr { break-inside: avoid; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .sub-card {
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 9px 10px;
+      background: #fcfdff;
+      break-inside: avoid;
+    }
+    .sub-card h4 {
+      margin: 0 0 6px 0;
+      font-size: 11px;
+      color: #0f172a;
+    }
+    .muted { color: #64748b; }
+  </style>
+</head>
+<body>
+  <header class="header-card">
+    <div class="header-top">
+      <div>
+        <p class="brand-eyebrow" th:text="${companyName + ' · SmartHire-AI'}">Company · SmartHire-AI</p>
+        <h1 class="report-title" th:text="${reportTitle}">Report</h1>
+        <p class="scope-title" th:text="${scopeTitle}">Tenant Workspace</p>
+      </div>
+      <span class="privacy-pill"
+            th:classappend="${!anonymizePii} ? ' internal' : ''"
+            th:text="${privacyBadge}">Privacy</span>
+    </div>
+    <div class="meta-row">
+      <span><strong th:text="${labels.dateRangeLabel() + ':'}">Period:</strong> <span th:text="${dateRangeText}">—</span></span>
+      <span><strong th:text="${labels.generatedAtLabel() + ':'}">Generated:</strong> <span th:text="${generatedAtText}">—</span></span>
+    </div>
+  </header>
+
+  <section class="section" th:if="${showOverview}">
+    <h2 class="section-title" th:text="${labels.sectionTitle('overview')}">Overview</h2>
+    <div class="kpi-grid">
+      <div class="kpi-box">
+        <p class="kpi-label" th:text="${labels.t('kpiOpenJobs')}">Open Jobs</p>
+        <p class="kpi-value" th:text="${summary.openJobs()}">0</p>
+        <p class="kpi-sub" th:text="${labels.t('kpiTotalShort') + ': ' + summary.totalJobs() + ' · ' + labels.t('kpiDraftShort') + ': ' + summary.draftJobs()}">0</p>
+      </div>
+      <div class="kpi-box">
+        <p class="kpi-label" th:text="${labels.t('kpiTotalApps')}">Total Applications</p>
+        <p class="kpi-value" th:text="${summary.totalApplications()}">0</p>
+        <p class="kpi-sub" th:text="${labels.t('kpiNewShort') + ': ' + summary.newApplicants() + ' · ' + labels.t('kpiScreeningShort') + ': ' + summary.pendingCvScreening()}">0</p>
+      </div>
+      <div class="kpi-box">
+        <p class="kpi-label" th:text="${labels.t('kpiHireRate')}">Hire Rate</p>
+        <p class="kpi-value" th:text="${summary.hireRate() != null ? summary.hireRate() + '%' : '—'}">—</p>
+        <p class="kpi-sub" th:text="${labels.t('kpiInterviewsScheduled') + ': ' + summary.interviewsScheduled()}">0</p>
+      </div>
+      <div class="kpi-box">
+        <p class="kpi-label" th:text="${labels.t('kpiAvgMatchScore')}">Avg Match Score</p>
+        <p class="kpi-value" th:text="${summary.avgMatchScore() != null ? summary.avgMatchScore() + ' / 100' : '—'}">—</p>
+        <p class="kpi-sub" th:text="${labels.t('kpiAvgAppsPerJob') + ': ' + (summary.averageApplicationsPerOpenJob() != null ? summary.averageApplicationsPerOpenJob() : '0')}">0</p>
+      </div>
+    </div>
+
+    <div style="margin-top: 10px;" th:if="${charts != null && !#lists.isEmpty(charts.funnel())}">
+      <table>
+        <thead>
+          <tr><th th:text="${labels.t('colFunnelStage')}">Funnel Stage</th><th class="num" th:text="${labels.t('colCandidatesReached')}">Reached</th></tr>
+        </thead>
+        <tbody>
+          <tr th:each="f : ${charts.funnel()}">
+            <td th:text="${labels.stageLabel(f.label())}">TOTAL</td>
+            <td class="num" th:text="${f.value()}">0</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section" th:if="${showTrends}">
+    <h2 class="section-title" th:text="${labels.sectionTitle('trends')}">Trends</h2>
+    <table>
+      <thead>
+        <tr>
+          <th th:text="${labels.t('colPeriod')}">Period</th>
+          <th class="num" th:text="${labels.t('colApplications')}">Applications</th>
+          <th class="num" th:text="${labels.t('colHires')}">Hires</th>
+          <th class="num" th:text="${labels.t('colAvgScore')}">Avg Score</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr th:each="t : ${trends}">
+          <td th:text="${t.period()}">2026-06-01</td>
+          <td class="num" th:text="${t.applications()}">0</td>
+          <td class="num" th:text="${t.hires()}">0</td>
+          <td class="num" th:text="${t.avgScore() != null ? t.avgScore() : '—'}">—</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="section" th:if="${showPipeline}">
+    <h2 class="section-title" th:text="${labels.sectionTitle('pipeline')}">Pipeline By Job</h2>
+    <p class="muted" th:if="${#lists.isEmpty(jobStats)}" th:text="${labels.t('emptyJobs')}">No jobs.</p>
+    <table th:if="${!#lists.isEmpty(jobStats)}">
+      <thead>
+        <tr>
+          <th th:text="${labels.t('colJobTitle')}">Job Title</th>
+          <th th:text="${labels.t('colDepartment')}">Department</th>
+          <th th:text="${labels.t('colStatus')}">Status</th>
+          <th class="num" th:text="${labels.t('colApps')}">Apps</th>
+          <th class="num" th:text="${labels.t('colScreened')}">Screened</th>
+          <th class="num" th:text="${labels.t('colInterview')}">Interview</th>
+          <th class="num" th:text="${labels.t('colHired')}">Hired</th>
+          <th class="num" th:text="${labels.t('colAvgScore')}">Avg Score</th>
+          <th class="num" th:text="${labels.t('colDays')}">Days</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr th:each="j : ${jobStats}">
+          <td th:text="${j.title()}">Job</td>
+          <td th:text="${j.department() != null ? j.department() : '—'}">—</td>
+          <td th:text="${labels.jobStatusLabel(j.status())}">PUBLISHED</td>
+          <td class="num" th:text="${j.totalApplicants()}">0</td>
+          <td class="num" th:text="${j.screenedCount()}">0</td>
+          <td class="num" th:text="${j.interviewingCount()}">0</td>
+          <td class="num" th:text="${j.hiredCount()}">0</td>
+          <td class="num" th:text="${j.avgScore() != null ? j.avgScore() : '—'}">—</td>
+          <td class="num" th:text="${j.daysOpen()}">0</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="section" th:if="${showTalent}">
+    <h2 class="section-title" th:text="${labels.sectionTitle('talent')}">Talent Quality</h2>
+    <div class="two-col">
+      <div class="sub-card">
+        <h4 th:text="${labels.t('subCandidateSources')}">Candidate Sources</h4>
+        <table>
+          <thead><tr><th th:text="${labels.t('colSource')}">Source</th><th class="num" th:text="${labels.t('colVolume')}">Volume</th></tr></thead>
+          <tbody>
+            <tr th:each="s : ${charts.sources()}">
+              <td th:text="${labels.sourceLabel(s.label())}">CAREER_SITE</td>
+              <td class="num" th:text="${s.value()}">0</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="sub-card">
+        <h4 th:text="${labels.t('subScoreDistribution')}">Score Distribution</h4>
+        <table>
+          <thead><tr><th th:text="${labels.t('colBucket')}">Bucket</th><th class="num" th:text="${labels.t('colCount')}">Count</th></tr></thead>
+          <tbody>
+            <tr th:each="b : ${charts.scoreDistribution()}">
+              <td th:text="${b.label()}">80–100</td>
+              <td class="num" th:text="${b.value()}">0</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" th:if="${showTeam}">
+    <h2 class="section-title" th:text="${labels.sectionTitle('team')}">Team Workload</h2>
+    <p class="muted" th:if="${#lists.isEmpty(teamStats)}" th:text="${labels.t('emptyTeam')}">No staff.</p>
+    <table th:if="${!#lists.isEmpty(teamStats)}">
+      <thead>
+        <tr>
+          <th th:text="${labels.t('colStaffMember')}">Staff Member</th>
+          <th th:text="${labels.t('colEmail')}">Email</th>
+          <th th:text="${labels.t('colRole')}">Role</th>
+          <th class="num" th:text="${labels.t('colJobs')}">Jobs</th>
+          <th class="num" th:text="${labels.t('colApplicants')}">Applicants</th>
+          <th class="num" th:text="${labels.t('colInterviewing')}">Interviewing</th>
+          <th class="num" th:text="${labels.t('colHired')}">Hired</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr th:each="m : ${teamStats}">
+          <td th:text="${m.fullName()}">Member</td>
+          <td th:text="${m.email()}">Masked</td>
+          <td th:text="${labels.roleLabel(m.role())}">RECRUITER</td>
+          <td class="num" th:text="${m.assignedJobsCount()}">0</td>
+          <td class="num" th:text="${m.totalApplicants()}">0</td>
+          <td class="num" th:text="${m.interviewingCount()}">0</td>
+          <td class="num" th:text="${m.hiredCount()}">0</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+</body>
+</html>

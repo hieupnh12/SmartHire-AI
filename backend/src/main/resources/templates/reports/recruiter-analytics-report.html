@@ -1,0 +1,447 @@
+<!doctype html>
+<html xmlns:th="http://www.thymeleaf.org" th:lang="${labels.lang()}">
+<head>
+  <meta charset="utf-8" />
+  <title th:text="${reportTitle}">Recruitment Analytics Report</title>
+  <style th:utext="${fontFacesCss}"></style>
+  <style th:inline="text">
+    @page {
+      size: A4 portrait;
+      margin: 12mm 12mm 14mm 12mm;
+      @bottom-right {
+        content: counter(page) " / " counter(pages);
+        font-family: "Arial", "Noto Sans CJK JP", "Hiragino Sans", sans-serif;
+        font-size: 9px;
+        color: #64748b;
+      }
+      @bottom-left {
+        content: "[[${labels.t('footerConfidential')}]]";
+        font-family: "Arial", "Noto Sans CJK JP", "Hiragino Sans", sans-serif;
+        font-size: 9px;
+        color: #64748b;
+      }
+    }
+  </style>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: "Arial", "Noto Sans CJK JP", "Hiragino Sans", sans-serif;
+      font-size: 11px;
+      line-height: 1.45;
+      color: #191b23;
+      background: #ffffff;
+    }
+    .header-card {
+      border: 1px solid #d8e2ff;
+      border-radius: 12px;
+      padding: 16px 18px;
+      background: linear-gradient(135deg, #f2f5ff 0%, #ffffff 70%);
+      margin-bottom: 14px;
+    }
+    .header-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    .brand-eyebrow {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #0058be;
+      margin: 0 0 4px 0;
+    }
+    .report-title {
+      font-size: 19px;
+      font-weight: 700;
+      color: #0f172a;
+      margin: 0 0 4px 0;
+    }
+    .scope-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #1e293b;
+      margin: 0;
+    }
+    .privacy-pill {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 9.5px;
+      font-weight: 700;
+      white-space: nowrap;
+      border: 1px solid #bfdbfe;
+      background: #eff6ff;
+      color: #1d4ed8;
+    }
+    .privacy-pill.internal {
+      border-color: #fde68a;
+      background: #fffbeb;
+      color: #b45309;
+    }
+    .meta-row {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid #e2e8f0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-size: 10px;
+      color: #475569;
+    }
+    .section {
+      margin-bottom: 14px;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 12px 14px;
+      background: #ffffff;
+    }
+    .section-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #0f172a;
+      margin: 0 0 10px 0;
+      padding-bottom: 6px;
+      border-bottom: 1px solid #f1f5f9;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+    .kpi-box {
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 9px 10px;
+      background: #f8f9ff;
+      break-inside: avoid;
+    }
+    .kpi-label {
+      font-size: 9.5px;
+      color: #64748b;
+      margin: 0 0 4px 0;
+    }
+    .kpi-value {
+      font-size: 16px;
+      font-weight: 700;
+      color: #0f172a;
+      margin: 0;
+    }
+    .kpi-sub {
+      font-size: 9px;
+      color: #475569;
+      margin: 3px 0 0 0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 10px;
+    }
+    th {
+      text-align: left;
+      padding: 6px 8px;
+      background: #f2f5ff;
+      color: #334155;
+      font-weight: 700;
+      border-bottom: 1px solid #cbd5e1;
+    }
+    td {
+      padding: 6px 8px;
+      border-bottom: 1px solid #f1f5f9;
+      color: #1e293b;
+      vertical-align: middle;
+    }
+    tr { break-inside: avoid; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .bar-track {
+      width: 100%;
+      height: 7px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      background: #2170e4;
+      border-radius: 999px;
+    }
+    .bar-fill.gap { background: #d97706; }
+    .badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 9px;
+      font-weight: 700;
+    }
+    .badge-ok { background: #ecfdf5; color: #047857; }
+    .badge-warn { background: #fffbeb; color: #b45309; }
+    .badge-danger { background: #fef2f2; color: #b91c1c; }
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .sub-card {
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 9px 10px;
+      background: #fcfdff;
+      break-inside: avoid;
+    }
+    .sub-card h4 {
+      margin: 0 0 6px 0;
+      font-size: 11px;
+      color: #0f172a;
+    }
+    .muted { color: #64748b; }
+  </style>
+</head>
+<body>
+  <header class="header-card">
+    <div class="header-top">
+      <div>
+        <p class="brand-eyebrow" th:text="${companyName + ' · SmartHire-AI'}">Company · SmartHire-AI</p>
+        <h1 class="report-title" th:text="${reportTitle}">Report</h1>
+        <p class="scope-title" th:text="${scopeTitle}">Job</p>
+      </div>
+      <span class="privacy-pill"
+            th:classappend="${!anonymizePii} ? ' internal' : ''"
+            th:text="${privacyBadge}">Privacy</span>
+    </div>
+    <div class="meta-row">
+      <span><strong th:text="${labels.dateRangeLabel() + ':'}">Period:</strong> <span th:text="${dateRangeText}">—</span></span>
+      <span><strong th:text="${labels.generatedAtLabel() + ':'}">Generated:</strong> <span th:text="${generatedAtText}">—</span></span>
+      <span th:if="${overview != null && overview.department() != null}"><strong th:text="${labels.t('department') + ':'}">Department:</strong> <span th:text="${overview.department()}">—</span></span>
+      <span th:if="${overview != null}"><strong th:text="${labels.t('status') + ':'}">Status:</strong> <span th:text="${labels.jobStatusLabel(overview.status())}">—</span></span>
+    </div>
+  </header>
+
+  <section class="section" th:if="${showOverview}">
+    <h2 class="section-title" th:text="${labels.sectionTitle('overview')}">Overview</h2>
+    <div class="kpi-grid">
+      <div class="kpi-box">
+        <p class="kpi-label" th:text="${labels.t('kpiHeadcount')}">Headcount</p>
+        <p class="kpi-value" th:text="${overview.headcount() != null && overview.headcount() > 0 ? overview.hiredCount() + ' / ' + overview.headcount() : overview.hiredCount()}">0</p>
+        <p class="kpi-sub" th:text="${labels.t('pendingOffers') + ': ' + overview.pendingOfferCount()}">0</p>
+      </div>
+      <div class="kpi-box">
+        <p class="kpi-label" th:text="${labels.t('kpiApplications')}">Applications</p>
+        <p class="kpi-value" th:text="${overview.totalApplications()}">0</p>
+        <p class="kpi-sub" th:text="${labels.t('allTime') + ': ' + overview.allTimeApplications() + ' · ' + labels.t('convShort') + ': ' + overview.conversionRate() + '%'}">0</p>
+      </div>
+      <div class="kpi-box">
+        <p class="kpi-label" th:text="${labels.t('kpiAvgScore')}">Avg Score</p>
+        <p class="kpi-value" th:text="${overview.averageOverallScore() != null ? overview.averageOverallScore() + ' / 100' : '—'}">—</p>
+        <p class="kpi-sub" th:text="${labels.t('screeningMode') + ': ' + labels.screeningModeLabel(overview.screeningMode())}">—</p>
+      </div>
+      <div class="kpi-box">
+        <p class="kpi-label" th:text="${labels.t('kpiWorkloadSla')}">Workload</p>
+        <p class="kpi-value" th:text="${overview.overdueCount() + ' ' + labels.t('slaUnit')}">0</p>
+        <p class="kpi-sub" th:text="${labels.t('cvsShort') + ': ' + overview.cvsToScreen() + ' · ' + labels.t('testsShort') + ': ' + overview.pendingAssessments()}">0</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" th:if="${showPipeline}">
+    <h2 class="section-title" th:text="${labels.sectionTitle('pipeline')}">Pipeline</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 24%;" th:text="${labels.t('colStage')}">Stage</th>
+          <th style="width: 26%;" th:text="${labels.t('colFunnel')}">Funnel</th>
+          <th class="num" th:text="${labels.t('colCurrent')}">Current</th>
+          <th class="num" th:text="${labels.t('colReached')}">Reached</th>
+          <th class="num" th:text="${labels.t('colConv')}">Conv</th>
+          <th class="num" th:text="${labels.t('colAvgHours')}">Avg Hours</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr th:each="st : ${pipeline.stages()}">
+          <td th:text="${labels.stageLabel(st.code(), st.label())}">Stage</td>
+          <td>
+            <div class="bar-track">
+              <div class="bar-fill" th:style="${'width:' + ((st.reachedCount() * 100) / pipelineMaxReached) + '%'}"></div>
+            </div>
+          </td>
+          <td class="num" th:text="${st.count()}">0</td>
+          <td class="num" th:text="${st.reachedCount()}">0</td>
+          <td class="num" th:text="${st.conversionRate() != null ? st.conversionRate() + '%' : '—'}">—</td>
+          <td class="num" th:text="${st.avgHoursInStage() != null ? st.avgHoursInStage() + labels.t('hourUnit') : '—'}">—</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="two-col" style="margin-top: 10px;" th:if="${!#lists.isEmpty(pipeline.slaAlerts()) || !#lists.isEmpty(pipeline.dropOffs())}">
+      <div class="sub-card" th:if="${!#lists.isEmpty(pipeline.slaAlerts())}">
+        <h4 th:text="${labels.t('slaAlertsTitle')}">SLA Alerts</h4>
+        <table>
+          <thead><tr><th th:text="${labels.t('colStage')}">Stage</th><th class="num" th:text="${labels.t('colOverdue')}">Overdue</th><th class="num" th:text="${labels.t('colOldest')}">Oldest</th></tr></thead>
+          <tbody>
+            <tr th:each="al : ${pipeline.slaAlerts()}">
+              <td th:text="${labels.stageLabel(al.stageCode(), al.stageLabel())}">Stage</td>
+              <td class="num"><span class="badge badge-danger" th:text="${al.candidateCount()}">0</span></td>
+              <td class="num" th:text="${(al.oldestWaitingMinutes() / 60) + labels.t('hourUnit')}">0h</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="sub-card" th:if="${!#lists.isEmpty(pipeline.dropOffs())}">
+        <h4 th:text="${labels.t('dropOffsTitle')}">Drop-Offs</h4>
+        <table>
+          <thead><tr><th th:text="${labels.t('colStage')}">Stage</th><th class="num" th:text="${labels.t('colRejected')}">Rejected</th><th class="num" th:text="${labels.t('colFailed')}">Failed</th><th class="num" th:text="${labels.t('colWithdrawn')}">Withdrawn</th></tr></thead>
+          <tbody>
+            <tr th:each="d : ${pipeline.dropOffs()}" th:if="${d.totalDropOff() > 0}">
+              <td th:text="${labels.stageLabel(d.stageCode(), d.stageLabel())}">Stage</td>
+              <td class="num" th:text="${d.rejectedCount()}">0</td>
+              <td class="num" th:text="${d.failedCount()}">0</td>
+              <td class="num" th:text="${d.withdrawnCount()}">0</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" th:if="${showPerformance}">
+    <h2 class="section-title" th:text="${labels.sectionTitle('performance')}">Performance</h2>
+    <table>
+      <thead>
+        <tr>
+          <th th:text="${labels.t('colMetric')}">Metric</th>
+          <th class="num" th:text="${labels.t('colValue')}">Value</th>
+          <th class="num" th:text="${labels.t('colTarget')}">Target</th>
+          <th class="num" th:text="${labels.t('status')}">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr th:each="m : ${performance.metrics()}">
+          <td th:text="${labels.metricLabel(m.code())}">Metric</td>
+          <td class="num" th:text="${m.value() != null ? m.value() + ' ' + labels.unitLabel(m.unit()) : '—'}">—</td>
+          <td class="num" th:text="${m.target() != null ? m.target() + ' ' + labels.unitLabel(m.unit()) : '—'}">—</td>
+          <td class="num">
+            <span class="badge"
+                  th:classappend="${m.achieved() == null ? 'badge-warn' : (m.achieved() ? 'badge-ok' : 'badge-warn')}"
+                  th:text="${labels.yesNo(m.achieved())}">—</span>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <p class="muted" style="margin: 8px 0 0 0;" th:if="${performance.recommendation() != null}" th:text="${performance.recommendation()}"></p>
+  </section>
+
+  <section class="section" th:if="${showQuality}">
+    <h2 class="section-title" th:text="${labels.sectionTitle('quality')}">Quality</h2>
+    <p style="margin: 0 0 8px 0;">
+      <strong th:text="${labels.t('tqiLabel') + ':'}">TQI:</strong>
+      <span th:text="${quality.talentQualityIndex() != null ? quality.talentQualityIndex() + ' / 100' : '—'}">—</span>
+    </p>
+    <div class="two-col">
+      <div class="sub-card">
+        <h4 th:text="${labels.t('qualityBySource')}">Sources</h4>
+        <table>
+          <thead><tr><th th:text="${labels.t('colSource')}">Source</th><th class="num" th:text="${labels.t('colApps')}">Apps</th><th class="num" th:text="${labels.t('colAvg')}">Avg</th><th class="num" th:text="${labels.t('convShort')}">Conv</th></tr></thead>
+          <tbody>
+            <tr th:each="s : ${quality.sources()}">
+              <td th:text="${labels.sourceLabel(s.code(), s.label())}">Source</td>
+              <td class="num" th:text="${s.candidateCount()}">0</td>
+              <td class="num" th:text="${s.averageQualityScore() != null ? s.averageQualityScore() : '—'}">—</td>
+              <td class="num" th:text="${s.conversionRate() != null ? s.conversionRate() + '%' : '—'}">—</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="sub-card">
+        <h4 th:text="${labels.t('scoreDistributions')}">Distributions</h4>
+        <table>
+          <thead><tr><th th:text="${labels.t('colRound')}">Round</th><th class="num" th:text="${labels.t('colCount')}">Count</th><th class="num" th:text="${labels.t('colAvg')}">Avg</th><th class="num" th:text="${labels.t('colPass')}">Pass</th></tr></thead>
+          <tbody>
+            <tr th:each="d : ${quality.scoreDistributions()}">
+              <td th:text="${labels.scoreTypeLabel(d.type())}">OVERALL</td>
+              <td class="num" th:text="${d.count()}">0</td>
+              <td class="num" th:text="${d.average() != null ? d.average() : '—'}">—</td>
+              <td class="num" th:text="${d.passRate() != null ? d.passRate() + '%' : '—'}">—</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" th:if="${showInsights}">
+    <h2 class="section-title" th:text="${labels.sectionTitle('insights')}">Insights</h2>
+    <div th:if="${!#lists.isEmpty(insights.skillGaps())}" style="margin-bottom: 10px;">
+      <table>
+        <thead>
+          <tr>
+            <th th:text="${labels.t('colSkill')}">Skill</th>
+            <th th:text="${labels.t('colRequired')}">Required</th>
+            <th style="width: 24%;" th:text="${labels.t('colGap')}">Gap</th>
+            <th class="num" th:text="${labels.t('colMatched')}">Matched</th>
+            <th class="num" th:text="${labels.t('colCoverage')}">Coverage</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr th:each="sg : ${insights.skillGaps()}">
+            <td th:text="${sg.skillName()}">Java</td>
+            <td th:text="${sg.required() ? labels.t('requiredLabel') : labels.t('optionalLabel')}">Required</td>
+            <td>
+              <div class="bar-track">
+                <div class="bar-fill gap" th:style="${'width:' + sg.gapPercent() + '%'}"></div>
+              </div>
+            </td>
+            <td class="num" th:text="${sg.matchedCandidates() + '/' + sg.totalCandidates()}">0/0</td>
+            <td class="num" th:text="${sg.coveragePercent() + '%'}">0%</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="two-col">
+      <div class="sub-card" th:if="${insights.proctoring() != null}">
+        <h4 th:text="${labels.t('proctoringTitle')}">Proctoring</h4>
+        <p class="muted" style="margin: 0;"
+           th:text="${labels.t('submissionsLabel') + ': ' + insights.proctoring().totalSubmissions() + ' · ' + labels.t('riskTripletLabel') + ': ' + insights.proctoring().lowRiskCount() + '/' + insights.proctoring().mediumRiskCount() + '/' + insights.proctoring().highRiskCount()}">Summary</p>
+      </div>
+      <div class="sub-card" th:if="${insights.aiInterviews() != null}">
+        <h4 th:text="${labels.t('aiInterviewTitle')}">AI Interview</h4>
+        <p class="muted" style="margin: 0;"
+           th:text="${labels.t('completedLabel') + ': ' + insights.aiInterviews().completedSessions() + '/' + insights.aiInterviews().totalSessions() + ' · ' + labels.t('passedLabel') + ': ' + insights.aiInterviews().passedCount() + ' · ' + labels.t('colAvg') + ': ' + (insights.aiInterviews().averageScore() != null ? insights.aiInterviews().averageScore() : '—')}">Summary</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" th:if="${showCandidates}">
+    <h2 class="section-title" th:text="${labels.sectionTitle('candidates')}">Candidates</h2>
+    <table>
+      <thead>
+        <tr>
+          <th th:text="${labels.t('colId')}">ID</th>
+          <th th:text="${labels.t('colCandidate')}">Candidate</th>
+          <th th:text="${labels.t('colEmail')}">Email</th>
+          <th th:text="${labels.t('colStage')}">Stage</th>
+          <th class="num" th:text="${labels.t('colScore')}">Score</th>
+          <th class="num" th:text="${labels.t('colWaitHours')}">Wait</th>
+          <th class="num" th:text="${labels.t('colSla')}">SLA</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr th:each="c : ${candidates}">
+          <td th:text="${'#' + c.applicationId()}">#1</td>
+          <td th:text="${c.candidateName()}">Candidate</td>
+          <td th:text="${c.candidateEmail()}">Masked</td>
+          <td th:text="${c.currentStatus()}">Stage</td>
+          <td class="num" th:text="${c.overallScore() != null ? c.overallScore() : '—'}">—</td>
+          <td class="num" th:text="${c.waitingHours() + labels.t('hourUnit')}">0h</td>
+          <td class="num">
+            <span class="badge"
+                  th:classappend="${c.slaOverdue() ? 'badge-danger' : 'badge-ok'}"
+                  th:text="${c.slaOverdue() ? labels.t('slaOverdue') : labels.t('slaOk')}">OK</span>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+</body>
+</html>

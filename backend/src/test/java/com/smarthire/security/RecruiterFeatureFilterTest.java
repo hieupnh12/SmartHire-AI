@@ -127,6 +127,36 @@ class RecruiterFeatureFilterTest {
         verify(filterChain).doFilter(request, response);
     }
 
+    @Test
+    void recruiterWithAnalyticsViewCanExportWithoutEditPermission() throws Exception {
+        authenticate("ROLE_RECRUITER");
+        when(rolePermissionService.hasAction("RECRUITER", RecruiterFeature.ANALYTICS, "VIEW")).thenReturn(true);
+        RecruiterFeatureFilter filter = new RecruiterFeatureFilter(rolePermissionService, objectMapper);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/analytics/recruiter/export");
+        request.setServletPath("/api/v1/analytics/recruiter/export");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, filterChain);
+
+        assertEquals(200, response.getStatus());
+        verify(filterChain).doFilter(request, response);
+    }
+
+    @Test
+    void recruiterWithoutAnalyticsViewCannotExport() throws Exception {
+        authenticate("ROLE_RECRUITER");
+        when(rolePermissionService.hasAction("RECRUITER", RecruiterFeature.ANALYTICS, "VIEW")).thenReturn(false);
+        RecruiterFeatureFilter filter = new RecruiterFeatureFilter(rolePermissionService, objectMapper);
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/analytics/recruiter/export");
+        request.setServletPath("/api/v1/analytics/recruiter/export");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, filterChain);
+
+        assertEquals(403, response.getStatus());
+        verifyNoInteractions(filterChain);
+    }
+
     private static void authenticate(String... roles) {
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(

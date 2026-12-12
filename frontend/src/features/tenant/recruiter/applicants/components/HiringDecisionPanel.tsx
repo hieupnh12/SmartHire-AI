@@ -33,7 +33,7 @@ export function HiringDecisionPanel({ detail, onChanged }: { detail: Application
     onError: (error) => toast.error(getApiErrorMessage(error)),
   });
 
-  const canDecide = DECIDABLE.has(detail.status) && !detail.archived;
+  const canDecide = (Boolean(detail.canOffer) || DECIDABLE.has(detail.status)) && !detail.archived;
   const rows = history.data ?? [];
   if (!canDecide && rows.length === 0) return null;
 

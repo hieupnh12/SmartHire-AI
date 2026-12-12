@@ -30,8 +30,17 @@ export type RecruitmentStageCode =
   | "SCREENING"
   | "ASSESSMENT"
   | "INTERVIEW"
+  | "HUMAN_INTERVIEW"
   | "OFFER"
   | "HIRED";
+
+export type WorkflowStepView = {
+  stageCode: RecruitmentStageCode;
+  status: string;
+  name: string;
+  sortOrder: number;
+  terminal: boolean;
+};
 
 export type StageView = {
   id: number;

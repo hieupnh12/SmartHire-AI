@@ -38,6 +38,9 @@ import com.smarthire.tenant.job.dto.JobModels.StagesRequest;
 import com.smarthire.tenant.job.mapper.JobMapper;
 import com.smarthire.tenant.job.screening.JobScreeningConfigService;
 import com.smarthire.tenant.company.service.CompanyDirectoryService;
+import com.smarthire.tenant.company.service.TenantRecruitmentPolicyService;
+import com.smarthire.tenant.workflow.service.RecruitmentWorkflowService;
+import com.smarthire.tenant.workflow.service.StageCatalogRules;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -63,14 +66,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class JobService {
     private static final Logger log = LoggerFactory.getLogger(JobService.class);
-    private static List<StageItem> defaultCatalogStages() {
-        List<StageItem> items = new ArrayList<>();
-        int order = 0;
-        for (RecruitmentStageCode code : RecruitmentStageCode.catalogOrder()) {
-            items.add(new StageItem(code.name(), order++, true));
-        }
-        return items;
-    }
 
     private final JobRepository jobs;
     private final JobSkillRepository jobSkills;
@@ -126,6 +121,12 @@ public class JobService {
 
     private org.springframework.beans.factory.ObjectProvider<JobAlertService> jobAlerts;
     private com.smarthire.tenant.knowledge.service.JobKnowledgeService jobKnowledgeService;
+    private TenantRecruitmentPolicyService recruitmentPolicy;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setRecruitmentPolicy(TenantRecruitmentPolicyService recruitmentPolicy) {
+        this.recruitmentPolicy = recruitmentPolicy;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired
     public void setJobAlerts(org.springframework.beans.factory.ObjectProvider<JobAlertService> jobAlerts) {
@@ -198,7 +199,8 @@ public class JobService {
             // Resolve currentUserRole: null means admin (always full access)
             AssignmentRole roleEnum = jobAccess.currentRole(id);
             String currentUserRole = roleEnum == null ? null : roleEnum.name();
-            boolean canEditWorkflow = jobAccess.isAdmin() || roleEnum == AssignmentRole.OWNER;
+            boolean overrideAllowed = recruitmentPolicy == null || recruitmentPolicy.isJobOverrideAllowed();
+            boolean canEditWorkflow = overrideAllowed && (jobAccess.isAdmin() || roleEnum == AssignmentRole.OWNER);
             boolean canEdit = jobAccess.canEditJob(id);
             boolean canManage = jobAccess.canManagePermissions(id);
             return mapper.detail(job, skillViews(id), stageViews(id), applications.countByJob_Id(id),
@@ -280,8 +282,11 @@ public class JobService {
         if (request.skills() != null && !request.skills().isEmpty()) {
             replaceSkillsInternal(job, request.skills());
         }
-        replaceStagesInternal(job, stagesOrDefault(request.stages()));
-        screening.saveForJob(job, request.cvScreening(), request.gateScreening());
+        List<StageItem> initialStages = stagesOrDefault(request.stages());
+        replaceStagesInternal(job, initialStages);
+        jobs.save(job);
+        screening.saveForJob(job, request.cvScreening(), request.gateScreening(), initialStages);
+        screening.syncGateWeightsForStages(job, initialStages);
         syncJobKnowledgeQuietly(job);
         return get(job.getId());
     }
@@ -295,13 +300,28 @@ public class JobService {
         }
         apply(job, request);
         if (request.skills() != null) replaceSkillsInternal(job, request.skills());
+        List<StageItem> currentStages = stages.findByJob_IdOrderBySortOrderAsc(job.getId()).stream()
+                .map(s -> new StageItem(s.getStageCode(), s.getSortOrder(), s.isActive()))
+                .toList();
+        List<StageItem> activeStages = currentStages;
         if (request.stages() != null) {
-            // Only OWNER (or admin) may reconfigure recruitment stages.
-            jobAccess.requireOwner(id);
-            replaceStagesInternal(job, request.stages());
+            List<StageItem> requestedNormalized = StageCatalogRules.validateAndNormalize(request.stages());
+            List<StageItem> existingNormalized = StageCatalogRules.normalizeWithFallback(currentStages);
+            if (!existingNormalized.equals(requestedNormalized)) {
+                // Only OWNER (or admin) may reconfigure recruitment stages when tenant allows job override.
+                jobAccess.requireOwner(id);
+                if (recruitmentPolicy != null && !recruitmentPolicy.isJobOverrideAllowed()) {
+                    throw new BusinessException(
+                            "Công ty không cho phép chỉnh sửa quy trình tuyển dụng riêng cho từng vị trí",
+                            HttpStatus.CONFLICT,
+                            "JOB_STAGE_OVERRIDE_DISABLED");
+                }
+                activeStages = replaceStagesInternal(job, requestedNormalized);
+            }
         }
         jobs.save(job);
-        screening.saveForJob(job, request.cvScreening(), request.gateScreening());
+        screening.saveForJob(job, request.cvScreening(), request.gateScreening(), activeStages);
+        screening.syncGateWeightsForStages(job, activeStages);
         if (job.getStatus() == JobStatus.PUBLISHED) {
             scheduleJobExpiry(job);
         }
@@ -356,6 +376,10 @@ public class JobService {
                 .toList());
         copyStagesFromJob(source, copy);
         screening.copyTo(copy, screeningConfigs.findById(id).orElse(null));
+        List<StageItem> clonedStages = stages.findByJob_IdOrderBySortOrderAsc(copy.getId()).stream()
+                .map(s -> new StageItem(s.getStageCode(), s.getSortOrder(), s.isActive()))
+                .toList();
+        screening.syncGateWeightsForStages(copy, clonedStages);
         syncJobKnowledgeQuietly(copy);
         return get(copy.getId());
     }
@@ -493,8 +517,16 @@ public class JobService {
     public List<StageView> replaceStages(long jobId, StagesRequest request) {
         // Only OWNER (or admin) may replace the full stage configuration.
         jobAccess.requireOwner(jobId);
+        if (recruitmentPolicy != null && !recruitmentPolicy.isJobOverrideAllowed()) {
+            throw new BusinessException(
+                    "Công ty không cho phép chỉnh sửa quy trình tuyển dụng riêng cho từng vị trí",
+                    HttpStatus.CONFLICT,
+                    "JOB_STAGE_OVERRIDE_DISABLED");
+        }
         Job job = managed(jobId);
-        replaceStagesInternal(job, request.stages());
+        List<StageItem> normalized = replaceStagesInternal(job, request.stages());
+        jobs.save(job);
+        screening.syncGateWeightsForStages(job, normalized);
         return stageViews(jobId);
     }
 
@@ -606,19 +638,19 @@ public class JobService {
         jobSkills.saveAll(unique.values());
     }
 
-    private void replaceStagesInternal(Job job, List<StageItem> items) {
+    private List<StageItem> replaceStagesInternal(Job job, List<StageItem> items) {
         ensureCatalogStages(job);
-        Map<String, StageItem> requested = validateStageConfig(items);
+        List<StageItem> normalized = StageCatalogRules.validateAndNormalize(items);
         Map<String, RecruitmentStage> existing = stages.findByJob_IdOrderBySortOrderAsc(job.getId()).stream()
                 .collect(Collectors.toMap(
                         row -> row.getStageCode().trim().toUpperCase(Locale.ROOT),
                         Function.identity(),
                         (left, right) -> left,
                         LinkedHashMap::new));
-        for (RecruitmentStageCode code : RecruitmentStageCode.catalogOrder()) {
-            StageItem item = requested.get(code.name());
+        for (StageItem item : normalized) {
+            RecruitmentStageCode code = RecruitmentStageCode.fromCode(item.stageCode()).orElseThrow();
             RecruitmentStage stage = existing.get(code.name());
-            if (stage == null || item == null) {
+            if (stage == null) {
                 throw new BusinessException(
                         "Missing recruitment stage " + code.name(),
                         HttpStatus.UNPROCESSABLE_ENTITY,
@@ -630,7 +662,10 @@ public class JobService {
                         HttpStatus.UNPROCESSABLE_ENTITY,
                         "STAGE_LOCKED");
             }
-            if (!item.active() && stage.isActive() && applications.countByStage_Id(stage.getId()) > 0) {
+            ApplicationStatus mappedStatus = RecruitmentWorkflowService.statusForStage(code);
+            boolean hasApplicants = applications.countByStage_Id(stage.getId()) > 0
+                    || (mappedStatus != null && applications.countByJob_IdAndStatusAndArchivedAtIsNull(job.getId(), mappedStatus) > 0);
+            if (!item.active() && stage.isActive() && hasApplicants) {
                 throw new BusinessException(
                         "Cannot hide a stage that still has applicants",
                         HttpStatus.CONFLICT,
@@ -641,8 +676,11 @@ public class JobService {
             stage.setName(code.defaultName());
             stage.setTerminal(code.terminal());
             stages.save(stage);
+            if (code == RecruitmentStageCode.INTERVIEW) {
+                job.setAiInterviewEnabled(item.active());
+            }
         }
-        validateStageOrder(job.getId());
+        return normalized;
     }
 
     private void ensureCatalogStages(Job job) {
@@ -652,17 +690,23 @@ public class JobService {
                         row -> row.getStageCode().trim().toUpperCase(Locale.ROOT),
                         Function.identity(),
                         (left, right) -> left));
-        int order = 0;
-        for (RecruitmentStageCode code : RecruitmentStageCode.catalogOrder()) {
+        List<StageItem> defaults = recruitmentPolicy != null
+                ? recruitmentPolicy.getPolicy().stages()
+                : StageCatalogRules.defaultCatalog();
+        Map<String, StageItem> defaultByCode = defaults.stream()
+                .collect(Collectors.toMap(StageItem::stageCode, Function.identity(), (a, b) -> a));
+        for (StageItem def : defaults) {
+            RecruitmentStageCode code = RecruitmentStageCode.fromCode(def.stageCode()).orElse(null);
+            if (code == null) continue;
             RecruitmentStage stage = byCode.get(code.name());
             if (stage == null) {
                 stage = new RecruitmentStage();
                 stage.setJob(job);
                 stage.setStageCode(code.name());
                 stage.setName(code.defaultName());
-                stage.setSortOrder(order);
+                stage.setSortOrder(def.sortOrder());
                 stage.setTerminal(code.terminal());
-                stage.setActive(true);
+                stage.setActive(def.active());
                 stages.save(stage);
             } else {
                 stage.setStageCode(code.name());
@@ -670,14 +714,28 @@ public class JobService {
                     stage.setName(code.defaultName());
                 }
                 stage.setTerminal(code.terminal());
+                if (code.locked()) {
+                    stage.setActive(true);
+                }
                 stages.save(stage);
             }
-            order++;
         }
+        // Keep existing relative order if any stage was missing; ensure defaults are respected if needed.
+        defaultByCode.size();
     }
 
     private void copyStagesFromJob(Job source, Job target) {
         ensureCatalogStages(target);
+        if (recruitmentPolicy != null && !recruitmentPolicy.isJobOverrideAllowed()) {
+            stages.findByJob_IdOrderBySortOrderAsc(target.getId()).stream()
+                    .filter(s -> RecruitmentStageCode.INTERVIEW.name().equalsIgnoreCase(s.getStageCode()))
+                    .findFirst()
+                    .ifPresent(s -> {
+                        target.setAiInterviewEnabled(s.isActive());
+                        jobs.save(target);
+                    });
+            return;
+        }
         Map<String, RecruitmentStage> targetByCode = stages.findByJob_IdOrderBySortOrderAsc(target.getId()).stream()
                 .collect(Collectors.toMap(
                         row -> row.getStageCode().trim().toUpperCase(Locale.ROOT),
@@ -691,55 +749,10 @@ public class JobService {
             dst.setName(src.getName());
             dst.setTerminal(src.isTerminal());
             stages.save(dst);
-        }
-    }
-
-    private Map<String, StageItem> validateStageConfig(List<StageItem> items) {
-        if (items == null || items.isEmpty()) {
-            throw new BusinessException("Stages are required", HttpStatus.UNPROCESSABLE_ENTITY, "STAGES_REQUIRED");
-        }
-        Map<String, StageItem> map = new LinkedHashMap<>();
-        for (StageItem item : items) {
-            RecruitmentStageCode code = RecruitmentStageCode.fromCode(item.stageCode())
-                    .orElseThrow(() -> new BusinessException(
-                            "Unknown stage code: " + item.stageCode(),
-                            HttpStatus.UNPROCESSABLE_ENTITY,
-                            "STAGE_UNKNOWN"));
-            map.put(code.name(), new StageItem(code.name(), item.sortOrder(), item.active()));
-        }
-        if (map.size() != RecruitmentStageCode.catalogOrder().size()) {
-            throw new BusinessException(
-                    "All catalog stages must be present",
-                    HttpStatus.UNPROCESSABLE_ENTITY,
-                    "STAGE_CATALOG_INCOMPLETE");
-        }
-        return map;
-    }
-
-    private void validateStageOrder(long jobId) {
-        List<RecruitmentStage> ordered = stages.findByJob_IdOrderBySortOrderAsc(jobId);
-        if (ordered.isEmpty()) return;
-        int minOrder = ordered.stream().mapToInt(RecruitmentStage::getSortOrder).min().orElse(0);
-        int maxOrder = ordered.stream().mapToInt(RecruitmentStage::getSortOrder).max().orElse(0);
-        RecruitmentStage applied = ordered.stream()
-                .filter(row -> RecruitmentStageCode.APPLIED.name().equalsIgnoreCase(row.getStageCode()))
-                .findFirst()
-                .orElse(null);
-        RecruitmentStage hired = ordered.stream()
-                .filter(row -> RecruitmentStageCode.HIRED.name().equalsIgnoreCase(row.getStageCode()))
-                .findFirst()
-                .orElse(null);
-        if (applied == null || applied.getSortOrder() != minOrder) {
-            throw new BusinessException(
-                    "Applied must remain the first stage",
-                    HttpStatus.UNPROCESSABLE_ENTITY,
-                    "STAGE_ORDER_INVALID");
-        }
-        if (hired == null || hired.getSortOrder() != maxOrder) {
-            throw new BusinessException(
-                    "Hired must remain the last stage",
-                    HttpStatus.UNPROCESSABLE_ENTITY,
-                    "STAGE_ORDER_INVALID");
+            if (RecruitmentStageCode.INTERVIEW.name().equalsIgnoreCase(src.getStageCode())) {
+                target.setAiInterviewEnabled(src.isActive());
+                jobs.save(target);
+            }
         }
     }
 
@@ -760,7 +773,15 @@ public class JobService {
     }
 
     private List<StageItem> stagesOrDefault(List<StageItem> items) {
-        return items == null || items.isEmpty() ? defaultCatalogStages() : items;
+        if (recruitmentPolicy != null && !recruitmentPolicy.isJobOverrideAllowed()) {
+            return recruitmentPolicy.getPolicy().stages();
+        }
+        if (items != null && !items.isEmpty()) {
+            return items;
+        }
+        return recruitmentPolicy != null
+                ? recruitmentPolicy.getPolicy().stages()
+                : StageCatalogRules.defaultCatalog();
     }
 
     private List<JobSkillView> skillViews(long jobId) {
@@ -812,9 +833,10 @@ public class JobService {
             long[] funnel = values.computeIfAbsent(jobId, ignored -> new long[5]);
             if (status != ApplicationStatus.NEW) funnel[0] += count;
             if (status == ApplicationStatus.ASSESSMENT || status == ApplicationStatus.INTERVIEW
+                    || status == ApplicationStatus.HUMAN_INTERVIEW
                     || status == ApplicationStatus.OFFER || status == ApplicationStatus.HIRED) funnel[1] += count;
             if (status == ApplicationStatus.ASSESSMENT) funnel[2] += count;
-            if (status == ApplicationStatus.INTERVIEW) funnel[3] += count;
+            if (status == ApplicationStatus.INTERVIEW || status == ApplicationStatus.HUMAN_INTERVIEW) funnel[3] += count;
             if (status == ApplicationStatus.HIRED) funnel[4] += count;
         }
         Map<Long, FunnelSummary> result = new HashMap<>();
