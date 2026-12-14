@@ -386,6 +386,18 @@ public class InterviewConversationService {
         return audioBytes;
     }
 
+    public byte[] previewSpeech(String text, String language) {
+        if (!access.staff()) {
+            throw new BusinessException("Staff access required", HttpStatus.FORBIDDEN, "AI_INTERVIEW_FORBIDDEN");
+        }
+        String clean = cleanDialogueText(text == null ? "" : text.trim());
+        if (clean.isBlank() || clean.length() > 1500) {
+            throw new BusinessException("Nội dung test giọng đọc phải từ 1 đến 1500 ký tự", HttpStatus.BAD_REQUEST,
+                    "INVALID_SPEECH_TEXT");
+        }
+        return ai.speech(clean, language == null || language.isBlank() ? "Vietnamese" : language.trim());
+    }
+
     public static boolean isRepeatRequest(String text) {
         if (text == null || text.isBlank()) return false;
         String normalized = text.toLowerCase().trim();

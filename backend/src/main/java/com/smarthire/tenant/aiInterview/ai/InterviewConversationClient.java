@@ -427,7 +427,9 @@ public class InterviewConversationClient {
         var config = configs.resolveConfig("INTERVIEW_TTS");
         requireNativeSpeech(config);
         String textToSpeak = (content == null || content.isBlank()) ? "" : content.trim();
-        var body = request(ttsInstruction(language), List.of(new Message("USER", textToSpeak)));
+        boolean dedicatedTts = config.modelName() != null && config.modelName().toLowerCase(java.util.Locale.ROOT).contains("-tts");
+        // Dedicated Gemini TTS models (*-tts) reject systemInstruction with HTTP 400.
+        var body = request(dedicatedTts ? null : ttsInstruction(language), List.of(new Message("USER", textToSpeak)));
         var generation = body.putObject("generationConfig"); generation.putArray("responseModalities").add("AUDIO");
         generation.putObject("speechConfig").putObject("voiceConfig").putObject("prebuiltVoiceConfig").put("voiceName", "Kore");
         var response = generate(config, config.modelName(), body);

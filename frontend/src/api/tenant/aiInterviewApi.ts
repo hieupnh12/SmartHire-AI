@@ -31,6 +31,8 @@ export const aiInterviewApi = {
   config: (jobId: number) => api.get<ApiResponse<AiInterviewConfig>>(`/jobs/${jobId}/ai-interview-config`).then(r => r.data.data),
   saveConfig: (jobId: number, body: AiInterviewConfig) => api.put<ApiResponse<AiInterviewConfig>>(`/jobs/${jobId}/ai-interview-config`, body).then(r => r.data.data),
   suggestRoadmap: (jobId: number, body: AiInterviewConfig) => api.post<ApiResponse<AiInterviewConfig>>(`/jobs/${jobId}/ai-interview-config/suggest-roadmap`, body).then(r => r.data.data),
+  speechPreview: (body: { text: string; language?: string }) =>
+    api.post<Blob>("/ai-interviews/speech-preview", body, { responseType: "blob", timeout: 45_000 }).then((r) => r.data),
   list: (params: ListParams = {}) =>
     api.get<ApiResponse<AiInterviewPage>>("/ai-interviews", { params }).then((r) => r.data.data),
   // Backend has no jobId filter yet, so pages are scanned and filtered client-side.

@@ -145,7 +145,7 @@ export function InterviewEvaluationPage() {
     queryKey: ["human-interviews", "detail", interviewId],
     queryFn: () => humanInterviewApi.get(interviewId),
     enabled: interviewId > 0,
-    refetchInterval: 15_000,
+    refetchInterval: 5_000,
   });
 
   const interview = interviewQuery.data;

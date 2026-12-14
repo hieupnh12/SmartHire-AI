@@ -390,6 +390,20 @@ public class InterviewService {
         }
     }
 
+    @Transactional(readOnly = true)
+    public com.smarthire.common.storage.SignedVideoUploadResponse recordingUploadSignature(long id) {
+        load(id, true);
+        if (storage == null) {
+            throw new BusinessException("Dịch vụ lưu trữ video chưa được cấu hình", HttpStatus.SERVICE_UNAVAILABLE,
+                    "INTERVIEW_RECORDING_STORAGE");
+        }
+        try {
+            return storage.createSignedVideoUpload(TenantContext.getCurrentTenant(), "human-interviews", id);
+        } catch (IllegalStateException ex) {
+            throw new BusinessException(ex.getMessage(), HttpStatus.SERVICE_UNAVAILABLE, "INTERVIEW_RECORDING_STORAGE");
+        }
+    }
+
     @Transactional
     public InterviewView uploadRecording(long id, org.springframework.web.multipart.MultipartFile file, String source) {
         if (file == null || file.isEmpty() || file.getSize() > 500L * 1024 * 1024) {

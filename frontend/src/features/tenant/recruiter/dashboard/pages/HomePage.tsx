@@ -408,7 +408,7 @@ export function HomePage() {
           }),
     placeholderData: keepPreviousData,
     enabled: !!token && !!user,
-    refetchInterval: 15_000,
+    refetchInterval: 5_000,
   });
   const allJobsQuery = useQuery({
     queryKey: [
@@ -432,11 +432,11 @@ export function HomePage() {
           }),
     placeholderData: keepPreviousData,
     enabled: !!token && !!user && canViewAll,
-    refetchInterval: 15_000,
+    refetchInterval: 5_000,
   });
   const jobsQuery = activeScope === "all" ? allJobsQuery : myJobsQuery;
-  const summaryQuery = useQuery({ queryKey: ["recruiter-dashboard", "summary"], queryFn: dashboardApi.summary, enabled: !!token, refetchInterval: 15_000 });
-  const actionItemsQuery = useQuery({ queryKey: ["recruiter-dashboard", "action-items"], queryFn: dashboardApi.actionItems, enabled: !!token, refetchInterval: 15_000 });
+  const summaryQuery = useQuery({ queryKey: ["recruiter-dashboard", "summary"], queryFn: dashboardApi.summary, enabled: !!token, refetchInterval: 5_000 });
+  const actionItemsQuery = useQuery({ queryKey: ["recruiter-dashboard", "action-items"], queryFn: dashboardApi.actionItems, enabled: !!token, refetchInterval: 5_000 });
   const newApplicantsQuery = useQuery({
     queryKey: ["recruiter-dashboard", "new-applicants"],
     queryFn: async () => {

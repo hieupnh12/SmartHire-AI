@@ -97,13 +97,7 @@ export function CvDetailPage() {
     queryKey: queryKeys.cvs.detail(cvId ?? 0),
     queryFn: () => cvApi.get(cvId!),
     enabled: cvId !== null,
-    refetchInterval: (q) => {
-      const status = q.state.data?.data?.status;
-      const ghStatus = q.state.data?.data?.githubAnalysis?.status;
-      const cvBusy = status === "UPLOADED" || status === "PARSING" || status === "PARSED" || status === "EXTRACTING" || status === "ANALYZING";
-      const ghBusy = ghStatus === "PENDING" || ghStatus === "PROCESSING";
-      return cvBusy || ghBusy ? 4_000 : false;
-    },
+    refetchInterval: 5_000,
   });
 
   const jobQuery = useQuery({

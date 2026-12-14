@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowRight,
@@ -20,7 +20,6 @@ import { getTenantIdFromWindow } from "@/lib/tenant";
 import { LoadingState, Skeleton } from "@/components/ux/Skeleton";
 import { keepPreviousForScope, TableRefreshBar } from "@/components/ux/TableRefresh";
 import { cn } from "@/lib/utils";
-import { closeSocketSafely, createRankingSocket } from "@/lib/ws";
 import { getRankingPreview, PREVIEW_JOB_ID } from "../data/rankingPreview";
 import { applicationStatusLabel, button, getRankingLabel, scoreText } from "../components/rankingUi";
 import { useRankingStore } from "../stores/useRankingStore";
@@ -635,7 +634,6 @@ export function RankingPage() {
   const { id } = useParams<{ id: string }>();
   const token = useAuthStore((store) => store.accessToken);
   const tenantKey = getTenantIdFromWindow() ?? "";
-  const client = useQueryClient();
   const jobId = Number(id);
   const validJobId = Number.isInteger(jobId) && jobId > 0;
   const pageSize = state.pageSize;
@@ -656,9 +654,9 @@ export function RankingPage() {
     queryFn: () => matchingApi.rankings(jobId, rankingQuery),
     enabled: validJobId && jobId !== PREVIEW_JOB_ID && !!token,
     placeholderData: keepPreviousForScope(jobId, 2),
-    staleTime: 5 * 60 * 1000,
-    refetchInterval: 30_000,
-    refetchOnWindowFocus: false,
+    staleTime: 5_000,
+    refetchInterval: 5_000,
+    refetchOnWindowFocus: true,
   });
   const previewRows = previewRanking.rows.filter((row) => !terminal.has(row.status));
   const previewBoard: RankingPageType = {
@@ -681,20 +679,6 @@ export function RankingPage() {
   useEffect(() => {
     if (validJobId && state.jobId !== jobId) state.setJob(jobId);
   }, [jobId, state, validJobId]);
-
-  useEffect(() => {
-    if (!token || isPreview) return;
-    let socket: WebSocket | null = null;
-    const connectTimer = window.setTimeout(() => {
-      socket = createRankingSocket(token, (event) => {
-        if (event.jobId === jobId) void client.invalidateQueries({ queryKey: ["rankings", tenantKey, jobId] });
-      });
-    }, 50);
-    return () => {
-      window.clearTimeout(connectTimer);
-      closeSocketSafely(socket);
-    };
-  }, [client, isPreview, jobId, tenantKey, token]);
 
   const cohorts = board?.cohorts ?? [];
   const filtered = board?.rows ?? [];

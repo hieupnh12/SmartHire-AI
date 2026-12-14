@@ -62,6 +62,13 @@ public class InterviewController {
         service.removeRoomPeer(id, peerId);
         return ApiResponse.ok(null);
     }
+    @PostMapping("/{id}/recording/upload-signature")
+    @Operation(summary = "Issue a short-lived signed Cloudinary upload signature for an interview recording")
+    public ApiResponse<com.smarthire.common.storage.SignedVideoUploadResponse> recordingUploadSignature(
+            @PathVariable long id) {
+        return ApiResponse.ok(service.recordingUploadSignature(id));
+    }
+
     @PostMapping(value = "/{id}/recording", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Upload a video recording for an interview")
     public ApiResponse<InterviewView> uploadRecording(

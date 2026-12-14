@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, Mic, MicOff, Send, Square, Volume2, VolumeX, Sparkles, Keyboard, Zap, RotateCcw } from "lucide-react";
+import { Bot, Mic, Send, Square, Volume2, VolumeX, Sparkles, Keyboard, Zap, RotateCcw } from "lucide-react";
 import { z } from "zod";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ux/Button";
@@ -96,11 +96,16 @@ export function ConversationRoom({ id, active, disabled, voiceEnabled, recording
   const playbackRequest = useRef(0);
   const lastRead = useRef<string | null>(null);
   const submitRecording = useRef(false);
+  const ignoreVoiceUntilStart = useRef(false);
   const [voiceSubmission, setVoiceSubmission] = useState<string | null>(null);
 
   const voice = useConversationVoice(
     id,
     text => {
+      if (ignoreVoiceUntilStart.current) {
+        setLiveTranscript("");
+        return;
+      }
       setLiveTranscript("");
       const base = baseDraftRef.current.trim();
       const content = base ? `${base} ${text}` : text;
@@ -117,6 +122,7 @@ export function ConversationRoom({ id, active, disabled, voiceEnabled, recording
     {
       language: session.data?.language,
       onInterim: interim => {
+        if (ignoreVoiceUntilStart.current) return;
         setLiveTranscript(interim);
         const base = baseDraftRef.current.trim();
         const preview = base ? `${base} ${interim}` : interim;
@@ -130,6 +136,7 @@ export function ConversationRoom({ id, active, disabled, voiceEnabled, recording
       client.setQueryData(key, updated);
     },
     onFallbackToLegacy: () => {
+      ignoreVoiceUntilStart.current = false;
       submitRecording.current = false;
       baseDraftRef.current = draft.trim();
       setLiveTranscript("");
@@ -152,8 +159,13 @@ export function ConversationRoom({ id, active, disabled, voiceEnabled, recording
       return interviewConversationApi.turn(id, request.requestId, content, abort.current.signal, text => setPartial(previous => previous + text));
     },
     onSuccess: (value: Conversation) => {
+      ignoreVoiceUntilStart.current = true;
+      baseDraftRef.current = "";
+      submitRecording.current = false;
+      setLiveTranscript("");
+      setVoiceSubmission(null);
       client.setQueryData(key, value); reset({ content: "" }); setPartial(""); setError(null);
-      try { sessionStorage.removeItem(draftStorageKey); } catch {}
+      try { sessionStorage.removeItem(draftStorageKey); } catch { }
       if (recordingEnabled && voice.blob) {
         const message = value.messages.find(item => item.requestId === pendingRequest.current?.requestId);
         if (message) { const recording = { messageId: message.id, audio: voice.blob }; setPendingRecording(recording); upload.mutate(recording); }
@@ -168,13 +180,11 @@ export function ConversationRoom({ id, active, disabled, voiceEnabled, recording
     },
   });
 
-  const isLiveActive = liveVoice.state !== "idle";
-  const busy = send.isPending || upload.isPending || voice.status !== "idle" || isLiveActive;
+  const busy = send.isPending || upload.isPending || voice.status !== "idle";
   useEffect(() => { onActivity(busy || !!pendingRecording, !!draft.trim()); }, [busy, pendingRecording, draft, onActivity]);
   useEffect(() => { bottom.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }, [session.data?.messages.length, partial]);
   useEffect(() => () => { playbackRequest.current++; abort.current?.abort(); audio.current?.pause(); window.speechSynthesis?.cancel(); if (audioUrl.current) URL.revokeObjectURL(audioUrl.current); }, []);
   useEffect(() => { if (disabled || voice.status !== "idle") { playbackRequest.current++; audio.current?.pause(); window.speechSynthesis?.cancel(); setSpeaking(null); setBrowserSpeech(false); } }, [disabled, voice.status]);
-  useEffect(() => { if (disabled && isLiveActive) { liveVoice.stop(); } }, [disabled, isLiveActive, liveVoice]);
 
   useEffect(() => {
     if (voice.status === "idle" && voice.error) submitRecording.current = false;
@@ -188,12 +198,12 @@ export function ConversationRoom({ id, active, disabled, voiceEnabled, recording
 
   useEffect(() => {
     const message = session.data?.messages.at(-1);
-    if (!active || disabled || !voiceEnabled || !autoPlayVoice || busy || isLiveActive || !message || message.role !== "ASSISTANT") return;
+    if (!active || disabled || !voiceEnabled || !autoPlayVoice || busy || !message || message.role !== "ASSISTANT") return;
     const identity = `${id}:${message.id}`;
     if (lastRead.current === identity) return;
     lastRead.current = identity;
     void play(message);
-  }, [id, session.data, active, disabled, voiceEnabled, autoPlayVoice, busy, isLiveActive]);
+  }, [id, session.data, active, disabled, voiceEnabled, autoPlayVoice, busy]);
 
   const autoSubmittedRef = useRef(false);
   const [autoSubmitting, setAutoSubmitting] = useState(false);
@@ -205,9 +215,6 @@ export function ConversationRoom({ id, active, disabled, voiceEnabled, recording
     // Stop mic immediately once dialogue is complete
     if (voice.status !== "idle") {
       voice.stop();
-    }
-    if (liveVoice.state !== "idle") {
-      liveVoice.stop();
     }
 
     // Auto-submit after AI finishes closing words (max 3.5s if speaking, or 1.2s if idle)
@@ -227,7 +234,7 @@ export function ConversationRoom({ id, active, disabled, voiceEnabled, recording
   function toggleAutoPlay() {
     setAutoPlayVoice(prev => {
       const next = !prev;
-      try { localStorage.setItem("smarthire_ai_interview_autoplay", String(next)); } catch {}
+      try { localStorage.setItem("smarthire_ai_interview_autoplay", String(next)); } catch { }
       if (!next) {
         stopPlayback();
       }
@@ -262,9 +269,11 @@ export function ConversationRoom({ id, active, disabled, voiceEnabled, recording
     stopPlayback();
     const current = (draft || liveTranscript || "").trim();
     if (current && !send.isPending) {
+      ignoreVoiceUntilStart.current = true;
       submitRecording.current = false;
+      baseDraftRef.current = "";
+      setLiveTranscript("");
       voice.stop();
-      setValue("content", current, { shouldDirty: true, shouldValidate: true });
       submit({ content: current });
     } else {
       submitRecording.current = true;
@@ -297,15 +306,17 @@ export function ConversationRoom({ id, active, disabled, voiceEnabled, recording
   const lastAutoStartedMsgRef = useRef<number | null>(null);
   useEffect(() => {
     const lastMessage = session.data?.messages.at(-1);
-    if (!active || disabled || !voiceEnabled || speaking !== null || busy || isLiveActive || send.isPending || voice.error || speechEngine === "cloud") return;
+    if (!active || disabled || !voiceEnabled || speaking !== null || busy || send.isPending || voice.error) return;
     if (!lastMessage || lastMessage.role !== "ASSISTANT" || session.data?.dialogueComplete) return;
     if (lastAutoStartedMsgRef.current === lastMessage.id) return;
     if (voice.status === "idle" && !draft.trim()) {
       const autoStartTimer = setTimeout(() => {
         if (speaking === null && voice.status === "idle" && !send.isPending) {
           lastAutoStartedMsgRef.current = lastMessage.id;
+          ignoreVoiceUntilStart.current = false;
           submitRecording.current = false;
           baseDraftRef.current = "";
+          setLiveTranscript("");
           void voice.start();
         }
       }, 700);
@@ -516,11 +527,10 @@ export function ConversationRoom({ id, active, disabled, voiceEnabled, recording
             <button
               type="button"
               onClick={toggleAutoPlay}
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium border transition-colors ${
-                autoPlayVoice
-                  ? "border-[var(--color-primary)] bg-[var(--color-primary-soft)] text-[var(--color-primary)]"
-                  : "border-[var(--color-border-default)] bg-[var(--color-surface-container-low)] text-[var(--color-on-surface-variant)]"
-              }`}
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium border transition-colors ${autoPlayVoice
+                ? "border-[var(--color-primary)] bg-[var(--color-primary-soft)] text-[var(--color-primary)]"
+                : "border-[var(--color-border-default)] bg-[var(--color-surface-container-low)] text-[var(--color-on-surface-variant)]"
+                }`}
               title={autoPlayVoice ? t("candidate.assess.interviews.conversation.autoPlayDisableTitle") : t("candidate.assess.interviews.conversation.autoPlayEnableTitle")}
             >
               {autoPlayVoice ? <Volume2 className="size-3.5" aria-hidden="true" /> : <VolumeX className="size-3.5" aria-hidden="true" />}
@@ -537,13 +547,12 @@ export function ConversationRoom({ id, active, disabled, voiceEnabled, recording
                 try {
                   localStorage.setItem("smarthire_ai_speech_engine", next);
                   localStorage.setItem("smarthire_ai_speech_engine_v2", "true");
-                } catch {}
+                } catch { }
               }}
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium border transition-colors cursor-pointer ${
-                speechEngine === "cloud"
-                  ? "border-blue-300 bg-blue-50 text-[#0066FF] dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300 shadow-2xs font-semibold"
-                  : "border-slate-300 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-              }`}
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium border transition-colors cursor-pointer ${speechEngine === "cloud"
+                ? "border-blue-300 bg-blue-50 text-[#0066FF] dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300 shadow-2xs font-semibold"
+                : "border-slate-300 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                }`}
               title={t("candidate.assess.interviews.conversation.speechEngineTitle")}
             >
               <Zap className="size-3.5" aria-hidden="true" />
@@ -586,225 +595,172 @@ export function ConversationRoom({ id, active, disabled, voiceEnabled, recording
 
       {/* VOICE-FIRST INTERVIEW CALL STAGE (NO TEXT BUBBLES) */}
       <div className="space-y-6">
-          <div className="flex flex-col items-center justify-center rounded-3xl border border-[var(--color-border-default)] bg-gradient-to-b from-[var(--color-surface-card)] via-[var(--color-surface-container-lowest)] to-[var(--color-surface-container-low)] p-8 sm:p-12 text-center shadow-sm">
-            {/* Visualizer Halo & Animated Waveform */}
-            <div className="relative mb-6 flex items-center justify-center">
-              <div
-                className={`size-32 sm:size-40 rounded-full flex items-center justify-center transition-all duration-500 ${
-                  speaking !== null || liveVoice.state === "speaking"
-                    ? "bg-blue-500/10 ring-8 ring-blue-500/25 shadow-xl shadow-blue-500/20 scale-105"
-                    : voice.status === "recording" || liveVoice.state === "listening"
-                    ? "bg-emerald-500/10 ring-8 ring-emerald-500/25 shadow-xl shadow-emerald-500/20 animate-pulse"
-                    : send.isPending || partial || liveVoice.state === "connecting"
+        <div className="flex flex-col items-center justify-center rounded-3xl border border-[var(--color-border-default)] bg-gradient-to-b from-[var(--color-surface-card)] via-[var(--color-surface-container-lowest)] to-[var(--color-surface-container-low)] p-8 sm:p-12 text-center shadow-sm">
+          {/* Visualizer Halo & Animated Waveform */}
+          <div className="relative mb-6 flex items-center justify-center">
+            <div
+              className={`size-32 sm:size-40 rounded-full flex items-center justify-center transition-all duration-500 ${speaking !== null
+                ? "bg-blue-500/10 ring-8 ring-blue-500/25 shadow-xl shadow-blue-500/20 scale-105"
+                : voice.status === "recording"
+                  ? "bg-emerald-500/10 ring-8 ring-emerald-500/25 shadow-xl shadow-emerald-500/20 animate-pulse"
+                  : send.isPending || partial
                     ? "bg-amber-500/10 ring-8 ring-amber-500/25 shadow-xl shadow-amber-500/20 animate-pulse"
                     : "bg-[var(--color-surface-container)] ring-4 ring-[var(--color-border-default)]"
                 }`}
-              >
-                {speaking !== null || liveVoice.state === "speaking" ? (
-                  /* Animated Waveform Equalizer when AI is speaking */
-                  <div className="flex items-center justify-center gap-1.5 h-12" aria-label={t("candidate.assess.interviews.conversation.waveformAria")}>
-                    <span className="w-2 h-6 bg-[var(--color-primary)] rounded-full animate-bounce [animation-delay:-0.3s]" />
-                    <span className="w-2 h-11 bg-[var(--color-primary)] rounded-full animate-bounce [animation-delay:-0.15s]" />
-                    <span className="w-2 h-8 bg-[var(--color-primary)] rounded-full animate-bounce [animation-delay:-0.4s]" />
-                    <span className="w-2 h-12 bg-[var(--color-primary)] rounded-full animate-bounce [animation-delay:-0.2s]" />
-                    <span className="w-2 h-7 bg-[var(--color-primary)] rounded-full animate-bounce [animation-delay:-0.35s]" />
-                  </div>
-                ) : voice.status === "recording" || liveVoice.state === "listening" ? (
-                  /* Pulsing mic when candidate is speaking */
-                  <Mic className="size-14 text-emerald-600 animate-pulse" aria-hidden="true" />
-                ) : send.isPending || partial || liveVoice.state === "connecting" ? (
-                  /* Thinking sparkles when AI is processing */
-                  <Sparkles className="size-14 text-amber-500 animate-spin" aria-hidden="true" />
-                ) : (
-                  /* Idle AI Persona icon */
-                  <Bot className="size-14 text-[var(--color-primary)]" aria-hidden="true" />
-                )}
-              </div>
-
-              {/* Status Badge */}
-              {(speaking !== null || liveVoice.state === "speaking") && (
-                <span className="absolute -bottom-2 inline-flex items-center gap-1 rounded-full bg-blue-600 px-3 py-0.5 text-[11px] font-semibold text-white shadow-md">
-                  <Volume2 className="size-3 animate-pulse" />
-                  {t("candidate.assess.interviews.conversation.badgeAiSpeaking")}
-                </span>
-              )}
-              {(voice.status === "recording" || liveVoice.state === "listening") && (
-                <span className="absolute -bottom-2 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-0.5 text-[11px] font-semibold text-white shadow-md animate-pulse">
-                  <Mic className="size-3" />
-                  {t("candidate.assess.interviews.conversation.badgeRecording")}
-                </span>
-              )}
-              {(send.isPending || partial || liveVoice.state === "connecting") && (
-                <span className="absolute -bottom-2 inline-flex items-center gap-1 rounded-full bg-amber-600 px-3 py-0.5 text-[11px] font-semibold text-white shadow-md">
-                  <Sparkles className="size-3 animate-spin" />
-                  {t("candidate.assess.interviews.conversation.badgeAiThinking")}
-                </span>
+            >
+              {speaking !== null ? (
+                /* Animated Waveform Equalizer when AI is speaking */
+                <div className="flex items-center justify-center gap-1.5 h-12" aria-label={t("candidate.assess.interviews.conversation.waveformAria")}>
+                  <span className="w-2 h-6 bg-[var(--color-primary)] rounded-full animate-bounce [animation-delay:-0.3s]" />
+                  <span className="w-2 h-11 bg-[var(--color-primary)] rounded-full animate-bounce [animation-delay:-0.15s]" />
+                  <span className="w-2 h-8 bg-[var(--color-primary)] rounded-full animate-bounce [animation-delay:-0.4s]" />
+                  <span className="w-2 h-12 bg-[var(--color-primary)] rounded-full animate-bounce [animation-delay:-0.2s]" />
+                  <span className="w-2 h-7 bg-[var(--color-primary)] rounded-full animate-bounce [animation-delay:-0.35s]" />
+                </div>
+              ) : voice.status === "recording" ? (
+                /* Pulsing mic when candidate is speaking */
+                <Mic className="size-14 text-emerald-600 animate-pulse" aria-hidden="true" />
+              ) : send.isPending || partial ? (
+                /* Thinking sparkles when AI is processing */
+                <Sparkles className="size-14 text-amber-500 animate-spin" aria-hidden="true" />
+              ) : (
+                /* Idle AI Persona icon */
+                <Bot className="size-14 text-[var(--color-primary)]" aria-hidden="true" />
               )}
             </div>
 
-            {/* Dynamic Status Text */}
-            <h3 className="text-lg font-bold text-[var(--color-on-surface)] sm:text-xl">
-              {speaking !== null || liveVoice.state === "speaking"
-                ? t("candidate.assess.interviews.conversation.statusHeadingAiSpeaking")
-                : voice.status === "recording" || liveVoice.state === "listening"
-                ? t("candidate.assess.interviews.conversation.statusHeadingRecording")
-                : send.isPending || partial || liveVoice.state === "connecting"
-                ? t("candidate.assess.interviews.conversation.statusHeadingThinking")
-                : session.data?.dialogueComplete
-                ? t("candidate.assess.interviews.conversation.statusHeadingComplete")
-                : t("candidate.assess.interviews.conversation.statusHeadingReady")}
-            </h3>
-            <p className="mt-1 max-w-md text-sm text-[var(--color-on-surface-variant)]">
-              {speaking !== null || liveVoice.state === "speaking"
-                ? t("candidate.assess.interviews.conversation.statusDescAiSpeaking")
-                : voice.status === "recording" || liveVoice.state === "listening"
-                ? t("candidate.assess.interviews.conversation.statusDescRecording")
-                : send.isPending || partial || liveVoice.state === "connecting"
-                ? t("candidate.assess.interviews.conversation.statusDescThinking")
-                : session.data?.dialogueComplete
-                ? (speaking !== null
-                    ? t("candidate.assess.interviews.conversation.statusDescCompleteSpeaking")
-                    : autoSubmitting
-                    ? t("candidate.assess.interviews.conversation.statusDescCompleteSubmitting")
-                    : t("candidate.assess.interviews.conversation.statusDescCompleteDefault"))
-                : t("candidate.assess.interviews.conversation.statusDescReady")}
-            </p>
-
-            {/* Natural Repetition Tip */}
-            <div className="mt-5 inline-flex max-w-lg items-center gap-2 rounded-2xl border border-blue-200/80 bg-blue-50/80 px-4 py-2.5 text-xs text-blue-800 shadow-sm dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300">
-              <Sparkles className="size-4 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-              <span>
-                {t("candidate.assess.interviews.conversation.repeatTipPrefix")}
-                <strong>{t("candidate.assess.interviews.conversation.repeatTipPhrase")}</strong>
-                {t("candidate.assess.interviews.conversation.repeatTipSuffix")}
+            {/* Status Badge */}
+            {speaking !== null && (
+              <span className="absolute -bottom-2 inline-flex items-center gap-1 rounded-full bg-blue-600 px-3 py-0.5 text-[11px] font-semibold text-white shadow-md">
+                <Volume2 className="size-3 animate-pulse" />
+                {t("candidate.assess.interviews.conversation.badgeAiSpeaking")}
               </span>
-            </div>
-
-            {/* Live speech recognition preview if recording or Gemini Live active */}
-            {(voice.status === "recording" || isLiveActive) && (
-              <div className="mt-6 w-full max-w-lg rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-left shadow-sm dark:border-emerald-900/50 dark:bg-emerald-950/30">
-                <div className="flex items-center justify-between gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 mb-1">
-                  <div className="flex items-center gap-2">
-                    <span className="relative flex h-2 w-2">
-                      <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
-                      <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-600"></span>
-                    </span>
-                    <span>{isLiveActive || voice.isRealtime ? t("candidate.assess.interviews.conversation.realtimeRecognizing") : t("candidate.assess.interviews.conversation.recordingAnswer")}</span>
-                  </div>
-                  {isLiveActive && liveVoice.modelName && (
-                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-mono text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200">
-                      {liveVoice.modelName}
-                    </span>
-                  )}
-                </div>
-                <p className="text-sm italic text-[var(--color-on-surface)] min-h-[1.5rem]">
-                  {isLiveActive
-                    ? (liveVoice.state === "speaking"
-                        ? liveVoice.liveAssistantText || t("candidate.assess.interviews.conversation.statusHeadingAiSpeaking")
-                        : liveVoice.liveUserText || t("candidate.assess.interviews.conversation.listeningPlaceholder"))
-                    : (liveTranscript || draft || t("candidate.assess.interviews.conversation.listeningPlaceholder"))}
-                </p>
-              </div>
             )}
+            {voice.status === "recording" && (
+              <span className="absolute -bottom-2 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-0.5 text-[11px] font-semibold text-white shadow-md animate-pulse">
+                <Mic className="size-3" />
+                {t("candidate.assess.interviews.conversation.badgeRecording")}
+              </span>
+            )}
+            {(send.isPending || partial) && (
+              <span className="absolute -bottom-2 inline-flex items-center gap-1 rounded-full bg-amber-600 px-3 py-0.5 text-[11px] font-semibold text-white shadow-md">
+                <Sparkles className="size-3 animate-spin" />
+                {t("candidate.assess.interviews.conversation.badgeAiThinking")}
+              </span>
+            )}
+          </div>
 
-            {/* Auto-completion panel when dialogue is complete */}
-            {session.data?.dialogueComplete && (
-              <div className="mt-8 flex flex-col items-center gap-3 w-full max-w-lg text-center animate-fade-in">
-                <div className="flex items-center gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 px-5 py-3.5 text-sm font-semibold text-emerald-800 shadow-sm dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
-                  <Sparkles className="size-4 animate-spin text-emerald-600 shrink-0" aria-hidden="true" />
-                  <span>
-                    {speaking !== null
-                      ? t("candidate.assess.interviews.conversation.completeBannerSpeaking")
-                      : t("candidate.assess.interviews.conversation.completeBannerSubmitting")}
-                  </span>
-                </div>
-                {onComplete && (
+          {/* Dynamic Status Text */}
+          <h3 className="text-lg font-bold text-[var(--color-on-surface)] sm:text-xl">
+            {speaking !== null
+              ? t("candidate.assess.interviews.conversation.statusHeadingAiSpeaking")
+              : voice.status === "recording"
+                ? t("candidate.assess.interviews.conversation.statusHeadingRecording")
+                : send.isPending || partial
+                  ? t("candidate.assess.interviews.conversation.statusHeadingThinking")
+                  : session.data?.dialogueComplete
+                    ? t("candidate.assess.interviews.conversation.statusHeadingComplete")
+                    : t("candidate.assess.interviews.conversation.statusHeadingReady")}
+          </h3>
+          <p className="mt-1 max-w-md text-sm text-[var(--color-on-surface-variant)]">
+            {speaking !== null
+              ? t("candidate.assess.interviews.conversation.statusDescAiSpeaking")
+              : voice.status === "recording"
+                ? t("candidate.assess.interviews.conversation.statusDescRecording")
+                : send.isPending || partial
+                  ? t("candidate.assess.interviews.conversation.statusDescThinking")
+                  : session.data?.dialogueComplete
+                    ? (speaking !== null
+                      ? t("candidate.assess.interviews.conversation.statusDescCompleteSpeaking")
+                      : autoSubmitting
+                        ? t("candidate.assess.interviews.conversation.statusDescCompleteSubmitting")
+                        : t("candidate.assess.interviews.conversation.statusDescCompleteDefault"))
+                    : t("candidate.assess.interviews.conversation.statusDescReady")}
+          </p>
+
+          {/* Natural Repetition Tip */}
+          <div className="mt-5 inline-flex max-w-lg items-center gap-2 rounded-2xl border border-blue-200/80 bg-blue-50/80 px-4 py-2.5 text-xs text-blue-800 shadow-sm dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-300">
+            <Sparkles className="size-4 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+            <span>
+              {t("candidate.assess.interviews.conversation.repeatTipPrefix")}
+              <strong>{t("candidate.assess.interviews.conversation.repeatTipPhrase")}</strong>
+              {t("candidate.assess.interviews.conversation.repeatTipSuffix")}
+            </span>
+          </div>
+
+          {/* Live speech recognition preview if recording */}
+          {voice.status === "recording" && (
+            <div className="mt-6 w-full max-w-lg rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-left shadow-sm dark:border-emerald-900/50 dark:bg-emerald-950/30">
+              <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 mb-1">
+                <span className="relative flex h-2 w-2">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-600"></span>
+                </span>
+                <span>{voice.isRealtime ? t("candidate.assess.interviews.conversation.realtimeRecognizing") : t("candidate.assess.interviews.conversation.recordingAnswer")}</span>
+              </div>
+              <p className="text-sm italic text-[var(--color-on-surface)] min-h-[1.5rem]">
+                {liveTranscript || draft || t("candidate.assess.interviews.conversation.listeningPlaceholder")}
+              </p>
+            </div>
+          )}
+
+          {/* Auto-completion panel when dialogue is complete */}
+          {session.data?.dialogueComplete && (
+            <div className="mt-8 flex flex-col items-center gap-3 w-full max-w-lg text-center animate-fade-in">
+              <div className="flex items-center gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 px-5 py-3.5 text-sm font-semibold text-emerald-800 shadow-sm dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+                <Sparkles className="size-4 animate-spin text-emerald-600 shrink-0" aria-hidden="true" />
+                <span>
+                  {speaking !== null
+                    ? t("candidate.assess.interviews.conversation.completeBannerSpeaking")
+                    : t("candidate.assess.interviews.conversation.completeBannerSubmitting")}
+                </span>
+              </div>
+              {onComplete && (
+                <Button
+                  type="button"
+                  disabled={disabled}
+                  onClick={onComplete}
+                  className="bg-[var(--color-primary)] text-white hover:bg-[var(--color-primary)]/90 shadow-md min-w-[170px]"
+                >
+                  {t("candidate.assess.interviews.conversation.submitNowButton")}
+                </Button>
+              )}
+            </div>
+          )}
+
+          {/* Action Voice Controls */}
+          {!session.data?.dialogueComplete && (
+            <div className="mt-8 flex flex-col items-center gap-4 w-full max-w-md">
+              {voice.status === "recording" ? (
+                <div className="flex flex-wrap items-center justify-center gap-3 w-full">
                   <Button
                     type="button"
-                    disabled={disabled}
-                    onClick={onComplete}
-                    className="bg-[var(--color-primary)] text-white hover:bg-[var(--color-primary)]/90 shadow-md min-w-[170px]"
+                    variant="secondary"
+                    onClick={handleStopMic}
+                    className="flex-1 min-w-[130px]"
                   >
-                    {t("candidate.assess.interviews.conversation.submitNowButton")}
+                    <Square className="size-4 mr-1.5" aria-hidden="true" />
+                    {t("candidate.assess.interviews.conversation.pauseMicButton")}
                   </Button>
-                )}
-              </div>
-            )}
-
-            {/* Action Voice Controls */}
-            {!session.data?.dialogueComplete && (
-              <div className="mt-8 flex flex-col items-center gap-4 w-full max-w-md">
-                {isLiveActive ? (
-                  <div className="flex flex-wrap items-center justify-center gap-3 w-full">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      onClick={liveVoice.toggleMute}
-                      className="flex-1 min-w-[130px]"
-                    >
-                      {liveVoice.isMuted ? <MicOff className="size-4 mr-1.5 text-rose-600" aria-hidden="true" /> : <Mic className="size-4 mr-1.5 text-emerald-600" aria-hidden="true" />}
-                      {liveVoice.isMuted ? "Bật lại mic" : "Tắt mic tạm thời"}
-                    </Button>
-                    <Button
-                      type="button"
-                      onClick={liveVoice.stop}
-                      className="flex-1 min-w-[150px] bg-rose-600 text-white hover:bg-rose-700 shadow-md"
-                    >
-                      <Square className="size-4 mr-1.5" aria-hidden="true" />
-                      {t("candidate.assess.interviews.conversation.pauseMicButton")}
-                    </Button>
-                  </div>
-                ) : voice.status === "recording" ? (
-                  <div className="flex flex-wrap items-center justify-center gap-3 w-full">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      onClick={handleStopMic}
-                      className="flex-1 min-w-[130px]"
-                    >
-                      <Square className="size-4 mr-1.5" aria-hidden="true" />
-                      {t("candidate.assess.interviews.conversation.pauseMicButton")}
-                    </Button>
-                    <Button
-                      type="button"
-                      disabled={disabled || send.isPending}
-                      onClick={handleSendVoiceAnswer}
-                      className="flex-1 min-w-[170px] bg-[var(--color-primary)] text-white hover:bg-[var(--color-primary)]/90 shadow-md"
-                    >
-                      <Send className="size-4 mr-1.5" aria-hidden="true" />
-                      {send.isPending ? t("candidate.assess.interviews.conversation.sending") : t("candidate.assess.interviews.conversation.finishAndSendVoice")}
-                    </Button>
-                  </div>
-                ) : speaking !== null ? (
-                  <div className="flex flex-col items-center gap-2 w-full">
-                    <button
-                      type="button"
-                      disabled
-                      className="inline-flex w-full items-center justify-center gap-3 rounded-2xl border border-blue-200 bg-blue-50/70 px-8 py-4 text-base font-medium text-blue-700 shadow-sm cursor-not-allowed dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-300"
-                    >
-                      <Volume2 className="size-5 animate-pulse text-blue-600" aria-hidden="true" />
-                      <span>{t("candidate.assess.interviews.conversation.waitAiQuestionButton")}</span>
-                    </button>
-                    <p className="text-xs text-[var(--color-on-surface-variant)] text-center">
-                      {t("candidate.assess.interviews.conversation.waitAiQuestionHint")}
-                    </p>
-                  </div>
-                ) : send.isPending || !!partial ? (
-                  <button
+                  <Button
                     type="button"
-                    disabled
-                    className="inline-flex w-full items-center justify-center gap-3 rounded-2xl border border-amber-200 bg-amber-50/70 px-8 py-4 text-base font-medium text-amber-700 shadow-sm cursor-not-allowed dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300"
+                    disabled={disabled || send.isPending}
+                    onClick={handleSendVoiceAnswer}
+                    className="flex-1 min-w-[170px] bg-[var(--color-primary)] text-white hover:bg-[var(--color-primary)]/90 shadow-md"
                   >
-                    <Sparkles className="size-5 animate-spin text-amber-600" aria-hidden="true" />
-                    <span>{t("candidate.assess.interviews.conversation.aiProcessingButton")}</span>
-                  </button>
-                ) : (
+                    <Send className="size-4 mr-1.5" aria-hidden="true" />
+                    {send.isPending ? t("candidate.assess.interviews.conversation.sending") : t("candidate.assess.interviews.conversation.finishAndSendVoice")}
+                  </Button>
+                </div>
+              ) : speaking !== null ? (
+                <div className="flex flex-col items-center gap-2 w-full">
                   <button
                     type="button"
                     disabled={busy || disabled || !!pendingRecording}
                     onClick={() => {
                       stopPlayback();
                       submitRecording.current = false;
+                      ignoreVoiceUntilStart.current = false;
                       baseDraftRef.current = draft.trim();
                       setLiveTranscript("");
                       if (speechEngine === "cloud" && voiceEnabled) {
@@ -815,73 +771,99 @@ export function ConversationRoom({ id, active, disabled, voiceEnabled, recording
                     }}
                     className="group inline-flex w-full items-center justify-center gap-3 rounded-2xl bg-[var(--color-primary)] px-8 py-4 text-base font-semibold text-white shadow-lg shadow-blue-500/25 transition-all hover:bg-[var(--color-primary)]/90 hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50 disabled:pointer-events-none cursor-pointer"
                   >
-                    <Mic className="size-5 transition-transform group-hover:scale-110" aria-hidden="true" />
-                    <span>{t("candidate.assess.interviews.conversation.startVoiceButton")}</span>
+                    <Volume2 className="size-5 animate-pulse text-blue-600" aria-hidden="true" />
+                    <span>{t("candidate.assess.interviews.conversation.waitAiQuestionButton")}</span>
                   </button>
-                )}
-
-                {/* Keyboard Fallback Toggle */}
+                  <p className="text-xs text-[var(--color-on-surface-variant)] text-center">
+                    {t("candidate.assess.interviews.conversation.waitAiQuestionHint")}
+                  </p>
+                </div>
+              ) : send.isPending || !!partial ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    if (isLiveActive) liveVoice.stop();
-                    setShowTextFallback(prev => !prev);
-                  }}
-                  className="inline-flex items-center gap-1.5 text-xs text-[var(--color-on-surface-variant)] hover:text-[var(--color-primary)] transition-colors underline-offset-4 hover:underline"
+                  disabled
+                  className="inline-flex w-full items-center justify-center gap-3 rounded-2xl border border-amber-200 bg-amber-50/70 px-8 py-4 text-base font-medium text-amber-700 shadow-sm cursor-not-allowed dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300"
                 >
-                  <Keyboard className="size-3.5" aria-hidden="true" />
-                  <span>{showTextFallback ? t("candidate.assess.interviews.conversation.hideKeyboardFallback") : t("candidate.assess.interviews.conversation.showKeyboardFallback")}</span>
+                  <Sparkles className="size-5 animate-spin text-amber-600" aria-hidden="true" />
+                  <span>{t("candidate.assess.interviews.conversation.aiProcessingButton")}</span>
                 </button>
-              </div>
-            )}
-          </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy || disabled || !!pendingRecording}
+                  onClick={() => {
+                    stopPlayback();
+                    submitRecording.current = false;
+                    baseDraftRef.current = draft.trim();
+                    setLiveTranscript("");
+                    void voice.start();
+                  }}
+                  className="group inline-flex w-full items-center justify-center gap-3 rounded-2xl bg-[var(--color-primary)] px-8 py-4 text-base font-semibold text-white shadow-lg shadow-blue-500/25 transition-all hover:bg-[var(--color-primary)]/90 hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50 disabled:pointer-events-none cursor-pointer"
+                >
+                  <Mic className="size-5 transition-transform group-hover:scale-110" aria-hidden="true" />
+                  <span>{t("candidate.assess.interviews.conversation.startVoiceButton")}</span>
+                </button>
+              )}
 
-          {/* Text Fallback Form (Hidden by default, used when mic hardware fails) */}
-          {showTextFallback && !session.data?.dialogueComplete && (
-            <form data-proctor-allowed="true" onSubmit={handleSubmit(submit)} className="space-y-3 rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-card)] p-4 shadow-sm">
-              <label htmlFor={`conversation-draft-${id}`} className="block text-sm font-medium">
-                {t("candidate.assess.interviews.conversation.fallbackLabel")}
-              </label>
-              <textarea
-                id={`conversation-draft-${id}`}
-                value={draft}
-                onChange={e => setValue("content", e.target.value, { shouldDirty: true, shouldValidate: true })}
-                aria-invalid={!!errors.content}
-                disabled={speaking !== null || send.isPending || upload.isPending || disabled || !!pendingRecording}
-                maxLength={10000}
-                rows={4}
-                placeholder={speaking !== null ? t("candidate.assess.interviews.conversation.fallbackPlaceholderWait") : t("candidate.assess.interviews.conversation.fallbackPlaceholderInput")}
-                className="w-full resize-y rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-container-lowest)] p-3 text-sm outline-none focus:ring-2 focus:ring-[var(--color-primary)] disabled:opacity-60"
-              />
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="text-xs text-[var(--color-on-surface-variant)]">
-                  {t("candidate.assess.interviews.conversation.charCount", {
-                    count: formatNumber(draft.length, undefined, locale),
-                    max: formatNumber(10000, undefined, locale),
-                  })}
-                </span>
-                <Button type="submit" disabled={speaking !== null || busy || disabled || !!pendingRecording || !draft.trim()}>
-                  <Send className="size-4 mr-1.5" aria-hidden="true" />
-                  {send.isPending ? t("candidate.assess.interviews.conversation.sending") : t("candidate.assess.interviews.conversation.sendAnswerButton")}
-                </Button>
-              </div>
-            </form>
+              {/* Keyboard Fallback Toggle */}
+              <button
+                type="button"
+                onClick={() => setShowTextFallback(prev => !prev)}
+                className="inline-flex items-center gap-1.5 text-xs text-[var(--color-on-surface-variant)] hover:text-[var(--color-primary)] transition-colors underline-offset-4 hover:underline"
+              >
+                <Keyboard className="size-3.5" aria-hidden="true" />
+                <span>{showTextFallback ? t("candidate.assess.interviews.conversation.hideKeyboardFallback") : t("candidate.assess.interviews.conversation.showKeyboardFallback")}</span>
+              </button>
+            </div>
           )}
         </div>
+
+        {/* Text Fallback Form (Hidden by default, used when mic hardware fails) */}
+        {showTextFallback && !session.data?.dialogueComplete && (
+          <form data-proctor-allowed="true" onSubmit={handleSubmit(submit)} className="space-y-3 rounded-2xl border border-[var(--color-border-subtle)] bg-[var(--color-surface-card)] p-4 shadow-sm">
+            <label htmlFor={`conversation-draft-${id}`} className="block text-sm font-medium">
+              {t("candidate.assess.interviews.conversation.fallbackLabel")}
+            </label>
+            <textarea
+              id={`conversation-draft-${id}`}
+              value={draft}
+              onChange={e => setValue("content", e.target.value, { shouldDirty: true, shouldValidate: true })}
+              aria-invalid={!!errors.content}
+              disabled={speaking !== null || send.isPending || upload.isPending || disabled || !!pendingRecording}
+              maxLength={10000}
+              rows={4}
+              placeholder={speaking !== null ? t("candidate.assess.interviews.conversation.fallbackPlaceholderWait") : t("candidate.assess.interviews.conversation.fallbackPlaceholderInput")}
+              className="w-full resize-y rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-container-lowest)] p-3 text-sm outline-none focus:ring-2 focus:ring-[var(--color-primary)] disabled:opacity-60"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs text-[var(--color-on-surface-variant)]">
+                {t("candidate.assess.interviews.conversation.charCount", {
+                  count: formatNumber(draft.length, undefined, locale),
+                  max: formatNumber(10000, undefined, locale),
+                })}
+              </span>
+              <Button type="submit" disabled={speaking !== null || busy || disabled || !!pendingRecording || !draft.trim()}>
+                <Send className="size-4 mr-1.5" aria-hidden="true" />
+                {send.isPending ? t("candidate.assess.interviews.conversation.sending") : t("candidate.assess.interviews.conversation.sendAnswerButton")}
+              </Button>
+            </div>
+          </form>
+        )}
+      </div>
 
       {/* System Status Indicators (Only displayed when active) */}
       <p role="status" aria-live="polite" className="text-sm text-[var(--color-on-surface-variant)]">
         {send.isPending
           ? t("candidate.assess.interviews.conversation.liveStatusSending")
           : voice.status === "recording"
-          ? t("candidate.assess.interviews.conversation.liveStatusRecording")
-          : voice.status === "transcribing"
-          ? t("candidate.assess.interviews.conversation.liveStatusTranscribing")
-          : voice.status === "connecting"
-          ? t("candidate.assess.interviews.conversation.liveStatusConnecting")
-          : session.data?.dialogueComplete
-          ? t("candidate.assess.interviews.conversation.liveStatusComplete")
-          : t("candidate.assess.interviews.conversation.liveStatusDefault")}
+            ? t("candidate.assess.interviews.conversation.liveStatusRecording")
+            : voice.status === "transcribing"
+              ? t("candidate.assess.interviews.conversation.liveStatusTranscribing")
+              : voice.status === "connecting"
+                ? t("candidate.assess.interviews.conversation.liveStatusConnecting")
+                : session.data?.dialogueComplete
+                  ? t("candidate.assess.interviews.conversation.liveStatusComplete")
+                  : t("candidate.assess.interviews.conversation.liveStatusDefault")}
       </p>
 
       {browserSpeech && speechEngine === "cloud" && (

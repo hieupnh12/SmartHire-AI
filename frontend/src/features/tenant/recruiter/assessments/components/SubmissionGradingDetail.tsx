@@ -144,7 +144,7 @@ export function SubmissionGradingDetail({
   const query = useQuery({
     queryKey: key,
     queryFn: () => assessmentApi.gradingDetail(id),
-    refetchInterval: 12000,
+    refetchInterval: 5_000,
     staleTime: 30_000,
   });
 

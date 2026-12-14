@@ -14,11 +14,14 @@ import com.smarthire.tenant.aiInterview.dto.response.AiInterviewResponse;
 import com.smarthire.tenant.aiInterview.dto.response.AiQuestionResponse;
 import com.smarthire.tenant.aiInterview.service.AiInterviewService;
 import com.smarthire.tenant.aiInterview.service.AiInterviewVoiceService;
+import com.smarthire.tenant.aiInterview.service.InterviewConversationService;
 import com.smarthire.tenant.aiInterview.dto.request.AiInterviewConsentRequest;
 import com.smarthire.tenant.aiInterview.dto.request.AiVoiceRecordingRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -37,9 +40,27 @@ public class AiInterviewController {
 
     private final AiInterviewService aiInterviewService;
     private final AiInterviewVoiceService voiceService;
+    @Autowired(required = false)
+    private InterviewConversationService conversationService;
 
     public AiInterviewController(AiInterviewService aiInterviewService, AiInterviewVoiceService voiceService) {
         this.aiInterviewService = aiInterviewService; this.voiceService = voiceService;
+    }
+
+    public record SpeechPreviewRequest(
+            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 1500) String text,
+            String language) {}
+
+    @PostMapping("/speech-preview")
+    @Operation(summary = "Preview AI interview Cloud TTS audio for staff configuration testing")
+    public ResponseEntity<byte[]> speechPreview(@Valid @RequestBody SpeechPreviewRequest body) {
+        if (conversationService == null) {
+            throw new IllegalStateException("Conversation speech service is not available");
+        }
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("audio/wav"))
+                .header("Cache-Control", "no-store")
+                .body(conversationService.previewSpeech(body.text(), body.language()));
     }
 
     @PostMapping

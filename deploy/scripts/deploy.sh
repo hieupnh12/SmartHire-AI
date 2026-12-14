@@ -24,6 +24,9 @@ docker compose -f docker-compose.prod.yml --env-file "${ENV_FILE}" build --pull 
 echo "==> Starting stack"
 docker compose -f docker-compose.prod.yml --env-file "${ENV_FILE}" up -d --remove-orphans
 
+echo "==> Pruning unused Docker images"
+docker image prune -af || true
+
 echo "==> Status"
 docker compose -f docker-compose.prod.yml --env-file "${ENV_FILE}" ps
 

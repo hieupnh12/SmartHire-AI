@@ -1202,6 +1202,8 @@ export const recruiterInterviewsJa = {
       saveDraftBtn: "下書き保存",
       savingBtn: "保存中…",
       confirmSendBtn: "確定して招待を送信",
+      savedDraftToast: "面接スケジュールの下書きを保存しました。",
+      scheduledToast: "面接をスケジュールし、招待を送信しました。",
     },
     scorecard: {
       anchors: {

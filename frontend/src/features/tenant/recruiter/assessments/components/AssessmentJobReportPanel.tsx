@@ -26,7 +26,7 @@ export function AssessmentJobReportPanel({ jobId }: { jobId: number }) {
   const report = useQuery({
     queryKey: [...queryKeys.assessments.all(), "job-report", jobId],
     queryFn: () => assessmentApi.jobReport(jobId),
-    refetchInterval: 30_000,
+    refetchInterval: 5_000,
   });
 
   const questions = report.data?.questions ?? [];

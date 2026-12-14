@@ -60,9 +60,9 @@ export function InterviewsPage() {
     queryKey: ["human-interviews", "list", numericJobId, params],
     queryFn: () => api.list(params),
     placeholderData: keepPreviousForScope(numericJobId, 2),
-    refetchInterval: 15_000,
+    refetchInterval: 5_000,
   });
-  const summary = useQuery({ queryKey: ["human-interviews", "summary", job.id], queryFn: () => api.summary(numericJobId), refetchInterval: 15_000 });
+  const summary = useQuery({ queryKey: ["human-interviews", "summary", job.id], queryFn: () => api.summary(numericJobId), refetchInterval: 5_000 });
   const end = new Date(week);
   end.setDate(end.getDate() + 7);
   const calendar = useQuery({
@@ -70,7 +70,7 @@ export function InterviewsPage() {
     queryFn: () => allRows({ ...params, from: week.toISOString(), to: end.toISOString() }),
     placeholderData: keepPreviousForScope(numericJobId, 2),
     enabled: view === "calendar",
-    refetchInterval: 15_000,
+    refetchInterval: 5_000,
   });
   const preview = useQuery({
     queryKey: ["human-interviews", "preview", detail?.row?.id],

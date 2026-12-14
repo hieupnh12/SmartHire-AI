@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { humanInterviewApi } from "@/api/tenant/humanInterviewApi";
+import { uploadBlobToCloudinary } from "@/lib/screenRecording";
 import { useAuthStore } from "@/features/tenant/auth/stores/authStore";
 import { HumanInterviewScorecardPanel } from "@/features/tenant/recruiter/interviews/components/HumanInterviewScorecardPanel";
 import { useT } from "@/i18n";
@@ -309,7 +310,17 @@ export function HumanInterviewRoomPage() {
     if (!recordedBlob) return;
     setIsSavingRecording(true);
     try {
-      await humanInterviewApi.uploadRecording(interviewId, recordedBlob, "SMARTHIRE_RECORDER");
+      const signed = await humanInterviewApi.recordingUploadSignature(interviewId);
+      const uploaded = await uploadBlobToCloudinary(
+        signed,
+        recordedBlob,
+        `smarthire-room-session-${interviewId}.webm`,
+      );
+      await humanInterviewApi.attachRecordingLink(interviewId, {
+        recordingUrl: uploaded.videoUrl,
+        recordingType: recordedBlob.type || "video/webm",
+        source: "SMARTHIRE_RECORDER",
+      });
       toast.success(t("candidate.assess.humanMeeting.saveSuccess"));
       await client.invalidateQueries({ queryKey: ["human-interview", interviewId] });
       await client.invalidateQueries({ queryKey: ["human-interviews"] });

@@ -37,7 +37,7 @@ import { useRecruitmentJob } from "../../jobs/components/JobRecruitmentWorkspace
 type StatusTab = "ALL" | "IN_PROGRESS" | "DONE" | "EXPIRED" | "VIOLATED";
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const;
-const REFRESH_MS = 15_000;
+const REFRESH_MS = 5_000;
 
 function getPaginationItems(current: number, total: number): (number | "ellipsis-start" | "ellipsis-end")[] {
   if (total <= 7) {

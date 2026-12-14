@@ -93,7 +93,7 @@ export function ApplicantDetailPage() {
     queryKey: queryKeys.applicants.detail(applicationId ?? 0),
     queryFn: () => applicantApi.get(applicationId!),
     enabled: applicationId !== null,
-    refetchInterval: 8_000,
+    refetchInterval: 5_000,
   });
 
   const jobQuery = useQuery({
@@ -117,7 +117,7 @@ export function ApplicantDetailPage() {
     refetchInterval: (q) => {
       const st = q.state.data?.data?.status;
       return st === "UPLOADED" || st === "PARSING" || st === "PARSED" || st === "EXTRACTING" || st === "ANALYZING"
-        ? 4_000
+        ? 5_000
         : false;
     },
   });

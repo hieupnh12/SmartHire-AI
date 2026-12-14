@@ -1202,6 +1202,8 @@ export const recruiterInterviewsVi = {
       saveDraftBtn: "Lưu bản nháp",
       savingBtn: "Đang lưu…",
       confirmSendBtn: "Xác nhận & Gửi thư mời",
+      savedDraftToast: "Đã lưu bản nháp lịch phỏng vấn.",
+      scheduledToast: "Đã lên lịch phỏng vấn và gửi thư mời.",
     },
     scorecard: {
       anchors: {
