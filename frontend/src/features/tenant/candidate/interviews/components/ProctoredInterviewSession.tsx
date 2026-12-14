@@ -23,7 +23,7 @@ export function ProctoringStart({ busy, label, onReady }: StartProps) {
   const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
-  const enableCamera = true;
+  const enableCamera = false;
   const prepared = useRef<ProctorSession | null>(null);
   const mounted = useRef(true);
   const preparingRef = useRef(false);
@@ -45,7 +45,7 @@ export function ProctoringStart({ busy, label, onReady }: StartProps) {
     let handedOff: ProctorSession | null = null;
     try {
       if (!prepared.current) {
-        const devices = await prepareProctorDevices(enableCamera, "monitor");
+        const devices = await prepareProctorDevices(enableCamera, "monitor", true);
         if (!mounted.current) { stopProctorSession(devices); return; }
         prepared.current = devices;
         setReady(true);
