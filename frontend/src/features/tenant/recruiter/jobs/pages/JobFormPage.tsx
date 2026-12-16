@@ -118,6 +118,7 @@ const STEP_DEFS = [
   { key: "basic", icon: BriefcaseBusiness },
   { key: "content", icon: FileText },
   { key: "requirements", icon: GraduationCap },
+  { key: "workflow", icon: Shuffle },
   { key: "screening", icon: SlidersHorizontal },
   { key: "review", icon: Eye },
 ] as const;
@@ -404,8 +405,8 @@ export function JobFormPage() {
     { step: 0, key: "title", message: t("recruiter.ops.jobs.form.validation.title"), invalid: !form.title.trim() },
     { step: 0, key: "headcount", message: t("recruiter.ops.jobs.form.validation.headcount"), invalid: !(Number(form.headcount) >= 1) },
     { step: 1, key: "salary", message: t("recruiter.ops.jobs.form.validation.salary"), invalid: salaryInvalid },
-    { step: 3, key: "cv", message: t("recruiter.ops.jobs.form.validation.cv"), invalid: cvRoundActive && cvTotal !== 100 },
-    { step: 3, key: "gate", message: t("recruiter.ops.jobs.form.validation.gate"), invalid: anyAutoRoundActive && gateTotal !== 100 },
+    { step: 4, key: "cv", message: t("recruiter.ops.jobs.form.validation.cv"), invalid: cvRoundActive && cvTotal !== 100 },
+    { step: 4, key: "gate", message: t("recruiter.ops.jobs.form.validation.gate"), invalid: anyAutoRoundActive && gateTotal !== 100 },
   ];
   const publishIssues: Issue[] = [
     ...draftIssues,
@@ -421,6 +422,7 @@ export function JobFormPage() {
     Boolean(form.title.trim()),
     Boolean((form.description ?? "").trim()) && !salaryInvalid,
     selected.length > 0,
+    activeStages.some((s) => s.active),
     (!cvRoundActive || cvTotal === 100) && (!anyAutoRoundActive || gateTotal === 100),
     false,
   ];
@@ -731,22 +733,30 @@ export function JobFormPage() {
             )}
 
             {step === 3 && (
+              <FieldGroup
+                title="Quy trình vòng tuyển dụng"
+                description={
+                  canEditWorkflow
+                    ? "Chọn các vòng áp dụng cho vị trí này và kéo thả để sắp xếp thứ tự. Bạn có thể điều chỉnh khi tin còn Nháp; quy trình sẽ khóa cố định ngay khi Xuất bản."
+                    : workflowReadOnlyNotice
+                }
+              >
+                <StageWorkflowConfigurator
+                  value={activeStages}
+                  onChange={setStages}
+                  editable={canEditWorkflow}
+                  readOnlyNotice={workflowReadOnlyNotice}
+                />
+              </FieldGroup>
+            )}
+
+            {step === 4 && (
               <>
-                <FieldGroup
-                  title="Quy trình vòng tuyển dụng"
-                  description={
-                    canEditWorkflow
-                      ? "Chọn các vòng áp dụng cho vị trí này và kéo thả để sắp xếp thứ tự. Bạn có thể điều chỉnh khi tin còn Nháp; quy trình sẽ khóa cố định ngay khi Xuất bản."
-                      : workflowReadOnlyNotice
-                  }
-                >
-                  <StageWorkflowConfigurator
-                    value={activeStages}
-                    onChange={setStages}
-                    editable={canEditWorkflow}
-                    readOnlyNotice={workflowReadOnlyNotice}
-                  />
-                </FieldGroup>
+                {!anyAutoRoundActive && (
+                  <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-container-low)] p-5 text-sm text-[var(--color-on-surface-variant)]">
+                    Các vòng chấm điểm tự động (Sàng lọc CV, Đánh giá kỹ thuật, Phỏng vấn AI) đều đang tắt trong quy trình của tin này nên không cần thiết lập trọng số. Bạn có thể tiếp tục sang bước xem lại và đăng tin.
+                  </div>
+                )}
 
                 {cvRoundActive && (
                 <FieldGroup title={t("recruiter.ops.jobs.form.groupScreeningMode")} description={t("recruiter.ops.jobs.form.groupScreeningModeDesc")}>
@@ -822,7 +832,7 @@ export function JobFormPage() {
               </>
             )}
 
-            {step === 4 && (
+            {step === 5 && (
               <ReviewStep
                 form={form}
                 stages={activeStages}
@@ -1149,7 +1159,7 @@ function ReviewStep({
           </div>
         )}
       </ReviewSection>
-      <ReviewSection title={t("recruiter.ops.jobs.form.reviewScreeningTitle")} onEdit={() => onEdit(3)}>
+      <ReviewSection title={t("recruiter.ops.jobs.form.reviewScreeningTitle")} onEdit={() => onEdit(4)}>
         <p className="flex items-center gap-2 text-sm font-medium">
           <mode.icon className="size-4 text-[var(--color-primary)]" aria-hidden="true" />
           {mode.label}
