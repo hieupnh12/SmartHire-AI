@@ -26,7 +26,7 @@ public final class StageCatalogRules {
         return List.copyOf(items);
     }
 
-    /** Validates and normalizes stage ordering (`APPLIED` first, `OFFER` before `HIRED`, `HIRED` last). */
+    /** Validates and normalizes stage ordering (`APPLIED` -> `SCREENING` first, `OFFER` -> `HIRED` last). */
     public static List<StageItem> validateAndNormalize(List<StageItem> raw) {
         if (raw == null || raw.isEmpty()) {
             throw new BusinessException("Stages are required", HttpStatus.UNPROCESSABLE_ENTITY, "STAGES_REQUIRED");
@@ -65,6 +65,12 @@ public final class StageCatalogRules {
         if (!RecruitmentStageCode.APPLIED.name().equals(ordered.get(0).stageCode())) {
             throw new BusinessException(
                     "Applied must remain the first stage",
+                    HttpStatus.UNPROCESSABLE_ENTITY,
+                    "STAGE_ORDER_INVALID");
+        }
+        if (!RecruitmentStageCode.SCREENING.name().equals(ordered.get(1).stageCode())) {
+            throw new BusinessException(
+                    "Screening must immediately follow Applied",
                     HttpStatus.UNPROCESSABLE_ENTITY,
                     "STAGE_ORDER_INVALID");
         }
@@ -111,6 +117,7 @@ public final class StageCatalogRules {
         List<StageItem> result = new ArrayList<>();
         int idx = 0;
         result.add(new StageItem(RecruitmentStageCode.APPLIED.name(), idx++, true));
+        result.add(new StageItem(RecruitmentStageCode.SCREENING.name(), idx++, true));
         for (StageItem m : middle) {
             result.add(new StageItem(m.stageCode(), idx++, m.active()));
         }

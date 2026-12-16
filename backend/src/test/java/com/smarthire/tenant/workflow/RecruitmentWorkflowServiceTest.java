@@ -100,12 +100,13 @@ class RecruitmentWorkflowServiceTest {
     void disabledHumanInterviewAllowsOfferAfterFinalAutomatedRound() {
         when(stages.findByJob_IdOrderBySortOrderAsc(10L)).thenReturn(List.of(
                 stage(RecruitmentStageCode.APPLIED, 0, true),
-                stage(RecruitmentStageCode.SCREENING, 1, false),
+                stage(RecruitmentStageCode.SCREENING, 1, true),
                 stage(RecruitmentStageCode.ASSESSMENT, 2, true),
                 stage(RecruitmentStageCode.INTERVIEW, 3, false),
                 stage(RecruitmentStageCode.HUMAN_INTERVIEW, 4, false),
                 stage(RecruitmentStageCode.OFFER, 5, true),
                 stage(RecruitmentStageCode.HIRED, 6, true)));
+        app.setCvScreeningStatus(CvScreeningStatus.PASSED);
 
         JobTest paper = new JobTest();
         paper.setId(5L);
@@ -152,18 +153,79 @@ class RecruitmentWorkflowServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getCode())
                 .isEqualTo("STAGE_ORDER_INVALID");
+
+        List<StageItem> hidingScreening = List.of(
+                new StageItem("APPLIED", 0, true),
+                new StageItem("SCREENING", 1, false),
+                new StageItem("ASSESSMENT", 2, true),
+                new StageItem("INTERVIEW", 3, true),
+                new StageItem("HUMAN_INTERVIEW", 4, true),
+                new StageItem("OFFER", 5, true),
+                new StageItem("HIRED", 6, true));
+
+        assertThatThrownBy(() -> StageCatalogRules.validateAndNormalize(hidingScreening))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getCode())
+                .isEqualTo("STAGE_LOCKED");
+
+        List<StageItem> screeningNotSecond = List.of(
+                new StageItem("APPLIED", 0, true),
+                new StageItem("ASSESSMENT", 1, true),
+                new StageItem("SCREENING", 2, true),
+                new StageItem("INTERVIEW", 3, true),
+                new StageItem("HUMAN_INTERVIEW", 4, true),
+                new StageItem("OFFER", 5, true),
+                new StageItem("HIRED", 6, true));
+
+        assertThatThrownBy(() -> StageCatalogRules.validateAndNormalize(screeningNotSecond))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getCode())
+                .isEqualTo("STAGE_ORDER_INVALID");
+    }
+
+    @Test
+    void humanInterviewBeforeAssessmentRequiresAssessmentBeforeOffer() {
+        when(stages.findByJob_IdOrderBySortOrderAsc(10L)).thenReturn(List.of(
+                stage(RecruitmentStageCode.APPLIED, 0, true),
+                stage(RecruitmentStageCode.SCREENING, 1, true),
+                stage(RecruitmentStageCode.HUMAN_INTERVIEW, 2, true),
+                stage(RecruitmentStageCode.ASSESSMENT, 3, true),
+                stage(RecruitmentStageCode.INTERVIEW, 4, false),
+                stage(RecruitmentStageCode.OFFER, 5, true),
+                stage(RecruitmentStageCode.HIRED, 6, true)));
+        app.setCvScreeningStatus(CvScreeningStatus.PASSED);
+        app.setStatus(ApplicationStatus.HUMAN_INTERVIEW);
+
+        // Assessment is still after Human Interview and not passed yet -> cannot extend offer
+        assertThat(service.canExtendOffer(app)).isFalse();
+
+        JobTest paper = new JobTest();
+        paper.setId(5L);
+        paper.setPassingScore(new BigDecimal("50"));
+        Submission sub = new Submission();
+        sub.setId(7L);
+        sub.setStatus(TestSubmissionStatus.GRADED);
+        sub.setScore(new BigDecimal("85"));
+        when(jobTests.findByAssignedApplication_Id(20L)).thenReturn(Optional.of(paper));
+        when(submissions.findLatestIds(org.mockito.ArgumentMatchers.eq(5L), org.mockito.ArgumentMatchers.eq(20L),
+                org.mockito.ArgumentMatchers.any())).thenReturn(List.of(7L));
+        when(submissions.findById(7L)).thenReturn(Optional.of(sub));
+
+        app.setStatus(ApplicationStatus.ASSESSMENT);
+        assertThat(service.canExtendOffer(app)).isTrue();
     }
 
     @Test
     void aiInterviewPassedChecksNoLongerBlockedWhenAssessmentIsDisabled() {
         when(stages.findByJob_IdOrderBySortOrderAsc(10L)).thenReturn(List.of(
                 stage(RecruitmentStageCode.APPLIED, 0, true),
-                stage(RecruitmentStageCode.SCREENING, 1, false),
+                stage(RecruitmentStageCode.SCREENING, 1, true),
                 stage(RecruitmentStageCode.INTERVIEW, 2, true),
                 stage(RecruitmentStageCode.ASSESSMENT, 3, false),
                 stage(RecruitmentStageCode.HUMAN_INTERVIEW, 4, true),
                 stage(RecruitmentStageCode.OFFER, 5, true),
                 stage(RecruitmentStageCode.HIRED, 6, true)));
+        app.setCvScreeningStatus(CvScreeningStatus.PASSED);
         when(aiInterviews.existsByApplication_IdAndStatus(20L, AiInterviewStatus.PASSED)).thenReturn(true);
 
         assertThat(service.areAllPrerequisitesMet(app, RecruitmentStageCode.HUMAN_INTERVIEW)).isTrue();

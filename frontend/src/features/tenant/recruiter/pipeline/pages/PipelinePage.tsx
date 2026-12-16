@@ -4,7 +4,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Award,
-  CircleAlert,
   ClipboardList,
   Clock3,
   FileSearch,
@@ -30,6 +29,7 @@ import { sourceLabel } from "@/features/tenant/recruiter/applicants/components/a
 import { getApiErrorMessage } from "@/lib/axios";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
+import { toast } from "@/stores/toastStore";
 
 type ColumnTheme = {
   icon: ReactNode;
@@ -262,7 +262,6 @@ export function PipelineBoard() {
     const value = Number(searchParams.get("applicationId"));
     return Number.isInteger(value) && value > 0 ? value : null;
   });
-  const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
   const jobQuery = useQuery({
     queryKey: queryKeys.jobs.detail(jobId ?? 0),
@@ -324,11 +323,11 @@ export function PipelineBoard() {
   const moveMutation = useMutation({
     mutationFn: ({ applicationId, status }: { applicationId: number; status: ApplicationStatus }) => applicantApi.changeStatus(applicationId, status),
     onSuccess: async () => {
-      setFeedback({ type: "success", message: t("recruiter.ops.pipeline.moveSuccess") });
+      toast.success(t("recruiter.ops.pipeline.moveSuccess"));
       await queryClient.invalidateQueries({ queryKey: queryKeys.applicants.byJob(jobId ?? 0) });
       if (selectedId) await queryClient.invalidateQueries({ queryKey: queryKeys.applicants.detail(selectedId) });
     },
-    onError: (error) => setFeedback({ type: "error", message: getApiErrorMessage(error, t("recruiter.ops.pipeline.moveError")) }),
+    onError: (error) => toast.error(getApiErrorMessage(error, t("recruiter.ops.pipeline.moveError"))),
   });
 
   const detail = detailQuery.data?.data;
@@ -383,20 +382,6 @@ export function PipelineBoard() {
           )}
         </div>
       </div>
-
-      {feedback && (
-        <div
-          role="status"
-          className={cn(
-            "flex w-full min-w-0 shrink-0 items-center gap-2 rounded-xl border px-4 py-2.5 text-xs",
-            feedback.type === "error" ? "border-red-200 bg-red-50 text-red-800" : "border-emerald-200 bg-emerald-50 text-emerald-800",
-          )}
-        >
-          <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
-          {feedback.message}
-          <button type="button" onClick={() => setFeedback(null)} className="ml-auto font-semibold underline">{t("recruiter.ops.common.close")}</button>
-        </div>
-      )}
 
       {applicationsQuery.isError ? (
         <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">

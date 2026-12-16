@@ -7,7 +7,7 @@ import java.util.Optional;
 
 public enum RecruitmentStageCode {
     APPLIED("Applied", false, true),
-    SCREENING("Screening", false, false),
+    SCREENING("Screening", false, true),
     ASSESSMENT("Assessment", false, false),
     INTERVIEW("Interview", false, false),
     HUMAN_INTERVIEW("Human Interview", false, false),
