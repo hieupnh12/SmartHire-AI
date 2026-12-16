@@ -178,9 +178,16 @@ function TableScoreCell({
   );
 }
 
-function RankBadge({ rank }: { rank: number | null }) {
+function RankBadge({ rank, status }: { rank: number | null; status?: string }) {
   const t = useT();
   if (rank === null) {
+    if (status === "REJECTED" || status === "FAILED" || status === "WITHDRAWN") {
+      return (
+        <span className="inline-flex size-7 items-center justify-center rounded-full bg-slate-100 text-xs font-medium text-slate-400 select-none">
+          —
+        </span>
+      );
+    }
     return (
       <span
         className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500 select-none whitespace-nowrap"
@@ -466,7 +473,7 @@ function RankingFilterToolbar({
   const isFiltered =
     state.search !== "" ||
     state.cohort !== "ALL" ||
-    state.status !== "ACTIVE" ||
+    state.status !== "ALL" ||
     state.sort !== "score" ||
     state.minimum !== "";
 
@@ -547,7 +554,7 @@ function RankingFilterToolbar({
         {isFiltered && (
           <button
             type="button"
-            onClick={() => state.filter({ search: "", cohort: "ALL", status: "ACTIVE", minimum: "", sort: "score" })}
+            onClick={() => state.filter({ search: "", cohort: "ALL", status: "ALL", minimum: "", sort: "score" })}
             className="inline-flex h-8.5 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-rose-600 transition-all duration-150 hover:border-rose-300 hover:bg-rose-50 active:scale-95 shadow-2xs"
           >
             <FilterX className="size-3.5" aria-hidden="true" />
@@ -584,7 +591,7 @@ function CandidateCard({
     >
       <div className="flex items-start gap-3">
         <div className="shrink-0 pt-0.5">
-          <RankBadge rank={showRank ? row.rank : null} />
+          <RankBadge rank={showRank ? row.rank : null} status={row.status} />
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -928,7 +935,7 @@ export function RankingPage() {
                       >
                         <td className="py-3.5 pl-6 pr-3">
                           <div className="flex items-center gap-1.5">
-                            <RankBadge rank={row.rank} />
+                            <RankBadge rank={row.rank} status={row.status} />
                             {headcount > 0 && row.rank != null && row.rank <= headcount && (
                               <span className="rounded-full bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
                                 Top {headcount}

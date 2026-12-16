@@ -465,6 +465,8 @@ export function RankingCandidateDetailView({
                 sourcesData={sources.data?.data}
                 tenantKey={tenantKey}
                 preview={preview}
+                assessmentEnabled={assessmentEnabled}
+                aiEnabled={aiEnabled}
               />
             )}
           </div>
