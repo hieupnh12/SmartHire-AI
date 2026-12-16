@@ -777,7 +777,9 @@ public class ApplicantService {
             return;
         if (rankingRecompute != null)
             rankingRecompute.request(application.getJob().getId());
-        if (application.getStatus() != ApplicationStatus.ASSESSMENT) {
+        boolean recoverableAssessmentFail = application.getStatus() == ApplicationStatus.FAILED
+                && isAssessmentFailReason(application.getRejectReason());
+        if (application.getStatus() != ApplicationStatus.ASSESSMENT && !recoverableAssessmentFail) {
             gateScreening.recalculate(application);
             return;
         }
@@ -788,6 +790,9 @@ public class ApplicantService {
             return;
         boolean passed = latest.getScore().compareTo(paper.getPassingScore()) >= 0;
         if (passed) {
+            if (recoverableAssessmentFail) {
+                application.setRejectReason(null);
+            }
             var workflowSvc = wf();
             var nextOpt = workflowSvc.nextActiveAfter(application.getJob(), RecruitmentStageCode.ASSESSMENT);
             if (nextOpt.isPresent() && nextOpt.get() == RecruitmentStageCode.INTERVIEW) {
@@ -802,6 +807,11 @@ public class ApplicantService {
                             log.warn("Automatic AI interview invite failed for application {}: {}", application.getId(), ex.getMessage());
                         }
                         gateScreening.recalculate(application);
+                    } else if (recoverableAssessmentFail) {
+                        record(application, ApplicationStatus.INTERVIEW,
+                                "Đạt vòng Bài kiểm tra sau khi cập nhật điểm; chuyển sang vòng Phỏng vấn AI", null);
+                        attachInterviewStage(application);
+                        gateScreening.recalculate(application);
                     }
                     return;
                 }
@@ -809,17 +819,38 @@ public class ApplicantService {
             }
             if (nextOpt.isPresent() && nextOpt.get() == RecruitmentStageCode.HUMAN_INTERVIEW) {
                 if (!workflowSvc.areAllPrerequisitesMet(application, RecruitmentStageCode.HUMAN_INTERVIEW)) {
+                    if (recoverableAssessmentFail) {
+                        record(application, ApplicationStatus.ASSESSMENT,
+                                "Khôi phục trạng thái Đạt vòng Bài kiểm tra sau khi cập nhật điểm", null);
+                        attachStageForStatus(application, ApplicationStatus.ASSESSMENT);
+                    }
                     return;
                 }
                 record(application, ApplicationStatus.HUMAN_INTERVIEW, "Assessment passed; moved to Human Interview", null);
                 attachStageForStatus(application, ApplicationStatus.HUMAN_INTERVIEW);
+                return;
+            }
+            if (recoverableAssessmentFail) {
+                record(application, ApplicationStatus.ASSESSMENT,
+                        "Khôi phục trạng thái Đạt vòng Bài kiểm tra sau khi cập nhật điểm", null);
+                attachStageForStatus(application, ApplicationStatus.ASSESSMENT);
             }
             return;
         }
-        String note = "Assessment score did not reach the passing score";
+        if (recoverableAssessmentFail) {
+            return;
+        }
+        String note = "Điểm bài kiểm tra chưa đạt ngưỡng qua vòng";
         application.setRejectReason(note);
         record(application, ApplicationStatus.FAILED, note, null);
         closures.onClosed(application, "Hồ sơ chưa đạt yêu cầu ở vòng bài kiểm tra.");
+    }
+
+    private static boolean isAssessmentFailReason(String reason) {
+        if (reason == null || reason.isBlank()) return false;
+        String lower = reason.toLowerCase();
+        return lower.contains("assessment score did not reach")
+                || lower.contains("điểm bài kiểm tra chưa đạt");
     }
 
     private Submission latestScored(long testId, long applicationId) {

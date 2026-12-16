@@ -68,7 +68,7 @@ export const recruiterOpsVi = {
     OFFER: "Đề nghị",
     HIRED: "Đã tuyển",
     REJECTED: "Đã từ chối",
-    FAILED: "Trượt phỏng vấn AI",
+    FAILED: "Không đạt vòng đánh giá",
     WITHDRAWN: "Đã rút",
   },
   sources: {

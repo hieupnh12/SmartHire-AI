@@ -420,7 +420,7 @@ export const recruiterScreeningVi = {
       MISSING: "Chưa có",
       PROCESSING: "Đang xử lý",
       FAILED: "Xử lý lỗi",
-      APP_FAILED: "Trượt phỏng vấn AI",
+      APP_FAILED: "Không đạt vòng đánh giá",
       SELECT_SOURCE: "Cần chọn nguồn",
       NEEDS_REVIEW: "Cần xác minh",
       NEW: "Đã apply",
