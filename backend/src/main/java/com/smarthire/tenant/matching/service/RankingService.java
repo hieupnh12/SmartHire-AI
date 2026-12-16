@@ -215,10 +215,12 @@ public class RankingService {
         String term = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         Comparator<Row> byScore = Comparator.comparing((Row row) -> sortScore(row, sort), Comparator.nullsLast(Comparator.reverseOrder()))
                 .thenComparing(Row::applicationId);
-        // ALL view: full-pipeline candidates lead; partial/temporary scores stay below.
+        // Active/hired candidates always rank above rejected/failed/withdrawn; within active, complete leads.
         Comparator<Row> ordered = "ALL".equals(cohort)
-                ? Comparator.comparing((Row row) -> row.result().complete()).reversed().thenComparing(byScore)
-                : byScore;
+                ? Comparator.comparing((Row row) -> terminal.contains(row.status()))
+                        .thenComparing(Comparator.comparing((Row row) -> row.result().complete()).reversed())
+                        .thenComparing(byScore)
+                : Comparator.comparing((Row row) -> terminal.contains(row.status())).thenComparing(byScore);
         List<Row> filtered = all.stream()
                 .filter(row -> term.isEmpty() || row.candidateName().toLowerCase(Locale.ROOT).contains(term))
                 .filter(row -> "ALL".equals(status) || ("ACTIVE".equals(status) ? !terminal.contains(row.status()) : row.status().equals(status)))
@@ -231,7 +233,7 @@ public class RankingService {
         int to = Math.min(from + size, filtered.size());
         List<Row> items = filtered.subList(from, to).stream().map(this::lightweight).toList();
         List<Row> scored = all.stream().filter(row -> row.result().score() != null).toList();
-        Row top = scored.stream().filter(row -> row.result().complete())
+        Row top = scored.stream().filter(row -> row.result().complete() && !terminal.contains(row.status()))
                 .max(Comparator.comparing(row -> row.result().score()))
                 .orElse(null);
         BigDecimal average = scored.isEmpty() ? null : scored.stream().map(row -> row.result().score())
