@@ -70,6 +70,7 @@ public class AiInterviewService {
     private NotificationRepository notifications;
     private JobAssignmentRepository jobAssignments;
     private com.smarthire.tenant.aiInterview.realtime.ProctorTokenService proctorTokens;
+    private com.smarthire.tenant.aiInterview.realtime.ProctorSignalingWebSocketHandler proctorSignaling;
     private com.smarthire.common.storage.FileStorageService storage;
     private com.smarthire.domain.tenant.repository.JobTestRepository jobTests;
     private com.smarthire.domain.tenant.repository.SubmissionRepository assessmentSubmissions;
@@ -78,6 +79,11 @@ public class AiInterviewService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setProctorTokens(com.smarthire.tenant.aiInterview.realtime.ProctorTokenService proctorTokens) {
         this.proctorTokens = proctorTokens;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setProctorSignaling(com.smarthire.tenant.aiInterview.realtime.ProctorSignalingWebSocketHandler proctorSignaling) {
+        this.proctorSignaling = proctorSignaling;
     }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -364,13 +370,16 @@ public class AiInterviewService {
             submitExpired(interview);
             throw new BusinessException("Interview time is over", HttpStatus.CONFLICT, "AI_INTERVIEW_EXPIRED");
         }
+        if ("HEARTBEAT".equals(request.event())) {
+            if (request.durationSeconds() != null) {
+                String hbDetail = request.detail() == null ? "browser event" : request.detail();
+                activity.record(interview, "PROCTOR_HEARTBEAT", hbDetail + "; durationSeconds=" + request.durationSeconds());
+            }
+            return;
+        }
         String detail = request.detail() == null ? "browser event" : request.detail();
         if (request.durationSeconds() != null) detail += "; durationSeconds=" + request.durationSeconds();
         activity.record(interview, "PROCTOR_" + request.event(), detail);
-
-        if ("HEARTBEAT".equals(request.event())) {
-            return;
-        }
         boolean earlyExit = "PROCTOR_EARLY_EXIT".equals(request.event());
         int nextViolations = incrementProctorViolations(interview);
         if (earlyExit || nextViolations >= 3) {
@@ -387,6 +396,7 @@ public class AiInterviewService {
                 } catch (Exception ignored) {}
             }
             activity.record(interview, "PROCTOR_AUTO_TERMINATED", reason);
+            notifyProctorTerminated(id, reason);
         }
     }
 
@@ -951,13 +961,18 @@ public class AiInterviewService {
             } catch (Exception ignored) {}
         }
         activity.record(interview, "PROCTOR_TERMINATED_FOR_FRAUD", cleanReason);
-        return mapper.toResponse(interviews.save(interview), loadQuestionResponses(interview));
+        var saved = interviews.save(interview);
+        notifyProctorTerminated(id, cleanReason);
+        return mapper.toResponse(saved, loadQuestionResponses(saved));
     }
 
     @Transactional
     public void signalProctorCandidateReady(long id) {
         AiInterview interview = loadAccessibleForUpdate(id);
         requireCandidateOwns(interview);
+        if (interview.getCompletedAt() != null || isFinished(interview.getStatus()) || AiInterviewMapper.isProctorTerminated(interview)) {
+            throw new BusinessException("AI interview is already finished", HttpStatus.CONFLICT, "AI_INTERVIEW_ALREADY_FINISHED");
+        }
         markProctorCandidateReady(interview);
     }
 
@@ -965,7 +980,25 @@ public class AiInterviewService {
     public void signalProctorCandidateReadyByToken(long id) {
         AiInterview interview = interviews.findByIdForUpdate(id)
                 .orElseThrow(() -> new BusinessException("AI interview not found", HttpStatus.NOT_FOUND, "AI_INTERVIEW_NOT_FOUND"));
+        if (interview.getCompletedAt() != null || isFinished(interview.getStatus()) || AiInterviewMapper.isProctorTerminated(interview)) {
+            throw new BusinessException("AI interview is already finished", HttpStatus.CONFLICT, "AI_INTERVIEW_ALREADY_FINISHED");
+        }
         markProctorCandidateReady(interview);
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isProctorSessionActive(String tenantId, long id) {
+        if (tenantId == null || tenantId.isBlank()) return false;
+        String previous = com.smarthire.multitenancy.context.TenantContext.getCurrentTenant();
+        try {
+            com.smarthire.multitenancy.context.TenantContext.setCurrentTenant(tenantId);
+            return interviews.findById(id)
+                    .map(i -> i.getCompletedAt() == null && !isFinished(i.getStatus()) && !AiInterviewMapper.isProctorTerminated(i))
+                    .orElse(false);
+        } finally {
+            if (previous != null) com.smarthire.multitenancy.context.TenantContext.setCurrentTenant(previous);
+            else com.smarthire.multitenancy.context.TenantContext.clear();
+        }
     }
 
     @Transactional(readOnly = true)
@@ -976,12 +1009,14 @@ public class AiInterviewService {
         String jobTitle = application != null && application.getJob() != null ? application.getJob().getTitle() : "";
         String candidateName = application != null && application.getCandidate() != null
                 ? application.getCandidate().getFullName() : "";
+        boolean finished = interview.getCompletedAt() != null || isFinished(interview.getStatus()) || AiInterviewMapper.isProctorTerminated(interview);
         return java.util.Map.of(
                 "interviewId", interview.getId(),
                 "jobTitle", jobTitle,
                 "candidateName", candidateName,
                 "proctorApproved", AiInterviewMapper.isProctorApproved(interview),
-                "proctorCandidateReady", AiInterviewMapper.isProctorCandidateReady(interview)
+                "proctorCandidateReady", AiInterviewMapper.isProctorCandidateReady(interview),
+                "finished", finished
         );
     }
 
@@ -997,6 +1032,26 @@ public class AiInterviewService {
         String tenantId = com.smarthire.multitenancy.context.TenantContext.getCurrentTenant();
         String subject = access.staff() ? "staff" : String.valueOf(interview.getApplication().getCandidate().getId());
         return proctorTokens.createToken(tenantId, id, com.smarthire.tenant.aiInterview.realtime.ProctorTokenService.Role.CANDIDATE, subject, 86400);
+    }
+
+    @Transactional(readOnly = true)
+    public String issueProctorRoomToken(long id) {
+        if (proctorTokens == null) {
+            throw new BusinessException("Proctor signaling unavailable", HttpStatus.SERVICE_UNAVAILABLE, "PROCTOR_UNAVAILABLE");
+        }
+        AiInterview interview = loadAccessible(id);
+        if (!access.staff()) {
+            requireCandidateOwns(interview);
+        }
+        String tenantId = com.smarthire.multitenancy.context.TenantContext.getCurrentTenant();
+        String subject = access.staff() ? "staff" : String.valueOf(interview.getApplication().getCandidate().getId());
+        return proctorTokens.createToken(tenantId, id, com.smarthire.tenant.aiInterview.realtime.ProctorTokenService.Role.CANDIDATE_ROOM, subject, 14400);
+    }
+
+    private void notifyProctorTerminated(long id, String reason) {
+        if (proctorSignaling == null) return;
+        String tenantId = com.smarthire.multitenancy.context.TenantContext.getCurrentTenant();
+        proctorSignaling.notifyTerminated(tenantId, id, reason);
     }
 
     @Transactional(readOnly = true)

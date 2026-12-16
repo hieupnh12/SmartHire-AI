@@ -1913,6 +1913,7 @@ function CommunicationConfig({
             directKey="topic"
             value={topic}
             onChange={setTopic}
+            helperText={t("recruiter.interviews.ai.exercises.communication.topicHint")}
             options={[
               {
                 value: "JOB_REQUIREMENTS",

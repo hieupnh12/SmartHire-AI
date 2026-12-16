@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { aiInterviewApi } from "@/api/tenant/aiInterviewApi";
+import { PROCTOR_ICE_CONFIG } from "./proctorIceConfig";
 
 export type ProctorViewerStatus = "waiting" | "connecting" | "connected" | "disconnected" | "error";
-
-const ICE_CONFIG: RTCConfiguration = {
-  iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
-};
 
 export function useProctorWebRtcViewer(interviewId: number, enabled: boolean) {
   const [stream, setStream] = useState<MediaStream | null>(null);
@@ -78,7 +75,7 @@ export function useProctorWebRtcViewer(interviewId: number, enabled: boolean) {
           if (msg.type === "offer" && msg.sdp) {
             cleanupPeer();
             setStatus("connecting");
-            const pc = new RTCPeerConnection(ICE_CONFIG);
+            const pc = new RTCPeerConnection(PROCTOR_ICE_CONFIG);
             pcRef.current = pc;
 
             pc.ontrack = (trackEvent) => {

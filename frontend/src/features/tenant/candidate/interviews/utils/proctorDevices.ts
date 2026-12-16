@@ -76,12 +76,11 @@ function isVirtualCameraLabel(label: string): boolean {
   return VIRTUAL_CAMERA_PATTERNS.some(pattern => normalized.includes(pattern));
 }
 
-export async function prepareProctorDevices(enableCamera = false, capture: CaptureKind = "none"): Promise<ProctorSession> {
+export async function prepareProctorDevices(enableCamera = false, capture: CaptureKind = "none", cameraOptional = false): Promise<ProctorSession> {
   if (!window.isSecureContext) throw new Error(globalT("candidate.assess.proctorDevices.secureContextRequired"));
-  // Temporarily disabled multi-display hard block so projector demos work smoothly.
-  // if ((window.screen as Screen & { isExtended?: boolean }).isExtended) {
-  //   throw new Error("Phát hiện đang kết nối nhiều màn hình. Vui lòng ngắt kết nối màn hình phụ trước khi vào phòng phỏng vấn.");
-  // }
+  if ((window.screen as Screen & { isExtended?: boolean }).isExtended) {
+    throw new Error("Phát hiện đang kết nối nhiều màn hình. Vui lòng ngắt kết nối màn hình phụ trước khi vào phòng phỏng vấn.");
+  }
   if (!navigator.mediaDevices?.getUserMedia) {
     throw new Error(globalT("candidate.assess.proctorDevices.mediaUnsupported"));
   }
@@ -109,16 +108,27 @@ export async function prepareProctorDevices(enableCamera = false, capture: Captu
     streams.push(microphone);
     if (requireCamera) {
       step = "camera";
-      const camera = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-      streams.push(camera);
-      const videoTrack = camera.getVideoTracks()[0];
-      if (!videoTrack) {
-        throw new Error(globalT("candidate.assess.proctorDevices.cameraRequiredDuringExam"));
+      let camera: MediaStream | undefined;
+      try {
+        camera = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      } catch (cameraError) {
+        if (!cameraOptional) throw cameraError;
+        console.warn("Camera unavailable, continuing with microphone only:", cameraError);
       }
-      if (videoTrack.label && isVirtualCameraLabel(videoTrack.label)) {
-        throw new Error(`Phát hiện camera ảo (${videoTrack.label}). Vui lòng chọn camera vật lý thật để tiếp tục.`);
+      if (camera) {
+        streams.push(camera);
+        const videoTrack = camera.getVideoTracks()[0];
+        if (!videoTrack) {
+          if (!cameraOptional) {
+            throw new Error(globalT("candidate.assess.proctorDevices.cameraRequiredDuringExam"));
+          }
+        } else {
+          if (videoTrack.label && isVirtualCameraLabel(videoTrack.label)) {
+            throw new Error(`Phát hiện camera ảo (${videoTrack.label}). Vui lòng chọn camera vật lý thật để tiếp tục.`);
+          }
+          camera.getVideoTracks().forEach(track => microphone.addTrack(track));
+        }
       }
-      camera.getVideoTracks().forEach(track => microphone.addTrack(track));
     }
     return { camera: microphone, screen };
   } catch (cause) {

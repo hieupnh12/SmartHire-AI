@@ -415,8 +415,9 @@ public class InterviewRagService {
             return new QuestionRagResult(question.getId(), question.getQuestionText(), 0.0, matched, missing, details);
         }
 
-        float[] answerVector = embed(candidateAnswer);
-        if (answerVector.length == 0) {
+        boolean nonSubstantive = isNonSubstantiveAnswer(candidateAnswer);
+        float[] answerVector = nonSubstantive ? new float[0] : embed(candidateAnswer);
+        if (!nonSubstantive && answerVector.length == 0) {
             log.warn("Embedding unavailable for question {}; skipping vector RAG penalty", question.getId());
             return new QuestionRagResult(question.getId(), question.getQuestionText(), 0.0, matched, missing, details);
         }
@@ -429,19 +430,20 @@ public class InterviewRagService {
                 for (JsonNode kp : keyPoints) {
                     String point = kp.path("point").asText("");
                     String target = kp.path("target").asText("TECHNICAL_KNOWLEDGE");
-                    float[] kpVector = null;
-
-                    if (kp.has("embedding") && kp.path("embedding").isArray() && !kp.path("embedding").isEmpty()) {
-                        ArrayNode emb = (ArrayNode) kp.path("embedding");
-                        kpVector = new float[emb.size()];
-                        for (int i = 0; i < emb.size(); i++) kpVector[i] = (float) emb.get(i).asDouble();
-                    } else {
-                        kpVector = embed(point);
+                    double sim = 0.0;
+                    if (!nonSubstantive) {
+                        float[] kpVector;
+                        if (kp.has("embedding") && kp.path("embedding").isArray() && !kp.path("embedding").isEmpty()) {
+                            ArrayNode emb = (ArrayNode) kp.path("embedding");
+                            kpVector = new float[emb.size()];
+                            for (int i = 0; i < emb.size(); i++) kpVector[i] = (float) emb.get(i).asDouble();
+                        } else {
+                            kpVector = embed(point);
+                        }
+                        sim = (answerVector.length > 0 && kpVector.length > 0)
+                                ? cosineSimilarity(answerVector, kpVector) : 0.0;
                     }
-
-                    double sim = (answerVector.length > 0 && kpVector.length > 0)
-                            ? cosineSimilarity(answerVector, kpVector) : 0.0;
-                    boolean isMatch = sim >= threshold;
+                    boolean isMatch = !nonSubstantive && sim >= threshold;
 
                     if (isMatch) matched.add(point);
                     else missing.add(point);
@@ -507,7 +509,7 @@ public class InterviewRagService {
         } else {
             List<float[]> turnVectors = new ArrayList<>(userTurns.size());
             for (String turn : userTurns) {
-                turnVectors.add(embed(turn));
+                turnVectors.add(isNonSubstantiveAnswer(turn) ? new float[0] : embed(turn));
             }
             for (AiQuestion question : questions) {
                 QuestionRagResult res = evaluateQuestionAgainstTurns(interview, question, userTurns, turnVectors, threshold);
@@ -630,6 +632,28 @@ public class InterviewRagService {
         overallPct = BigDecimal.valueOf(overallPct).setScale(2, RoundingMode.HALF_UP).doubleValue();
 
         return new RagInterviewSummary(overallPct, threshold, totalKeyPoints, totalMatchedKeyPoints, results);
+    }
+
+    /**
+     * Rejects "I don't know" / skip / ultra-short non-answers before vector cosine comparison,
+     * because multilingual embeddings can assign ~0.55+ baseline similarity to short same-language text.
+     */
+    private static boolean isNonSubstantiveAnswer(String answer) {
+        if (answer == null) return true;
+        String normalized = answer.toLowerCase(Locale.ROOT)
+                .replaceAll("[\\p{Punct}]+", " ")
+                .replaceAll("\\s+", " ")
+                .trim();
+        if (normalized.isEmpty() || normalized.length() < 12) {
+            return true;
+        }
+        String[] words = normalized.split(" ");
+        if (words.length <= 4 && normalized.matches(
+                ".*(không biết|chưa biết|chưa rõ|không rõ|không nhớ|chưa làm|chưa từng|bỏ qua|don t know|dont know|no idea|not sure|skip|pass|わからない|分かりません|知りません).*")) {
+            return true;
+        }
+        return normalized.matches(
+                "^(tôi |mình |em |i )?(không biết|chưa biết|không rõ|chưa rõ|không nhớ|bỏ qua|don t know|dont know|i don t know|no idea|skip|none|nothing|n a|na|わからない|分かりません|知りません)$");
     }
 
     /**

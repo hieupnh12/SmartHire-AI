@@ -59,6 +59,7 @@ export function InterviewConfigurationTabs({
   const [processes, setProcesses] = useState<InterviewProcessConfig[]>(() => normalizeProcesses(config?.policy?.processes ?? defaultProcesses()));
   const [exerciseDirty, setExerciseDirty] = useState(() => JSON.stringify(config?.policy?.processes ?? []) !== JSON.stringify(normalizeProcesses(config?.policy?.processes ?? defaultProcesses())));
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [autoBalanceWeights, setAutoBalanceWeights] = useState(true);
   const processesRef = useRef(processes);
 
   useEffect(() => {
@@ -109,8 +110,13 @@ export function InterviewConfigurationTabs({
   const busy = save.isPending;
   const aiEnabled = form.watch("enabled");
   const availabilityMode = form.watch("policy.availability.mode");
+  const availableFrom = form.watch("availableFrom");
   const startDelayHours = form.watch("policy.availability.startDelayHours");
   const completionWindowHours = form.watch("policy.availability.completionWindowHours");
+  const minNowDateTime = useMemo(() => {
+    const d = new Date();
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  }, []);
   const vectorWeight = form.watch("policy.hybridScoring.vectorWeight") ?? 40;
   const llmWeight = form.watch("policy.hybridScoring.llmWeight") ?? 60;
   const similarityThreshold = form.watch("policy.hybridScoring.similarityThreshold") ?? 0.65;
@@ -151,6 +157,63 @@ export function InterviewConfigurationTabs({
   function applyCriteriaPreset(weights: Record<string, number>) {
     updateProcesses(processes.map(process => process.key === "COMMUNICATION"
       ? { ...process, config: { ...(process.config ?? {}), ...weights } } : process));
+  }
+
+  function updateCriterionWeight(targetKey: string, rawValue: number) {
+    const nextValue = Math.max(0, Math.min(100, Math.round(Number.isFinite(rawValue) ? rawValue : 0)));
+    if (!autoBalanceWeights) {
+      updateAssessment(targetKey, nextValue);
+      return;
+    }
+    const otherKeys = criteria.map((c) => c.key).filter((k) => k !== targetKey);
+    const remaining = 100 - nextValue;
+    const currentOthers = otherKeys.map((k) => Math.max(0, Math.round(Number(commConfig[k]) || 0)));
+    const othersSum = currentOthers.reduce((s, v) => s + v, 0);
+
+    const nextOthers: Record<string, number> = {};
+    if (remaining === 0) {
+      otherKeys.forEach((k) => { nextOthers[k] = 0; });
+    } else if (othersSum === 0) {
+      const base = Math.floor(remaining / otherKeys.length);
+      let rem = remaining - base * otherKeys.length;
+      otherKeys.forEach((k) => {
+        nextOthers[k] = base + (rem > 0 ? 1 : 0);
+        if (rem > 0) rem -= 1;
+      });
+    } else {
+      const exacts = currentOthers.map((v) => (v / othersSum) * remaining);
+      const floored = exacts.map((v) => Math.floor(v));
+      let rem = remaining - floored.reduce((s, v) => s + v, 0);
+      const order = exacts
+        .map((v, idx) => ({ idx, frac: v - floored[idx] }))
+        .sort((a, b) => b.frac - a.frac);
+      for (let i = 0; i < rem; i += 1) {
+        floored[order[i % order.length].idx] += 1;
+      }
+      otherKeys.forEach((k, idx) => { nextOthers[k] = floored[idx]; });
+    }
+
+    applyCriteriaPreset({ [targetKey]: nextValue, ...nextOthers });
+  }
+
+  function rebalanceWeightsTo100() {
+    if (totalWeight <= 0) {
+      applyCriteriaPreset({ technicalKnowledgeWeight: 25, problemSolvingWeight: 25, reasoningWeight: 25, communicationWeight: 25 });
+      return;
+    }
+    const keys = criteria.map((c) => c.key);
+    const exacts = keys.map((k) => ((Math.max(0, Number(commConfig[k]) || 0)) / totalWeight) * 100);
+    const floored = exacts.map((v) => Math.floor(v));
+    let rem = 100 - floored.reduce((s, v) => s + v, 0);
+    const order = exacts
+      .map((v, idx) => ({ idx, frac: v - floored[idx] }))
+      .sort((a, b) => b.frac - a.frac);
+    for (let i = 0; i < rem; i += 1) {
+      floored[order[i % order.length].idx] += 1;
+    }
+    const balanced: Record<string, number> = {};
+    keys.forEach((k, idx) => { balanced[k] = floored[idx]; });
+    applyCriteriaPreset(balanced);
   }
 
   function submitInvalid(errors: FieldErrors<ConfigValues>) {
@@ -273,10 +336,12 @@ export function InterviewConfigurationTabs({
               ) : (
                 <>
                   <Field label={t("recruiter.interviews.ai.configTabs.availableFromLabel")} error={form.formState.errors.availableFrom?.message}>
-                    <input className={assessmentInput} type="datetime-local" disabled={busy} {...form.register("availableFrom")} />
+                    <input className={assessmentInput} type="datetime-local" min={minNowDateTime} disabled={busy} {...form.register("availableFrom")} />
+                    <span className={assessmentMuted}>Chọn ngày &amp; giờ từ thời điểm hiện tại trở đi</span>
                   </Field>
                   <Field label={t("recruiter.interviews.ai.configTabs.availableUntilLabel")} error={form.formState.errors.availableUntil?.message}>
-                    <input className={assessmentInput} type="datetime-local" disabled={busy} {...form.register("availableUntil")} />
+                    <input className={assessmentInput} type="datetime-local" min={availableFrom && availableFrom > minNowDateTime ? availableFrom : minNowDateTime} disabled={busy} {...form.register("availableUntil")} />
+                    <span className={assessmentMuted}>Ngày &amp; giờ kết thúc phải sau thời gian bắt đầu</span>
                   </Field>
                 </>
               )}
@@ -351,23 +416,43 @@ export function InterviewConfigurationTabs({
             <legend className="px-1 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
               Bước 3 · {t("recruiter.interviews.ai.configTabs.criteriaLegend")}
             </legend>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-medium text-slate-500">Gợi ý nhanh:</span>
-              {[
-                { label: "Cân bằng (25/25/25/25)", weights: { technicalKnowledgeWeight: 25, problemSolvingWeight: 25, reasoningWeight: 25, communicationWeight: 25 } },
-                { label: "Kỹ thuật sâu (40/30/20/10)", weights: { technicalKnowledgeWeight: 40, problemSolvingWeight: 30, reasoningWeight: 20, communicationWeight: 10 } },
-                { label: "Giao tiếp trọng tâm (20/20/20/40)", weights: { technicalKnowledgeWeight: 20, problemSolvingWeight: 20, reasoningWeight: 20, communicationWeight: 40 } },
-              ].map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-medium text-slate-500">Gợi ý nhanh:</span>
+                {[
+                  { label: "Cân bằng (25/25/25/25)", weights: { technicalKnowledgeWeight: 25, problemSolvingWeight: 25, reasoningWeight: 25, communicationWeight: 25 } },
+                  { label: "Kỹ thuật sâu (40/30/20/10)", weights: { technicalKnowledgeWeight: 40, problemSolvingWeight: 30, reasoningWeight: 20, communicationWeight: 10 } },
+                  { label: "Giao tiếp trọng tâm (20/20/20/40)", weights: { technicalKnowledgeWeight: 20, problemSolvingWeight: 20, reasoningWeight: 20, communicationWeight: 40 } },
+                ].map((preset) => {
+                  const isActivePreset = Object.entries(preset.weights).every(([k, v]) => Number(commConfig[k]) === v);
+                  return (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      disabled={!aiEnabled || busy}
+                      onClick={() => applyCriteriaPreset(preset.weights)}
+                      className={cn(
+                        "rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer",
+                        isActivePreset
+                          ? "border-[var(--color-primary)] bg-[var(--color-primary-soft)] text-[var(--color-primary-hover)]"
+                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                      )}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="size-3.5 accent-[var(--color-primary)] rounded cursor-pointer"
+                  checked={autoBalanceWeights}
                   disabled={!aiEnabled || busy}
-                  onClick={() => applyCriteriaPreset(preset.weights)}
-                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 cursor-pointer"
-                >
-                  {preset.label}
-                </button>
-              ))}
+                  onChange={(e) => setAutoBalanceWeights(e.target.checked)}
+                />
+                <span>Tự động cân bằng tổng 100%</span>
+              </label>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               {criteria.map(criterion => (
@@ -385,17 +470,29 @@ export function InterviewConfigurationTabs({
                       disabled={busy}
                       value={Number.isNaN(Number(commConfig[criterion.key])) ? "" : Number(commConfig[criterion.key])}
                       aria-invalid={!assessmentValidation.success && assessmentValidation.error.issues.some(issue => issue.path[0] === criterion.key)}
-                      onChange={event => updateAssessment(criterion.key, event.target.valueAsNumber)}
+                      onChange={event => updateCriterionWeight(criterion.key, event.target.valueAsNumber)}
                     />
                   </Field>
                   <p className={assessmentMuted}>{criterion.description}</p>
                 </div>
               ))}
             </div>
-            <p role="status" className={totalWeight === 100 ? assessmentMuted : "text-xs font-semibold text-rose-600 dark:text-rose-400"}>
-              {t("recruiter.interviews.ai.configTabs.totalWeightLabel", { total: totalWeight })}
-              {totalWeight !== 100 && t("recruiter.interviews.ai.configTabs.totalWeightMustEqual")}
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p role="status" className={totalWeight === 100 ? assessmentMuted : "text-xs font-semibold text-rose-600 dark:text-rose-400"}>
+                {t("recruiter.interviews.ai.configTabs.totalWeightLabel", { total: totalWeight })}
+                {totalWeight !== 100 && t("recruiter.interviews.ai.configTabs.totalWeightMustEqual")}
+              </p>
+              {totalWeight !== 100 && (
+                <button
+                  type="button"
+                  disabled={!aiEnabled || busy}
+                  onClick={rebalanceWeightsTo100}
+                  className="rounded-lg border border-[var(--color-primary)]/40 bg-[var(--color-primary-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--color-primary-hover)] hover:bg-[var(--color-primary)]/15 cursor-pointer"
+                >
+                  Cân bằng về 100%
+                </button>
+              )}
+            </div>
             <Field label={t("recruiter.interviews.ai.configTabs.assessmentFocusLabel")} error={!assessmentValidation.success ? assessmentValidation.error.issues.find(issue => issue.path[0] === "assessmentFocus")?.message : undefined}>
               <textarea
                 className={cn(assessmentInput, "min-h-24 resize-y")}
@@ -550,7 +647,7 @@ export function InterviewConfigurationTabs({
             </div>
           </fieldset>
 
-          <details className="group rounded-xl border border-slate-200/80 bg-slate-50/40 p-4 dark:border-slate-800 dark:bg-slate-900/40">
+          <details className="group rounded-xl border-2 border-slate-300 bg-slate-50/40 p-4 shadow-2xs dark:border-slate-700 dark:bg-slate-900/40">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
               <span className="flex items-center gap-1.5">
                 <ShieldCheck className="size-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -667,7 +764,7 @@ function firstValidationMessage(errors: FieldErrors<ConfigValues>): string | und
   return undefined;
 }
 
-const card = "space-y-4 rounded-xl border border-slate-200/80 bg-slate-50/40 p-5 dark:border-slate-800 dark:bg-slate-900/40";
+const card = "space-y-4 rounded-xl border-2 border-slate-300 bg-slate-50/40 p-5 shadow-2xs dark:border-slate-700 dark:bg-slate-900/40";
 
 function TabButton({ active, label, icon: Icon, onClick }: { active: boolean; label: string; icon: typeof Settings2; onClick: () => void }) {
   return (
