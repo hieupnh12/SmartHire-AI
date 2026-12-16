@@ -1027,6 +1027,11 @@ export const recruiterOpsEn = {
           description: "Experience, education, and required skills.",
           tip: "Only mark truly essential skills as Required. CVs missing any required skill will fail CV screening.",
         },
+        workflow: {
+          label: "Recruitment Workflow",
+          description: "Choose active rounds and drag to reorder.",
+          tip: "You can toggle and reorder stages while the job is a draft; the workflow locks permanently once published.",
+        },
         screening: {
           label: "Screening & Scoring",
           description: "CV screening mode and scoring weights.",
