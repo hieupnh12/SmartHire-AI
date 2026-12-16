@@ -20,11 +20,14 @@ export interface UseConversationLiveVoiceOptions {
   onFallbackToLegacy?: () => void;
 }
 
+const ECHO_COOLDOWN_MS = 650;
+
 export function useConversationLiveVoice(
   interviewId: number,
   options?: UseConversationLiveVoiceOptions
 ) {
   const [state, setState] = useState<ConversationLiveState>("idle");
+  const stateRef = useRef<ConversationLiveState>("idle");
   const [isMuted, setIsMuted] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
   const [modelName, setModelName] = useState<string | null>(null);
@@ -42,13 +45,42 @@ export function useConversationLiveVoice(
   const nextPlayTimeRef = useRef(0);
   const activeSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
   const readyReceivedRef = useRef(false);
+  const aiTurnActiveRef = useRef(false);
+  const turnCompleteReceivedRef = useRef(false);
+  const lastPlaybackEndRef = useRef(0);
+  const cooldownTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const unlockCleanupRef = useRef<(() => void) | null>(null);
+  const initialGreetingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = useRef(true);
+  const sessionSeqRef = useRef(0);
+
+  const updateState = useCallback((next: ConversationLiveState | ((prev: ConversationLiveState) => ConversationLiveState)) => {
+    setState((prev) => {
+      const resolved = typeof next === "function" ? next(prev) : next;
+      stateRef.current = resolved;
+      return resolved;
+    });
+  }, []);
+
+  const syncMicTrackEnabled = useCallback(() => {
+    const stream = mediaStreamRef.current;
+    if (!stream) return;
+    const aiBusy = aiTurnActiveRef.current || activeSourcesRef.current.size > 0;
+    const enabled = !isMutedRef.current && !aiBusy;
+    stream.getAudioTracks().forEach((track) => {
+      if (track.enabled !== enabled) {
+        track.enabled = enabled;
+      }
+    });
+  }, []);
 
   const optionsRef = useRef(options);
   optionsRef.current = options;
 
   useEffect(() => {
     isMutedRef.current = isMuted;
-  }, [isMuted]);
+    syncMicTrackEnabled();
+  }, [isMuted, syncMicTrackEnabled]);
 
   const stopAllPlayback = useCallback(() => {
     activeSourcesRef.current.forEach((src) => {
@@ -60,6 +92,7 @@ export function useConversationLiveVoice(
       }
     });
     activeSourcesRef.current.clear();
+    lastPlaybackEndRef.current = Date.now();
     if (playbackCtxRef.current) {
       nextPlayTimeRef.current = playbackCtxRef.current.currentTime;
     } else {
@@ -95,21 +128,47 @@ export function useConversationLiveVoice(
     nextPlayTimeRef.current = startAt + audioBuffer.duration / 1.08;
 
     activeSourcesRef.current.add(source);
-    setState("speaking");
+    syncMicTrackEnabled();
+    updateState("speaking");
 
     source.onended = () => {
       activeSourcesRef.current.delete(source);
-      if (activeSourcesRef.current.size === 0) {
-        setState((prev) => (prev === "speaking" ? "listening" : prev));
+      lastPlaybackEndRef.current = Date.now();
+      if (activeSourcesRef.current.size === 0 && turnCompleteReceivedRef.current) {
+        if (cooldownTimerRef.current) clearTimeout(cooldownTimerRef.current);
+        cooldownTimerRef.current = setTimeout(() => {
+          cooldownTimerRef.current = null;
+          if (activeSourcesRef.current.size === 0 && turnCompleteReceivedRef.current) {
+            aiTurnActiveRef.current = false;
+            syncMicTrackEnabled();
+            updateState((prev) => (prev === "speaking" ? "listening" : prev));
+          }
+        }, ECHO_COOLDOWN_MS);
       }
     };
-  }, []);
+  }, [syncMicTrackEnabled, updateState]);
 
   const teardownAudioAndSocket = useCallback(() => {
+    if (initialGreetingTimerRef.current) {
+      clearTimeout(initialGreetingTimerRef.current);
+      initialGreetingTimerRef.current = null;
+    }
+    if (cooldownTimerRef.current) {
+      clearTimeout(cooldownTimerRef.current);
+      cooldownTimerRef.current = null;
+    }
+    if (unlockCleanupRef.current) {
+      unlockCleanupRef.current();
+      unlockCleanupRef.current = null;
+    }
+    aiTurnActiveRef.current = false;
+    turnCompleteReceivedRef.current = false;
+    lastPlaybackEndRef.current = 0;
     stopAllPlayback();
 
     if (workletNodeRef.current) {
       try {
+        workletNodeRef.current.port.onmessage = null;
         workletNodeRef.current.disconnect();
       } catch {}
       workletNodeRef.current = null;
@@ -133,6 +192,10 @@ export function useConversationLiveVoice(
     if (wsRef.current) {
       const ws = wsRef.current;
       wsRef.current = null;
+      ws.onopen = null;
+      ws.onmessage = null;
+      ws.onerror = null;
+      ws.onclose = null;
       if (ws.readyState === WebSocket.OPEN) {
         try {
           ws.send(JSON.stringify({ type: "stop" }));
@@ -143,23 +206,41 @@ export function useConversationLiveVoice(
       }
     }
     setMicLevel(0);
-    setState("idle");
-  }, [stopAllPlayback]);
+    updateState("idle");
+  }, [stopAllPlayback, updateState]);
 
   const stop = useCallback(() => {
+    sessionSeqRef.current += 1;
     teardownAudioAndSocket();
   }, [teardownAudioAndSocket]);
 
   const start = useCallback(async () => {
-    if (state !== "idle") return;
+    if (stateRef.current !== "idle") return;
+    const seq = ++sessionSeqRef.current;
     setError(null);
     setLiveUserText("");
     setLiveAssistantText("");
     readyReceivedRef.current = false;
-    setState("connecting");
+    updateState("connecting");
 
     try {
+      // Pre-warm 24kHz playback AudioContext upfront so first AI audio chunk plays reliably
+      if (!playbackCtxRef.current) {
+        let pbCtx: AudioContext;
+        try {
+          pbCtx = new AudioContext({ sampleRate: 24000 });
+        } catch {
+          pbCtx = new AudioContext();
+        }
+        if (pbCtx.state === "suspended") {
+          void pbCtx.resume().catch(() => {});
+        }
+        playbackCtxRef.current = pbCtx;
+        nextPlayTimeRef.current = pbCtx.currentTime;
+      }
+
       const ticketRes = await interviewConversationApi.liveTicket(interviewId);
+      if (!mountedRef.current || seq !== sessionSeqRef.current) return;
       setModelName(ticketRes.modelName);
 
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -170,24 +251,79 @@ export function useConversationLiveVoice(
           autoGainControl: true,
         },
       });
+      if (!mountedRef.current || seq !== sessionSeqRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
       mediaStreamRef.current = stream;
 
       const captureCtx = new AudioContext();
       captureCtxRef.current = captureCtx;
       if (captureCtx.state === "suspended") {
-        await captureCtx.resume();
+        void captureCtx.resume().catch(() => {});
+      }
+
+      // If browser autoplay policy suspended either AudioContext (e.g. auto-start on page load),
+      // unlock on the very first user interaction so Live Voice audio is never lost.
+      const attachGestureUnlock = () => {
+        const resumeBoth = () => {
+          if (playbackCtxRef.current?.state === "suspended") {
+            void playbackCtxRef.current.resume().catch(() => {});
+          }
+          if (captureCtxRef.current?.state === "suspended") {
+            void captureCtxRef.current.resume().catch(() => {});
+          }
+          if (
+            playbackCtxRef.current?.state === "running" &&
+            captureCtxRef.current?.state === "running"
+          ) {
+            cleanupUnlock();
+          }
+        };
+        const cleanupUnlock = () => {
+          window.removeEventListener("pointerdown", resumeBoth);
+          window.removeEventListener("keydown", resumeBoth);
+          unlockCleanupRef.current = null;
+        };
+        window.addEventListener("pointerdown", resumeBoth, { passive: true });
+        window.addEventListener("keydown", resumeBoth, { passive: true });
+        unlockCleanupRef.current = cleanupUnlock;
+      };
+      if (
+        playbackCtxRef.current?.state === "suspended" ||
+        captureCtx.state === "suspended"
+      ) {
+        attachGestureUnlock();
+      }
+      if (!mountedRef.current || seq !== sessionSeqRef.current) {
+        teardownAudioAndSocket();
+        return;
       }
       const workletUrl = createPcmWorkletUrl();
       workletUrlRef.current = workletUrl;
       await captureCtx.audioWorklet.addModule(workletUrl);
+      if (!mountedRef.current || seq !== sessionSeqRef.current) {
+        teardownAudioAndSocket();
+        return;
+      }
 
       const source = captureCtx.createMediaStreamSource(stream);
-      const workletNode = new AudioWorkletNode(captureCtx, "pcm16-downsampler");
+      const highPass = captureCtx.createBiquadFilter();
+      highPass.type = "highpass";
+      highPass.frequency.value = 120;
+
+      const lowPass = captureCtx.createBiquadFilter();
+      lowPass.type = "lowpass";
+      lowPass.frequency.value = 3800;
+
+      const workletNode = new AudioWorkletNode(captureCtx, "pcm-16k-capture-processor");
       workletNodeRef.current = workletNode;
 
       const silentGain = captureCtx.createGain();
       silentGain.gain.value = 0;
-      source.connect(workletNode);
+      source.connect(highPass);
+      highPass.connect(lowPass);
+      lowPass.connect(workletNode);
       workletNode.connect(silentGain);
       silentGain.connect(captureCtx.destination);
 
@@ -197,15 +333,28 @@ export function useConversationLiveVoice(
       wsRef.current = ws;
 
       workletNode.port.onmessage = (event: MessageEvent<{ pcm: ArrayBuffer; rms: number }>) => {
+        const inEchoCooldown = Date.now() - lastPlaybackEndRef.current < ECHO_COOLDOWN_MS;
+        const aiBusy = aiTurnActiveRef.current || activeSourcesRef.current.size > 0 || inEchoCooldown;
         const rms = event.data?.rms ?? 0;
-        setMicLevel(isMutedRef.current ? 0 : Math.min(1, rms * 6));
-        if (!isMutedRef.current && ws.readyState === WebSocket.OPEN && event.data?.pcm) {
+        setMicLevel(isMutedRef.current || aiBusy ? 0 : Math.min(1, rms * 6));
+        if (!isMutedRef.current && !aiBusy && ws.readyState === WebSocket.OPEN && event.data?.pcm) {
           ws.send(event.data.pcm);
         }
       };
 
       ws.onmessage = (event) => {
         if (event.data instanceof ArrayBuffer) {
+          if (initialGreetingTimerRef.current) {
+            clearTimeout(initialGreetingTimerRef.current);
+            initialGreetingTimerRef.current = null;
+          }
+          if (cooldownTimerRef.current) {
+            clearTimeout(cooldownTimerRef.current);
+            cooldownTimerRef.current = null;
+          }
+          aiTurnActiveRef.current = true;
+          turnCompleteReceivedRef.current = false;
+          syncMicTrackEnabled();
           schedulePcm24kPlayback(event.data);
           return;
         }
@@ -223,11 +372,31 @@ export function useConversationLiveVoice(
           if (msg.type === "ready") {
             readyReceivedRef.current = true;
             if (msg.model) setModelName(msg.model);
-            setState("listening");
+            // Backend triggers the AI's opening question on ready; keep mic gated until AI finishes speaking.
+            aiTurnActiveRef.current = true;
+            turnCompleteReceivedRef.current = false;
+            syncMicTrackEnabled();
+            updateState("speaking");
             playSoftEarcon("ready");
+            if (initialGreetingTimerRef.current) clearTimeout(initialGreetingTimerRef.current);
+            initialGreetingTimerRef.current = setTimeout(() => {
+              if (activeSourcesRef.current.size === 0 && aiTurnActiveRef.current) {
+                aiTurnActiveRef.current = false;
+                lastPlaybackEndRef.current = Date.now();
+                syncMicTrackEnabled();
+                updateState((prev) => (prev === "speaking" ? "listening" : prev));
+              }
+            }, 6000);
           } else if (msg.type === "interrupted") {
             stopAllPlayback();
-            setState("listening");
+            if (cooldownTimerRef.current) clearTimeout(cooldownTimerRef.current);
+            cooldownTimerRef.current = setTimeout(() => {
+              cooldownTimerRef.current = null;
+              aiTurnActiveRef.current = false;
+              turnCompleteReceivedRef.current = true;
+              syncMicTrackEnabled();
+              updateState("listening");
+            }, ECHO_COOLDOWN_MS);
           } else if (msg.type === "transcript" && msg.text) {
             if (msg.role === "USER") {
               setLiveUserText((prev) => (prev ? `${prev} ${msg.text}` : msg.text!));
@@ -235,10 +404,19 @@ export function useConversationLiveVoice(
               setLiveAssistantText((prev) => (prev ? `${prev} ${msg.text}` : msg.text!));
             }
           } else if (msg.type === "turn_complete") {
+            turnCompleteReceivedRef.current = true;
             setLiveUserText("");
             setLiveAssistantText("");
             if (activeSourcesRef.current.size === 0) {
-              setState("listening");
+              if (cooldownTimerRef.current) clearTimeout(cooldownTimerRef.current);
+              cooldownTimerRef.current = setTimeout(() => {
+                cooldownTimerRef.current = null;
+                if (activeSourcesRef.current.size === 0 && turnCompleteReceivedRef.current) {
+                  aiTurnActiveRef.current = false;
+                  syncMicTrackEnabled();
+                  updateState("listening");
+                }
+              }, ECHO_COOLDOWN_MS);
             }
           } else if (msg.type === "turn_persisted" && msg.conversation) {
             optionsRef.current?.onConversationUpdate?.(msg.conversation);
@@ -277,20 +455,24 @@ export function useConversationLiveVoice(
         }
       };
     } catch (err) {
-      const msg = err instanceof Error ? err.message : getApiErrorMessage(err);
+      const apiMsg = getApiErrorMessage(err, "");
+      const msg = apiMsg || (err instanceof Error ? err.message : "Lỗi không xác định");
       setError(msg);
       toast.warning(`Không thể bật Live Voice (${msg}). Chuyển về chế độ thu âm tiêu chuẩn.`);
       teardownAudioAndSocket();
       optionsRef.current?.onFallbackToLegacy?.();
     }
-  }, [interviewId, state, schedulePcm24kPlayback, stopAllPlayback, teardownAudioAndSocket]);
+  }, [interviewId, schedulePcm24kPlayback, stopAllPlayback, syncMicTrackEnabled, teardownAudioAndSocket, updateState]);
 
   const toggleMute = useCallback(() => {
     setIsMuted((prev) => !prev);
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
+      sessionSeqRef.current += 1;
       teardownAudioAndSocket();
     };
   }, [teardownAudioAndSocket]);

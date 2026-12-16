@@ -788,8 +788,9 @@ export function AiInterviewsPage() {
             </div>
           )}
 
-          {/* Today's AI Interview Tracking */}
-          <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+          {/* Today's AI Interview Tracking + Proctor Hub Side Card */}
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+          <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xs dark:border-slate-800 dark:bg-slate-900">
             <div className="flex flex-col gap-3 border-b border-slate-100 dark:border-slate-800/80 p-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
@@ -1110,6 +1111,63 @@ export function AiInterviewsPage() {
                 })
               )}
             </div>
+          </div>
+
+          {(() => {
+            const proctorActive = rows.filter(
+              (r) => !r.completedAt && !r.proctorTerminated && ["QUESTIONS_READY", "IN_PROGRESS"].includes(r.status),
+            );
+            const proctorPending = proctorActive.filter((r) => !r.proctorApproved && !r.startedAt).length;
+            const proctorLive = proctorActive.filter((r) => r.status === "IN_PROGRESS").length;
+            return (
+              <aside className="rounded-2xl border border-sky-200/90 bg-gradient-to-b from-sky-50/80 via-white to-white p-5 shadow-2xs lg:sticky lg:top-4 dark:border-sky-900/50 dark:from-sky-950/30 dark:via-slate-900 dark:to-slate-900">
+                <div className="flex items-start gap-3">
+                  <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-sky-600 text-white shadow-xs">
+                    <Video className="size-5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">
+                      Giám sát trực tiếp · WebRTC
+                    </span>
+                    <h4 className="mt-1.5 text-base font-bold text-slate-900 dark:text-slate-100">
+                      Phòng giám sát tập trung
+                    </h4>
+                  </div>
+                </div>
+
+                <p className="mt-3 text-xs leading-5 text-slate-600 dark:text-slate-400">
+                  Theo dõi camera ứng viên theo thời gian thực như Google Meet, duyệt góc quay trước khi thi và xử lý vi phạm ngay lập tức.
+                </p>
+
+                <div className="mt-4 space-y-2 rounded-xl border border-sky-100 bg-white/90 p-3 text-xs dark:border-slate-800 dark:bg-slate-900/70">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500 dark:text-slate-400">Phiên đang mở</span>
+                    <span className="font-bold tabular-nums text-slate-900 dark:text-slate-100">{proctorActive.length}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500 dark:text-slate-400">Chờ duyệt góc quay</span>
+                    <span className={`font-bold tabular-nums ${proctorPending > 0 ? "text-amber-600" : "text-slate-700 dark:text-slate-300"}`}>
+                      {proctorPending}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500 dark:text-slate-400">Đang phỏng vấn</span>
+                    <span className={`font-bold tabular-nums ${proctorLive > 0 ? "text-emerald-600" : "text-slate-700 dark:text-slate-300"}`}>
+                      {proctorLive}
+                    </span>
+                  </div>
+                </div>
+
+                <Link
+                  to={`/recruiter/jobs/${job.id}/ai-interviews/proctor-hub`}
+                  className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-sky-700"
+                >
+                  <Video className="size-4" aria-hidden="true" />
+                  <span>Vào phòng giám sát</span>
+                </Link>
+              </aside>
+            );
+          })()}
           </div>
         </div>
       )}
@@ -1459,14 +1517,6 @@ export function AiInterviewsPage() {
                     </div>
                   )}
                 </div>
-
-                <Link
-                  to={`/recruiter/jobs/${job.id}/ai-interviews/proctor-hub`}
-                  className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/80 px-3 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition-colors"
-                >
-                  <Video className="size-3.5" aria-hidden="true" />
-                  <span>Phòng giám sát tập trung</span>
-                </Link>
 
                 {/* Primary Action Button: Tạo phỏng vấn mới (matching Assessment) */}
                 <button

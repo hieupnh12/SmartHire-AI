@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRight, Bot, CalendarClock, Clock3, FileSearch, RefreshCw, ShieldCheck } from "lucide-react";
 import type { AiInterview, AiInterviewStatus } from "@/api/types/aiInterview";
 import { Button } from "@/components/ux/Button";
@@ -8,7 +8,6 @@ import { formatDateTime, formatNumber, useLocale, useT, type TranslateFn } from 
 import { getApiErrorMessage } from "@/lib/axios";
 import { useCandidateInterviews } from "../hooks/useCandidateInterviews";
 import { getAiInterviewStatusLabel } from "../constants/interviewStatus";
-import { getMockInterviewInvitation, MOCK_INTERVIEW_ID } from "../constants/mockInterviewInvitation";
 
 const STATUS_TONE: Record<AiInterviewStatus, string> = {
   CREATED: "bg-slate-100 text-slate-700", GENERATING: "bg-amber-50 text-amber-700",
@@ -20,11 +19,20 @@ const STATUS_TONE: Record<AiInterviewStatus, string> = {
 export function InterviewsPage() {
   const t = useT();
   const interviews = useCandidateInterviews();
-  const mockInvitation = useMemo(() => getMockInterviewInvitation(t), [t]);
   const realRows = interviews.data ?? [];
-  const rows = [mockInvitation, ...realRows].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-  const ready = realRows.filter((item) => item.status === "QUESTIONS_READY" || item.status === "IN_PROGRESS").length;
-  const completed = realRows.filter((item) => ["SCORED", "PASSED", "FAILED"].includes(item.status)).length;
+  const sortedRows = [...realRows].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  const nowMs = Date.now();
+  const isCompletedRow = (item: AiInterview) =>
+    ["SCORING", "SCORED", "PASSED", "FAILED"].includes(item.status) || !!item.completedAt;
+  const isExpiredUnfinished = (item: AiInterview) =>
+    !isCompletedRow(item) && !!item.availableUntil && new Date(item.availableUntil).getTime() <= nowMs;
+
+  const actionableRows = sortedRows.filter((item) => !isCompletedRow(item) && !isExpiredUnfinished(item));
+  const completedRows = sortedRows.filter((item) => isCompletedRow(item));
+  const expiredRows = sortedRows.filter((item) => isExpiredUnfinished(item));
+
+  const ready = actionableRows.filter((item) => item.status === "QUESTIONS_READY" || item.status === "IN_PROGRESS").length;
+  const completed = completedRows.length;
 
   return <section className="space-y-6 text-[var(--color-on-surface)]" aria-labelledby="interviews-title">
     <header className="overflow-hidden rounded-3xl border border-[var(--color-border-default)] bg-[linear-gradient(135deg,var(--color-primary-subtle),white_62%)] px-5 py-6 shadow-[var(--shadow-card)] sm:px-7">
@@ -70,9 +78,52 @@ export function InterviewsPage() {
       </div>
     )}
 
-    <div className="grid gap-4 lg:grid-cols-2">
-      {rows.map((interview) => <InterviewCard key={interview.id} interview={interview} preview={interview.id === MOCK_INTERVIEW_ID} />)}
-    </div>
+    {!interviews.isPending && !interviews.isError && (
+      <div className="space-y-8">
+        <section className="space-y-3" aria-labelledby="interviews-actionable-heading">
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="interviews-actionable-heading" className="text-base font-semibold text-[var(--color-on-surface)]">
+              Bài phỏng vấn khả thi ({actionableRows.length})
+            </h2>
+          </div>
+          {actionableRows.length > 0 ? (
+            <div className="grid gap-4 lg:grid-cols-2">
+              {actionableRows.map((interview) => <InterviewCard key={interview.id} interview={interview} />)}
+            </div>
+          ) : (
+            <p className="rounded-2xl border border-dashed border-[var(--color-border-default)] bg-[var(--color-surface-container-low)]/50 px-5 py-6 text-center text-sm text-[var(--color-on-surface-variant)]">
+              Hiện chưa có bài phỏng vấn nào cần thực hiện.
+            </p>
+          )}
+        </section>
+
+        {completedRows.length > 0 && (
+          <section className="space-y-3" aria-labelledby="interviews-completed-heading">
+            <div className="flex items-center justify-between gap-2">
+              <h2 id="interviews-completed-heading" className="text-base font-semibold text-[var(--color-on-surface)]">
+                Bài phỏng vấn đã hoàn thành ({completedRows.length})
+              </h2>
+            </div>
+            <div className="grid gap-4 lg:grid-cols-2">
+              {completedRows.map((interview) => <InterviewCard key={interview.id} interview={interview} />)}
+            </div>
+          </section>
+        )}
+
+        {expiredRows.length > 0 && (
+          <section className="space-y-3" aria-labelledby="interviews-expired-heading">
+            <div className="flex items-center justify-between gap-2">
+              <h2 id="interviews-expired-heading" className="text-base font-semibold text-[var(--color-on-surface-variant)]">
+                Bài phỏng vấn trước đó / Đã hết hạn ({expiredRows.length})
+              </h2>
+            </div>
+            <div className="grid gap-4 lg:grid-cols-2">
+              {expiredRows.map((interview) => <InterviewCard key={interview.id} interview={interview} />)}
+            </div>
+          </section>
+        )}
+      </div>
+    )}
   </section>;
 }
 

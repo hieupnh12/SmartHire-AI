@@ -55,6 +55,7 @@ public class InterviewConversationLiveBridge implements WebSocket.Listener {
     private volatile String activeApiKey;
     private volatile WebSocket geminiWs;
     private volatile boolean setupCompleted = false;
+    private volatile boolean outputTranscribedInTurn = false;
 
     public InterviewConversationLiveBridge(
             ObjectMapper mapper,
@@ -157,6 +158,22 @@ public class InterviewConversationLiveBridge implements WebSocket.Listener {
                                 "mimeType", "audio/pcm;rate=16000",
                                 "data", base64
                         )
+                )
+        );
+        sendJsonToGemini(payload);
+    }
+
+    public void sendClientPrompt(String text) {
+        if (closed.get() || !setupCompleted || geminiWs == null || text == null || text.isBlank()) {
+            return;
+        }
+        Map<String, Object> payload = Map.of(
+                "clientContent", Map.of(
+                        "turns", List.of(Map.of(
+                                "role", "user",
+                                "parts", List.of(Map.of("text", text))
+                        )),
+                        "turnComplete", true
                 )
         );
         sendJsonToGemini(payload);
@@ -284,6 +301,7 @@ public class InterviewConversationLiveBridge implements WebSocket.Listener {
                 if (!outputTrans.isMissingNode() && outputTrans.hasNonNull("text")) {
                     String t = outputTrans.path("text").asText("");
                     if (!t.isBlank()) {
+                        outputTranscribedInTurn = true;
                         callback.onTranscript("ASSISTANT", t);
                     }
                 }
@@ -298,11 +316,17 @@ public class InterviewConversationLiveBridge implements WebSocket.Listener {
                                 byte[] audio = Base64.getDecoder().decode(inlineData.path("data").asText());
                                 callback.onAudioChunk(audio);
                             }
+                        } else if (!outputTranscribedInTurn && !part.path("thought").asBoolean(false) && part.hasNonNull("text")) {
+                            String t = part.path("text").asText("");
+                            if (!t.isBlank()) {
+                                callback.onTranscript("ASSISTANT", t);
+                            }
                         }
                     }
                 }
 
                 if (serverContent.path("turnComplete").asBoolean(false)) {
+                    outputTranscribedInTurn = false;
                     callback.onTurnComplete();
                 }
             }

@@ -40,6 +40,9 @@ public class InterviewConversationLiveWebSocketHandler extends AbstractWebSocket
         final InterviewConversationLiveTickets.Identity identity;
         final StringBuilder userTurnTranscript = new StringBuilder();
         final StringBuilder assistantTurnTranscript = new StringBuilder();
+        volatile boolean skipNextEmptyUserPersist = false;
+        volatile boolean aiSpeaking = false;
+        volatile boolean dialogueCompleted = false;
         volatile InterviewConversationLiveBridge bridge;
 
         SessionState(InterviewConversationLiveTickets.Identity identity) {
@@ -96,10 +99,20 @@ public class InterviewConversationLiveWebSocketHandler extends AbstractWebSocket
                 @Override
                 public void onReady(String modelName) {
                     sendJson(session, Map.of("type", "ready", "model", modelName));
+                    boolean hasHistory = systemInstruction.contains("[CONVERSATION HISTORY SO FAR");
+                    state.skipNextEmptyUserPersist = hasHistory;
+                    if (state.bridge != null) {
+                        state.aiSpeaking = true;
+                        String openingTrigger = hasHistory
+                                ? "The live voice call just connected. Briefly greet the candidate and naturally ask the latest unanswered question from the conversation history in the interview language, then wait for their answer."
+                                : "The live voice call just connected. Greet the candidate warmly and ask the first interview question naturally in the interview language, then wait for their answer.";
+                        state.bridge.sendClientPrompt(openingTrigger);
+                    }
                 }
 
                 @Override
                 public void onAudioChunk(byte[] pcm24kBytes) {
+                    state.aiSpeaking = true;
                     sendBinary(session, pcm24kBytes);
                 }
 
@@ -117,11 +130,13 @@ public class InterviewConversationLiveWebSocketHandler extends AbstractWebSocket
 
                 @Override
                 public void onInterrupted() {
+                    state.aiSpeaking = false;
                     sendJson(session, Map.of("type", "interrupted"));
                 }
 
                 @Override
                 public void onTurnComplete() {
+                    state.aiSpeaking = false;
                     final String userText;
                     final String assistantText;
                     synchronized (state) {
@@ -132,8 +147,12 @@ public class InterviewConversationLiveWebSocketHandler extends AbstractWebSocket
                     }
                     sendJson(session, Map.of("type", "turn_complete"));
 
-                    if (!userText.isEmpty() || !assistantText.isEmpty()) {
-                        executor.execute(() -> persistTurn(session, state.identity, userText, assistantText));
+                    boolean skipPersist = userText.isEmpty() && state.skipNextEmptyUserPersist;
+                    state.skipNextEmptyUserPersist = false;
+                    log.info("Live turnComplete for interview {}: userLen={}, assistantLen={}, skipPersist={}",
+                            state.identity.interviewId(), userText.length(), assistantText.length(), skipPersist);
+                    if (!skipPersist && (!userText.isEmpty() || !assistantText.isEmpty())) {
+                        executor.execute(() -> persistTurn(session, state, userText, assistantText));
                     }
                 }
 
@@ -168,7 +187,7 @@ public class InterviewConversationLiveWebSocketHandler extends AbstractWebSocket
     @Override
     protected void handleBinaryMessage(WebSocketSession session, BinaryMessage message) {
         SessionState state = activeSessions.get(session.getId());
-        if (state == null || state.bridge == null) return;
+        if (state == null || state.bridge == null || state.aiSpeaking || state.dialogueCompleted) return;
         byte[] pcmBytes = new byte[message.getPayload().remaining()];
         message.getPayload().get(pcmBytes);
         state.bridge.sendPcm16kAudio(pcmBytes);
@@ -202,13 +221,18 @@ public class InterviewConversationLiveWebSocketHandler extends AbstractWebSocket
 
     private void persistTurn(
             WebSocketSession session,
-            InterviewConversationLiveTickets.Identity identity,
+            SessionState state,
             String userText,
             String assistantText
     ) {
         try {
-            ConversationResponse updated = runAsIdentity(identity, () ->
-                    conversationService.recordLiveTurn(identity.interviewId(), userText, assistantText));
+            ConversationResponse updated = runAsIdentity(state.identity, () ->
+                    conversationService.recordLiveTurn(state.identity.interviewId(), userText, assistantText));
+            log.info("Persisted live turn for interview {}: turns={}/{}, complete={}",
+                    state.identity.interviewId(), updated.candidateTurns(), updated.maxTurns(), updated.dialogueComplete());
+            if (updated.dialogueComplete()) {
+                state.dialogueCompleted = true;
+            }
             if (session.isOpen()) {
                 sendJson(session, Map.of("type", "turn_persisted", "conversation", updated));
                 if (updated.dialogueComplete()) {
@@ -216,7 +240,7 @@ public class InterviewConversationLiveWebSocketHandler extends AbstractWebSocket
                 }
             }
         } catch (Exception ex) {
-            log.warn("Failed to persist live interview turn for interview {}: {}", identity.interviewId(), ex.getMessage());
+            log.error("Failed to persist live interview turn for interview {}: {}", state.identity.interviewId(), ex.getMessage(), ex);
         }
     }
 
@@ -259,8 +283,29 @@ public class InterviewConversationLiveWebSocketHandler extends AbstractWebSocket
 
     private void cleanup(String sessionId) {
         SessionState state = activeSessions.remove(sessionId);
-        if (state != null && state.bridge != null) {
-            state.bridge.close();
+        if (state != null) {
+            final String remainingUser;
+            final String remainingAssistant;
+            synchronized (state) {
+                remainingUser = state.userTurnTranscript.toString().trim();
+                remainingAssistant = state.assistantTurnTranscript.toString().trim();
+                state.userTurnTranscript.setLength(0);
+                state.assistantTurnTranscript.setLength(0);
+            }
+            boolean skipPersist = remainingUser.isEmpty() && state.skipNextEmptyUserPersist;
+            if (!skipPersist && (!remainingUser.isEmpty() || !remainingAssistant.isEmpty())) {
+                executor.execute(() -> {
+                    try {
+                        runAsIdentity(state.identity, () ->
+                                conversationService.recordLiveTurn(state.identity.interviewId(), remainingUser, remainingAssistant));
+                    } catch (Exception ex) {
+                        log.error("Failed to flush final live interview turn for interview {}: {}", state.identity.interviewId(), ex.getMessage(), ex);
+                    }
+                });
+            }
+            if (state.bridge != null) {
+                state.bridge.close();
+            }
         }
     }
 
