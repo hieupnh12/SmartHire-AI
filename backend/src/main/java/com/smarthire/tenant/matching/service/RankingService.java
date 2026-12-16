@@ -33,6 +33,7 @@ public class RankingService {
     private final ObjectMapper mapper;
     private final RankingWebSocketHandler realtime;
     private final CvAccess access;
+    private com.smarthire.tenant.workflow.service.RecruitmentWorkflowService workflow;
     @org.springframework.beans.factory.annotation.Autowired
     public RankingService(RankingDataRepository data, RankingCalculator calculator, SkillScoringService skills,
                           ExperienceScoringService experience, ObjectMapper mapper,
@@ -45,6 +46,10 @@ public class RankingService {
     public RankingService(RankingDataRepository data, RankingCalculator calculator, SkillScoringService skills,
                           ExperienceScoringService experience, ObjectMapper mapper) {
         this.data = data; this.calculator = calculator; this.skills = skills; this.experience = experience; this.mapper = mapper; this.realtime = null; this.access = null;
+    }
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setWorkflow(com.smarthire.tenant.workflow.service.RecruitmentWorkflowService workflow) {
+        this.workflow = workflow;
     }
     /** The evaluation flow finishes as PASSED/FAILED; both carry the official overall score. */
     private static final Set<AiInterviewStatus> INTERVIEW_SCORED = Set.of(
@@ -94,7 +99,13 @@ public class RankingService {
     }
     private Config configuration(Job job, List<JobSkill> requirements) {
         RankingConfig stored = data.config(job.getId());
-        if (stored != null) return decode(stored.getConfigJson(), Config.class);
+        if (stored != null) {
+            Config decoded = decode(stored.getConfigJson(), Config.class);
+            Weights effective = effectiveWeights(job, decoded.weights());
+            return effective.equals(decoded.weights())
+                    ? decoded
+                    : new Config(effective, decoded.groups(), decoded.requiredExperienceMonths(), decoded.revision());
+        }
         List<String> categories = requirements.stream().map(r -> skills.category(r.getSkill())).distinct().sorted().toList();
         if (categories.isEmpty()) categories = List.of("other");
         Map<String, Integer> groups = new TreeMap<>();
@@ -103,8 +114,36 @@ public class RankingService {
                 : job.getMinYearsExperience().multiply(BigDecimal.valueOf(12))
                         .setScale(0, RoundingMode.HALF_UP).intValueExact();
         JobScreeningConfig screening = data.screeningConfig(job.getId());
-        Weights weights = screening == null ? new Weights(40, 0, 25, 35) : gateWeights(screening);
+        Weights weights = effectiveWeights(job, screening == null ? new Weights(40, 0, 25, 35) : gateWeights(screening));
         return new Config(weights, groups, requiredExperienceMonths, 0);
+    }
+
+    private Weights effectiveWeights(Job job, Weights raw) {
+        if (workflow == null || job == null || raw == null) return raw;
+        boolean assessmentActive = workflow.isEnabled(job, com.smarthire.domain.enums.RecruitmentStageCode.ASSESSMENT);
+        boolean interviewActive = workflow.isEnabled(job, com.smarthire.domain.enums.RecruitmentStageCode.INTERVIEW);
+        int sk = Math.max(0, raw.skills());
+        int ex = Math.max(0, raw.experience());
+        int as = assessmentActive ? Math.max(0, raw.assessment()) : 0;
+        int iv = interviewActive ? Math.max(0, raw.interview()) : 0;
+        int sum = sk + ex + as + iv;
+        if (sum == 100) {
+            return new Weights(sk, ex, as, iv);
+        }
+        if (sum == 0) {
+            return new Weights(100, 0, 0, 0);
+        }
+        int[] vals = {sk, ex, as, iv};
+        int[] scaled = new int[4];
+        int scaledSum = 0;
+        int maxIdx = 0;
+        for (int i = 0; i < 4; i++) {
+            scaled[i] = (int) Math.round(vals[i] * 100.0 / sum);
+            scaledSum += scaled[i];
+            if (vals[i] > vals[maxIdx]) maxIdx = i;
+        }
+        scaled[maxIdx] += (100 - scaledSum);
+        return new Weights(scaled[0], scaled[1], scaled[2], scaled[3]);
     }
     private Weights gateWeights(JobScreeningConfig screening) {
         int cv = roundWeight(screening.getGateCvWeight());
@@ -129,6 +168,18 @@ public class RankingService {
     }
     public Board configure(long jobId, Config request) {
         Job job = authorize(jobId, true);
+        if (workflow != null) {
+            if (request.weights().assessment() > 0
+                    && !workflow.isEnabled(job, com.smarthire.domain.enums.RecruitmentStageCode.ASSESSMENT)) {
+                throw new BusinessException("Không thể đặt trọng số cho vòng Bài kiểm tra khi vòng này đang tắt",
+                        HttpStatus.CONFLICT, "STAGE_DISABLED");
+            }
+            if (request.weights().interview() > 0
+                    && !workflow.isEnabled(job, com.smarthire.domain.enums.RecruitmentStageCode.INTERVIEW)) {
+                throw new BusinessException("Không thể đặt trọng số cho vòng Phỏng vấn AI khi vòng này đang tắt",
+                        HttpStatus.CONFLICT, "STAGE_DISABLED");
+            }
+        }
         calculator.validate(request);
         Set<String> categories = data.requirements(jobId).stream().map(r -> skills.category(r.getSkill())).collect(Collectors.toSet());
         if ((request.weights().skills() > 0 || request.weights().experience() > 0) && categories.isEmpty())
@@ -380,7 +431,10 @@ public class RankingService {
                 .map(component -> "STRONG_" + component.key().toUpperCase(Locale.ROOT)).toList();
         List<String> risks = new ArrayList<>();
         if (!missing.isEmpty()) risks.add("MISSING_REQUIRED_SKILLS");
-        result.components().stream().filter(component -> component.score() == null).map(component -> "MISSING_" + component.key().toUpperCase(Locale.ROOT)).forEach(risks::add);
+        result.components().stream()
+                .filter(component -> component.score() == null && component.weight() > 0)
+                .map(component -> "MISSING_" + component.key().toUpperCase(Locale.ROOT))
+                .forEach(risks::add);
         List<String> questions = missing.stream().limit(3).map(skill -> "VERIFY_SKILL:" + skill).toList();
         return new Insight(recommendation, strengths, risks, questions);
     }

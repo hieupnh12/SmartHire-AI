@@ -175,17 +175,18 @@ public class RecruitmentWorkflowService {
             return false;
         }
         Job job = application.getJob();
-        if (isEnabled(job, RecruitmentStageCode.HUMAN_INTERVIEW)) {
-            return status == ApplicationStatus.HUMAN_INTERVIEW;
-        }
         if (!areAllPrerequisitesMet(application, RecruitmentStageCode.OFFER)) {
             return false;
         }
         Optional<RecruitmentStageCode> lastPreOffer = lastPreOfferStage(job);
-        return lastPreOffer.isEmpty()
-                || lastPreOffer.get() == RecruitmentStageCode.APPLIED
-                || stageForStatus(status) == lastPreOffer.get()
-                || status == ApplicationStatus.NEW;
+        if (lastPreOffer.isEmpty() || lastPreOffer.get() == RecruitmentStageCode.APPLIED) {
+            return true;
+        }
+        if (lastPreOffer.get() == RecruitmentStageCode.HUMAN_INTERVIEW) {
+            return status == ApplicationStatus.HUMAN_INTERVIEW;
+        }
+        return stageForStatus(status) == lastPreOffer.get()
+                || (lastPreOffer.get() == RecruitmentStageCode.SCREENING && status == ApplicationStatus.NEW);
     }
 
     public Optional<RecruitmentStage> findStageEntity(long jobId, RecruitmentStageCode code) {

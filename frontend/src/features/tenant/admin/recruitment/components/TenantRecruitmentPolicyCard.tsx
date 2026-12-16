@@ -93,7 +93,7 @@ export function TenantRecruitmentPolicyCard() {
               Quy trình tuyển dụng mặc định của công ty
             </h2>
             <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
-              Chọn các vòng tuyển dụng áp dụng cho tin tuyển dụng mới và kéo thả để sắp xếp thứ tự (ví dụ Phỏng vấn AI trước hoặc sau Bài đánh giá). Vòng Nộp hồ sơ và Offer → Trúng tuyển được giữ cố định.
+              Vòng Nộp hồ sơ → Sàng lọc CV và Offer → Trúng tuyển được giữ cố định cho mọi vị trí. Chọn bật/tắt và kéo thả để sắp xếp 3 vòng đánh giá (Bài kiểm tra kỹ thuật, Phỏng vấn AI, Phỏng vấn trực tiếp) cho các tin tuyển dụng mới.
             </p>
           </div>
         </div>
