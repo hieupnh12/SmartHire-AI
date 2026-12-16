@@ -113,7 +113,7 @@ export function JobKnowledgeSection({ jobId, canEdit }: JobKnowledgeSectionProps
   };
 
   return (
-    <article className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface)] p-6 space-y-6">
+    <article className="rounded-2xl border border-[var(--color-border-default)] bg-white p-6 space-y-6 shadow-[0_12px_30px_rgba(59,130,246,0.05)] dark:bg-slate-900">
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--color-border-default)] pb-5">
         <div className="flex items-start gap-3">
           <span className="grid size-10 place-items-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
@@ -217,7 +217,7 @@ export function JobKnowledgeSection({ jobId, canEdit }: JobKnowledgeSectionProps
             {documents.map((doc) => (
               <div
                 key={doc.id}
-                className="group relative flex flex-col justify-between rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-container-low)] p-4 transition-all hover:border-indigo-300 hover:shadow-xs dark:hover:border-indigo-800"
+                className="group relative flex flex-col justify-between rounded-xl border border-[var(--color-border-default)] bg-white p-4 shadow-2xs transition-all hover:border-indigo-300 hover:shadow-xs dark:bg-slate-900 dark:hover:border-indigo-800"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">

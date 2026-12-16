@@ -518,9 +518,25 @@ public class InterviewService {
             throw invalid("Tên file không hợp lệ");
         }
         String tenant = TenantContext.getCurrentTenant();
-        java.nio.file.Path file = java.nio.file.Paths.get("uploads", "recordings", tenant, filename);
-        if (!java.nio.file.Files.exists(file)) {
+        java.nio.file.Path file = (tenant != null && !tenant.isBlank())
+                ? java.nio.file.Paths.get("uploads", "recordings", tenant, filename)
+                : null;
+        if (file == null || !java.nio.file.Files.exists(file)) {
             file = java.nio.file.Paths.get("uploads", "recordings", filename);
+        }
+        if (!java.nio.file.Files.exists(file)) {
+            java.nio.file.Path rootDir = java.nio.file.Paths.get("uploads", "recordings");
+            if (java.nio.file.Files.isDirectory(rootDir)) {
+                try (var stream = java.nio.file.Files.list(rootDir)) {
+                    file = stream.filter(java.nio.file.Files::isDirectory)
+                            .map(dir -> dir.resolve(filename))
+                            .filter(java.nio.file.Files::exists)
+                            .findFirst()
+                            .orElse(file);
+                } catch (java.io.IOException ignored) {
+                    // fall through to missing error below
+                }
+            }
         }
         if (!java.nio.file.Files.exists(file)) {
             throw missing("File bản ghi không tồn tại");

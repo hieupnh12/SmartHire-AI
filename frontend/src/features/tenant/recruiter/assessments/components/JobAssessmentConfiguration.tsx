@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFieldArray, useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ClipboardList, Plus, Settings2, Trash2, AlertCircle, Code2, FileText, ListChecks, Sliders, Check, CheckCircle2, Scale, BookOpen, GitCompare, Network, AlertTriangle, HelpCircle, RotateCcw, Save, ShieldCheck, Sparkles, Video } from "lucide-react";
+import { ClipboardList, Plus, Settings2, Trash2, AlertCircle, Code2, FileText, ListChecks, Sliders, Check, CheckCircle2, Scale, BookOpen, GitCompare, Network, AlertTriangle, HelpCircle, RotateCcw, Save, ShieldCheck, Sparkles } from "lucide-react";
 import { assessmentGenerationApi } from "@/api/tenant/assessmentGenerationApi";
 import type { AssessmentConfiguration, RubricCriterionConfig } from "@/api/types/assessmentGeneration";
 import { AssessmentError } from "@/components/ux/assessmentUi";
@@ -449,8 +449,8 @@ export function ConfigurationForm({
                   : t("recruiter.assessments.config.exerciseStructureSubtitle")}
               </p>
             </div>
-            <div className="flex shrink-0 items-center gap-3">
-              <span className="text-xs font-medium text-slate-500 tabular-nums dark:text-slate-400">
+            <div className="flex shrink-0 items-center gap-2.5">
+              <span className="rounded-full bg-[var(--color-primary-soft)] px-3 py-1 text-[12px] font-semibold text-[var(--color-primary-hover)] border border-[var(--color-primary)]/25 tabular-nums">
                 {t("recruiter.assessments.config.totalSummaryPrefix", { count, points: total })}
               </span>
               <Button
@@ -548,28 +548,26 @@ export function ConfigurationForm({
           </>
         )}
 
-        {/* Tab 1: Cấu hình chung — Linear Settings Layout */}
+        {/* Tab 1: Cấu hình chung — Stepped Fieldset Layout (matching AI Interview Config) */}
         <div
           id="assessment-config-general"
           role="tabpanel"
           aria-labelledby="assessment-config-tab-general"
           hidden={tab !== "general"}
-          className="divide-y divide-slate-200/80 dark:divide-slate-800"
+          className="space-y-5"
         >
           {!jobSkills.length && (
-            <div className="mb-4 flex items-center gap-2 rounded-xl border border-amber-200/80 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300" role="alert">
+            <div className="flex items-center gap-2 rounded-xl border border-amber-200/80 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300" role="alert">
               <AlertCircle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
               <span>{t("recruiter.assessments.config.noSkillsWarning")}</span>
             </div>
           )}
 
-          {/* Mục 1: Tiêu chuẩn điểm đạt & Thời lượng làm bài */}
-          <div className="grid grid-cols-1 gap-4 py-6 first:pt-2 lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-10">
-            <div className="pt-1">
-              <h3 className="text-sm font-semibold text-[#101828] dark:text-white">
-                {t("recruiter.assessments.config.passingSectionTitle").replace(/\s*\([^)]+\)\s*$/, "")} & {t("recruiter.assessments.config.timeLimitSectionTitle").replace(/\s*\([^)]+\)\s*$/, "").toLowerCase()}
-              </h3>
-            </div>
+          {/* Bước 1: Tiêu chuẩn điểm đạt & Thời lượng làm bài */}
+          <fieldset className="rounded-2xl border border-slate-200/80 bg-white p-5 space-y-4 dark:border-slate-800 dark:bg-slate-900">
+            <legend className="px-1 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+              Bước 1 · {t("recruiter.assessments.config.passingSectionTitle").replace(/\s*\([^)]+\)\s*$/, "")} &amp; {t("recruiter.assessments.config.timeLimitSectionTitle").replace(/\s*\([^)]+\)\s*$/, "").toLowerCase()}
+            </legend>
 
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-3 items-start">
               <div className="space-y-1.5">
@@ -660,15 +658,13 @@ export function ConfigurationForm({
                 )}
               </div>
             </div>
-          </div>
+          </fieldset>
 
-          {/* Mục 2: Giao đề & Chế độ giám sát */}
-          <div className="grid grid-cols-1 gap-4 py-6 lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-10">
-            <div className="pt-1">
-              <h3 className="text-sm font-semibold text-[#101828] dark:text-white">
-                {t("recruiter.assessments.config.automationSectionTitle")}
-              </h3>
-            </div>
+          {/* Bước 2: Giao đề & Chế độ giám sát */}
+          <fieldset className="rounded-2xl border border-slate-200/80 bg-white p-5 space-y-4 dark:border-slate-800 dark:bg-slate-900">
+            <legend className="px-1 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+              Bước 2 · {t("recruiter.assessments.config.automationSectionTitle")}
+            </legend>
 
             <div className="space-y-3">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -774,41 +770,16 @@ export function ConfigurationForm({
                       </span>
                     </Tooltip>
                   </label>
-
-                  {strictProctorEnabled && (
-                    <div className="space-y-1.5 pt-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <label htmlFor="cfg-proctor-meet-url" className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-                          <Video className="size-3.5 text-slate-400" aria-hidden="true" />
-                          {t("recruiter.assessments.config.proctorMeetUrlLabel")}
-                        </label>
-                        <span className="text-xs text-slate-400">{t("recruiter.assessments.common.optional")}</span>
-                      </div>
-                      <input
-                        id="cfg-proctor-meet-url"
-                        type="url"
-                        {...register("proctorMeetUrl")}
-                        disabled={mutation.isPending}
-                        placeholder={t("recruiter.assessments.config.proctorMeetUrlPlaceholder")}
-                        className={inputClass}
-                      />
-                      {errors.proctorMeetUrl && (
-                        <span className="text-xs text-[var(--color-error)]">{errors.proctorMeetUrl.message}</span>
-                      )}
-                    </div>
-                  )}
                 </div>
               )}
             </div>
-          </div>
+          </fieldset>
 
-          {/* Mục 3: Chấm bài & Trả kết quả */}
-          <div className="grid grid-cols-1 gap-4 py-6 last:pb-2 lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-10">
-            <div className="pt-0.5">
-              <h3 className="text-sm font-semibold text-[#101828] dark:text-white">
-                {t("recruiter.assessments.config.gradingSectionTitle")}
-              </h3>
-            </div>
+          {/* Bước 3: Chấm bài & Trả kết quả */}
+          <fieldset className="rounded-2xl border border-slate-200/80 bg-white p-5 space-y-4 dark:border-slate-800 dark:bg-slate-900">
+            <legend className="px-1 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+              Bước 3 · {t("recruiter.assessments.config.gradingSectionTitle")}
+            </legend>
 
             <div className="space-y-2">
               <label className="flex items-center gap-2.5 cursor-pointer">
@@ -829,7 +800,7 @@ export function ConfigurationForm({
                 </p>
               )}
             </div>
-          </div>
+          </fieldset>
         </div>
 
         {/* Tab 2: Cấu hình bài tập */}

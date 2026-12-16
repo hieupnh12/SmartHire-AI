@@ -126,6 +126,12 @@ function display(value: unknown, locale?: Locale, dash = "—"): string {
 
 
 
+function isReviewAiPending(review: GradingReview): boolean {
+  if (review.reviewedAt != null || review.suggestedScore != null) return false;
+  const ev = safeObject<{ status?: string }>(review.evaluation);
+  return ev.status !== "ERROR";
+}
+
 type CategoryTab = "ESSAY" | "CODING" | "INTEGRITY" | "OBJECTIVE";
 
 export function SubmissionGradingDetail({
@@ -470,6 +476,10 @@ export function SubmissionGradingDetail({
     totalPoints: 0,
   };
   const integrity = detail.integrity;
+  const isAutoGradingMode = detail.autoGradingEnabled === true;
+  const aiPendingCount = reviews.filter(isReviewAiPending).length;
+  const isAiProcessing = detail.status === "GRADING" || aiPendingCount > 0;
+  const hasUnfinalizedSubjective = unreviewedEssay.length > 0 || unreviewedCoding.length > 0;
 
   return (
     <div className="space-y-6 text-[#101828] dark:text-slate-100">
@@ -542,46 +552,67 @@ export function SubmissionGradingDetail({
               title={t("recruiter.assessments.grading.retryAiTooltip")}
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 hover:text-[var(--color-primary)] disabled:opacity-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 transition-all cursor-pointer"
             >
-              <RefreshCw className={cn("size-3.5", retry.isPending && "animate-spin")} />
-              {t("recruiter.assessments.grading.retryAiBtn")}
+              <RefreshCw className={cn("size-3.5", (retry.isPending || isAiProcessing) && "animate-spin text-[var(--color-primary)]")} />
+              {isAiProcessing ? "AI đang chấm..." : t("recruiter.assessments.grading.retryAiBtn")}
             </button>
 
-            {/* Send Result Email button */}
-            <button
-              type="button"
-              disabled={
-                busy ||
-                detail.score == null ||
-                !detail.emailAvailable ||
-                isDirty ||
-                unreviewedReviews.length > 0
-              }
-              onClick={() =>
-                askConfirm({
-                  title: t("recruiter.assessments.grading.sendEmailConfirmTitle"),
-                  description: t("recruiter.assessments.grading.sendEmailConfirmDesc", {
-                    score: display(detail.score, locale, t("recruiter.assessments.common.dash")),
-                    total: detail.totalPoints,
-                    email: detail.candidateEmail ?? "",
-                  }),
-                  confirmLabel: t("recruiter.assessments.grading.sendEmailConfirmBtn"),
-                  onConfirm: () => email.mutate(),
-                })
-              }
-              title={
-                !detail.emailAvailable
-                  ? t("recruiter.assessments.grading.emailUnavailableTooltip")
-                  : isDirty
-                    ? t("recruiter.assessments.grading.saveOverridesBeforeEmailTooltip")
-                    : detail.score == null
-                      ? t("recruiter.assessments.grading.finalizeAllBeforeEmailTooltip")
-                      : t("recruiter.assessments.grading.sendEmailTooltip")
-              }
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 hover:text-[var(--color-primary)] disabled:opacity-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 transition-all cursor-pointer"
-            >
-              <Mail className="size-3.5 text-slate-500" />
-              {t("recruiter.assessments.grading.sendEmailBtn")}
-            </button>
+            {/* Auto-grading mode indicator vs Manual Send Result button */}
+            {isAutoGradingMode ? (
+              <span
+                title="Chế độ Tự động chấm điểm đề và giao kết quả cho ứng viên đang bật — kết quả từ AI sẽ tự động gửi cho ứng viên."
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300"
+              >
+                <Sparkles className="size-3.5" />
+                {detail.resultEmailStatus === "SENT"
+                  ? "Đã tự động giao kết quả (AI)"
+                  : "Tự động chấm & giao kết quả (AI)"}
+              </span>
+            ) : (
+              <button
+                type="button"
+                disabled={
+                  busy ||
+                  detail.score == null ||
+                  !detail.emailAvailable ||
+                  isDirty ||
+                  unreviewedReviews.length > 0
+                }
+                onClick={() =>
+                  askConfirm({
+                    title: t("recruiter.assessments.grading.sendEmailConfirmTitle"),
+                    description: t("recruiter.assessments.grading.sendEmailConfirmDesc", {
+                      score: display(detail.score, locale, t("recruiter.assessments.common.dash")),
+                      total: detail.totalPoints,
+                      email: detail.candidateEmail ?? "",
+                    }),
+                    confirmLabel: "Gửi kết quả",
+                    onConfirm: () => email.mutate(),
+                  })
+                }
+                title={
+                  !detail.emailAvailable
+                    ? t("recruiter.assessments.grading.emailUnavailableTooltip")
+                    : isDirty
+                      ? t("recruiter.assessments.grading.saveOverridesBeforeEmailTooltip")
+                      : detail.score == null || unreviewedReviews.length > 0
+                        ? t("recruiter.assessments.grading.finalizeAllBeforeEmailTooltip")
+                        : t("recruiter.assessments.grading.sendEmailTooltip")
+                }
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold shadow-2xs transition-all cursor-pointer disabled:opacity-50",
+                  detail.score != null && unreviewedReviews.length === 0 && !isDirty && detail.emailAvailable
+                    ? "bg-[var(--color-primary)] text-white hover:bg-[var(--color-primary-hover)]"
+                    : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800",
+                )}
+              >
+                {email.isPending ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <Mail className="size-3.5" />
+                )}
+                {detail.resultEmailStatus === "SENT" ? "Đã gửi kết quả" : "Gửi kết quả"}
+              </button>
+            )}
 
             {/* Close Button */}
             <button
@@ -595,6 +626,78 @@ export function SubmissionGradingDetail({
           </div>
         </div>
       </header>
+
+      {/* AI Processing Banner */}
+      {isAiProcessing && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--color-primary)]/25 bg-[var(--color-primary-soft)]/70 px-4 py-3 text-xs text-[var(--color-primary-hover)] dark:border-[var(--color-primary)]/30 dark:bg-[var(--color-primary)]/10">
+          <div className="flex items-center gap-2.5">
+            <Loader2 className="size-4 shrink-0 animate-spin text-[var(--color-primary)]" />
+            <div>
+              <span className="font-bold">AI đang phân tích và gợi ý điểm</span>
+              <span className="ml-1.5 text-slate-600 dark:text-slate-300">
+                {aiPendingCount > 0
+                  ? `(Đang xử lý ${aiPendingCount} câu Tự luận/Lập trình — tự động cập nhật sau mỗi 5 giây)`
+                  : "(Đang xử lý — tự động cập nhật sau mỗi 5 giây)"}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Unfinalized Essay / Coding Warning Banner (Manual mode) */}
+      {!isAutoGradingMode && (hasUnfinalizedSubjective || isDirty) && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50/90 px-4 py-3 text-xs text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+            <div className="space-y-0.5">
+              <p className="font-bold">
+                {hasUnfinalizedSubjective
+                  ? "Chưa chốt điểm phần Tự luận / Lập trình — Chưa thể gửi kết quả cho ứng viên"
+                  : "Bạn có điểm đang nhập chưa lưu"}
+              </p>
+              <p className="text-amber-800/90 dark:text-amber-300/90">
+                {hasUnfinalizedSubjective && (
+                  <>
+                    Còn{" "}
+                    {unreviewedEssay.length > 0 && (
+                      <strong>{unreviewedEssay.length} câu Tự luận</strong>
+                    )}
+                    {unreviewedEssay.length > 0 && unreviewedCoding.length > 0 && " và "}
+                    {unreviewedCoding.length > 0 && (
+                      <strong>{unreviewedCoding.length} câu Lập trình</strong>
+                    )}{" "}
+                    chưa bấm <strong>Lưu điểm</strong>.{" "}
+                  </>
+                )}
+                {isDirty && "Hãy bấm Lưu điểm cho các ô đã nhập trước khi gửi kết quả."}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            {unreviewedEssay.length > 0 && activeTab !== "ESSAY" && (
+              <button
+                type="button"
+                onClick={() => setUserSelectedTab("ESSAY")}
+                className="rounded-lg border border-amber-400/70 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-900/40 dark:text-amber-200 cursor-pointer"
+              >
+                Đến Tự luận ({unreviewedEssay.length})
+              </button>
+            )}
+            {unreviewedCoding.length > 0 && activeTab !== "CODING" && (
+              <button
+                type="button"
+                onClick={() => setUserSelectedTab("CODING")}
+                className="rounded-lg border border-amber-400/70 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-900/40 dark:text-amber-200 cursor-pointer"
+              >
+                Đến Lập trình ({unreviewedCoding.length})
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* 2. SPLIT VIEW: Left Navigation Sidebar + Right Content Area */}
       <div className="flex flex-col lg:flex-row items-start gap-6">
@@ -629,16 +732,26 @@ export function SubmissionGradingDetail({
                     />
                     <span className="truncate">{tab.label}</span>
                   </div>
-                  <span
-                    className={cn(
-                      "rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums",
-                      isActive
-                        ? "bg-white text-slate-900 shadow-2xs dark:bg-slate-700 dark:text-white"
-                        : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400",
+                  <div className="flex items-center gap-1.5">
+                    {!tab.allGraded && (tab.key === "ESSAY" || tab.key === "CODING") && (
+                      <span
+                        title="Còn câu chưa chốt điểm"
+                        className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-950/70 dark:text-amber-300"
+                      >
+                        Chưa chốt
+                      </span>
                     )}
-                  >
-                    {tab.count}
-                  </span>
+                    <span
+                      className={cn(
+                        "rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums",
+                        isActive
+                          ? "bg-white text-slate-900 shadow-2xs dark:bg-slate-700 dark:text-white"
+                          : "bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400",
+                      )}
+                    >
+                      {tab.count}
+                    </span>
+                  </div>
                 </button>
               );
             })}
@@ -963,6 +1076,10 @@ function QuestionReviewCard({
             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200/60">
               <Check className="size-3.5" /> {t("recruiter.assessments.grading.approvedScoreBadge", { score: display(review.score, locale, dash), points })}
             </span>
+          ) : isReviewAiPending(review) ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-primary-soft)] px-3 py-1 text-xs font-bold text-[var(--color-primary-hover)] border border-[var(--color-primary)]/25">
+              <Loader2 className="size-3.5 animate-spin text-[var(--color-primary)]" /> AI đang gợi ý điểm...
+            </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200/60">
               <Clock className="size-3.5" /> {t("recruiter.assessments.grading.pendingAiBadge", { score: display(review.suggestedScore, locale, dash) })}
@@ -1138,8 +1255,17 @@ function EssayEvidenceDetail({ review }: { review: GradingReview }) {
   const criteria = Array.isArray(rubric.criteria) ? rubric.criteria : [];
   const aiMissingFallback = t("recruiter.assessments.grading.aiMissingFallback");
 
+  const aiPending = isReviewAiPending(review);
+
   return (
     <div className="space-y-3.5 text-xs">
+      {aiPending && (
+        <div className="flex items-center gap-2.5 rounded-xl border border-[var(--color-primary)]/25 bg-[var(--color-primary-soft)]/60 p-3 text-[var(--color-primary-hover)]">
+          <Loader2 className="size-4 shrink-0 animate-spin text-[var(--color-primary)]" />
+          <span className="font-medium">AI đang phân tích câu trả lời tự luận và tính điểm gợi ý...</span>
+        </div>
+      )}
+
       {evaluation.status === "ERROR" && (
         <div className="flex items-center gap-2 rounded-xl bg-amber-50 p-3 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-200/60">
           <AlertCircle className="size-4 shrink-0 text-amber-600" />
@@ -1244,8 +1370,18 @@ function CodingEvidenceDetail({ review }: { review: GradingReview }) {
   const testWeight = safeNumber(evaluation.test_weight) ?? 0.8;
   const aiWeight = safeNumber(evaluation.ai_weight) ?? 0.2;
 
+  const aiPending = isReviewAiPending(review);
+
   return (
     <div className="space-y-4 text-xs">
+      {/* AI / Sandbox Loading */}
+      {aiPending && (
+        <div className="flex items-center gap-2.5 rounded-xl border border-[var(--color-primary)]/25 bg-[var(--color-primary-soft)]/60 p-3 text-[var(--color-primary-hover)]">
+          <Loader2 className="size-4 shrink-0 animate-spin text-[var(--color-primary)]" />
+          <span className="font-medium">Đang chạy test case &amp; AI phân tích mã nguồn để gợi ý điểm...</span>
+        </div>
+      )}
+
       {/* Sandbox / AI Error */}
       {evaluation.status === "ERROR" && (
         <div className="flex items-center gap-2 rounded-xl bg-amber-50 p-3 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-200/60">
