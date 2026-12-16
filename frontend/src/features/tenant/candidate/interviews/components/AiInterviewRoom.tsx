@@ -722,22 +722,7 @@ function InvitationCard({ data, busy, onReady, onStartDirect }: {
   onStartDirect?: () => void | Promise<void>;
 }) {
   const t = useT();
-  const count = (kind: "OPEN" | "MCQ") => data.roadmap?.filter(s => s.kind === kind).reduce((sum, s) => sum + s.questionCount, 0) ?? 0;
   const target = data.jobTitle ?? t("candidate.assess.interviews.list.applicationFallback", { id: data.applicationId });
-  const facts = [
-    data.conversational
-      ? [t("candidate.assess.interviews.room.factTopics"), t("candidate.assess.interviews.room.factTopicsValue", { count: data.questionCount })]
-      : data.roadmap
-        ? [t("candidate.assess.interviews.room.factOpenQuestions"), t("candidate.assess.interviews.room.factQuestionsCount", { count: count("OPEN") })]
-        : [t("candidate.assess.interviews.room.factQuestions"), t("candidate.assess.interviews.room.factQuestionsCount", { count: data.questionCount })],
-    ...(data.roadmap && count("MCQ") > 0
-      ? [[t("candidate.assess.interviews.room.factMiniAssessment"), t("candidate.assess.interviews.room.factMiniAssessmentCount", { count: count("MCQ") })]]
-      : []),
-    ...(data.durationMinutes
-      ? [[t("candidate.assess.interviews.room.factTotalDuration"), t("candidate.assess.common.minutes", { count: data.durationMinutes })]]
-      : []),
-    [t("candidate.assess.interviews.room.factPassingScore"), t("candidate.assess.interviews.room.factPassingScoreValue", { score: data.passingScore ?? "—" })],
-  ];
   return <section className={`${card} space-y-5`} aria-labelledby="invitation-title">
     <div>
       <p className="text-xs font-semibold uppercase tracking-wider text-brand-primary">{t("candidate.assess.interviews.room.invitationEyebrow")}</p>
@@ -748,8 +733,6 @@ function InvitationCard({ data, busy, onReady, onStartDirect }: {
           : t("candidate.assess.interviews.room.invitationDescStandard")}
       </p>
     </div>
-    <dl className="grid gap-3 sm:grid-cols-2">{facts.map(([label, value]) => <div key={label} className="rounded-lg bg-[var(--color-surface-container-low)] p-3">
-      <dt className="text-xs text-[var(--color-on-surface-variant)]">{label}</dt><dd className="font-semibold">{value}</dd></div>)}</dl>
     {data.status === "GENERATING" && <p role="status">{t("candidate.assess.interviews.room.statusGenerating")}</p>}
     {data.status === "CREATED" && <p role="status">{t("candidate.assess.interviews.room.statusCreated")}</p>}
     {data.status === "QUESTIONS_READY" && !data.questionsApproved && (

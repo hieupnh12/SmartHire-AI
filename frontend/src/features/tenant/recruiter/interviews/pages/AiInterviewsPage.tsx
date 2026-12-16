@@ -793,23 +793,9 @@ export function AiInterviewsPage() {
           <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xs dark:border-slate-800 dark:bg-slate-900">
             <div className="flex flex-col gap-3 border-b border-slate-100 dark:border-slate-800/80 p-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                      {trackingDayFilter === "yesterday"
-                        ? t("recruiter.interviews.ai.sessions.trackingTitleYesterday")
-                        : t("recruiter.interviews.ai.sessions.trackingTitle")}
-                    </h3>
-                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
-                      {t("recruiter.interviews.ai.sessions.trackingCandidatesCount", { count: todayCandidateGroups.length })}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    {trackingDayFilter === "yesterday"
-                      ? t("recruiter.interviews.ai.sessions.trackingSubtitleYesterday")
-                      : t("recruiter.interviews.ai.sessions.trackingSubtitle")}
-                  </p>
-                </div>
+                <span className="w-fit rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                  {t("recruiter.interviews.ai.sessions.trackingCandidatesCount", { count: todayCandidateGroups.length })}
+                </span>
                 <div className="flex flex-wrap items-center gap-2.5">
                   {todayCandidateGroups.length > 0 && (
                     <div className="relative">

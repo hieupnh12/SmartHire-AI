@@ -213,6 +213,11 @@ function InterviewCard({ interview, preview = false }: { interview: AiInterview;
               : t("candidate.assess.interviews.list.questionCountFixed", { count: interview.questionCount || "—" })
           }
         />
+        <Fact
+          icon={ShieldCheck}
+          label={t("candidate.assess.interviews.room.factPassingScore")}
+          value={t("candidate.assess.interviews.room.factPassingScoreValue", { score: interview.passingScore ?? "—" })}
+        />
       </div>
       <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs text-[var(--color-on-surface-variant)]">
         <span>{t("candidate.assess.interviews.list.invitedAt", { date: formatWhen(interview.createdAt, interview.createdAt) })}</span>
