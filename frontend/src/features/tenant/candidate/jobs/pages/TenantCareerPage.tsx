@@ -3,6 +3,7 @@ import { useNavigate, useLocation, Link, useParams, useSearchParams } from "reac
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getTenantIdFromWindow } from "@/lib/tenant";
 import { getLandingThemeStyle, getTenantTheme } from "@/lib/tenantTheme";
+import { ThemeAtmosphericOverlay } from "@/features/theme-fx/ThemeAtmosphericOverlay";
 import { getCanonicalOrigin } from "@/lib/seo";
 import { buildTenantCareerSeo } from "@/lib/routeSeo";
 import { useSeo } from "@/hooks/useSeo";
@@ -867,6 +868,7 @@ export function TenantCareerPage() {
         slogan={customLanding?.header?.slogan}
         primaryColor={primaryColor}
       />
+      <ThemeAtmosphericOverlay theme={customLanding?.theme} workspace="career" />
 
       <main id="main-content" className="relative z-10">
         {isJobDetailPage ? (

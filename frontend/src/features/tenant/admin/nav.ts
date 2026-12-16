@@ -7,6 +7,7 @@ import {
   House,
   LayoutTemplate,
   Mail,
+  Palette,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -26,4 +27,5 @@ export const adminNav = [
   { to: "/analytics", labelKey: "nav.recruitmentAnalytics", icon: ChartNoAxesCombined, groupId: "recruitment", groupLabelKey: "nav.adminRecruitment", groupDescriptionKey: "nav.adminRecruitmentDescription", groupIcon: GitBranch },
   { to: "/system", labelKey: "nav.mailConfig", icon: Mail, groupId: "system", groupLabelKey: "nav.system", groupDescriptionKey: "nav.adminSystemDescription", groupIcon: Settings },
   { to: "/system/ai", labelKey: "nav.aiConfig", icon: Sparkles, groupId: "system", groupLabelKey: "nav.system", groupDescriptionKey: "nav.adminSystemDescription", groupIcon: Settings },
+  { to: "/system/theme", labelKey: "nav.themeConfig", icon: Palette, groupId: "system", groupLabelKey: "nav.system", groupDescriptionKey: "nav.adminSystemDescription", groupIcon: Settings },
 ] as const;

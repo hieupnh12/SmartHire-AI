@@ -73,6 +73,18 @@ public class LandingPageConfigDto {
         private boolean darkModeHero = true;
         @Builder.Default
         private String borderRadius = "rounded-2xl"; // rounded-none, rounded-lg, rounded-2xl, rounded-3xl
+        @Builder.Default
+        private String atmosphericPreset = "none"; // none, spring, summer, autumn, winter, cultivation
+        @Builder.Default
+        private String fxIntensity = "medium"; // subtle, medium, epic
+        @Builder.Default
+        private Boolean fxInteractions = true;
+        @Builder.Default
+        private Boolean soundEnabled = false;
+        @Builder.Default
+        private Integer soundVolume = 25;
+        @Builder.Default
+        private String fxScope = "all"; // all, career_only
     }
 
     @Data
