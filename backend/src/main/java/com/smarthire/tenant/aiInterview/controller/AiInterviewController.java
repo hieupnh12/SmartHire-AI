@@ -248,6 +248,13 @@ public class AiInterviewController {
         return ApiResponse.ok(java.util.Map.of("interviewId", id, "token", token));
     }
 
+    @GetMapping("/{id}/proctor/room-token")
+    @Operation(summary = "Get signed proctor room listener token for candidate interview room (candidate/staff)")
+    public ApiResponse<java.util.Map<String, Object>> proctorRoomToken(@PathVariable long id) {
+        String token = aiInterviewService.issueProctorRoomToken(id);
+        return ApiResponse.ok(java.util.Map.of("interviewId", id, "token", token));
+    }
+
     @GetMapping("/{id}/proctor/viewer-token")
     @Operation(summary = "Get signed WebRTC proctor viewer token (staff)")
     public ApiResponse<java.util.Map<String, Object>> proctorViewerToken(@PathVariable long id) {

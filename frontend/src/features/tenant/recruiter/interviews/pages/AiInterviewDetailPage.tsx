@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
+  Video,
   XCircle,
 } from "lucide-react";
 import { aiInterviewApi } from "@/api/tenant/aiInterviewApi";
@@ -38,7 +39,6 @@ import {
   groupQuestionsByStage,
 } from "../components/AiInterviewDetailSections";
 import { ConversationTranscript, useInterviewTranscript } from "../components/ConversationTranscript";
-import { LiveProctoringPanel } from "../components/LiveProctoringPanel";
 import { AiStatusBadge, formatDateTime, formatInterviewScore, getAiStatusLabel } from "../components/aiInterviewUi";
 import { AVAILABLE_INTERVIEW_PROCESS, visibleInterviewDetails } from "../utils/interviewProcessSettings";
 
@@ -392,6 +392,30 @@ export function AiInterviewDetailPage() {
             </p>
           </div>
 
+          {["QUESTIONS_READY", "IN_PROGRESS"].includes(interview.status) && !interview.completedAt && !interview.proctorTerminated && (
+            <Link
+              to={`/recruiter/jobs/${job.id}/ai-interviews/proctor-hub?interviewId=${interview.id}`}
+              className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50/90 px-3.5 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition-colors"
+              title="Mở phòng giám sát tập trung cho ứng viên này"
+            >
+              <Video className="size-4 shrink-0" aria-hidden="true" />
+              <span>Giám sát trực tiếp</span>
+              {interview.status === "IN_PROGRESS" ? (
+                <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                  Đang thi
+                </span>
+              ) : interview.proctorApproved ? (
+                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                  Đã duyệt góc
+                </span>
+              ) : interview.proctorCandidateReady ? (
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 animate-pulse">
+                  Chờ duyệt góc
+                </span>
+              ) : null}
+            </Link>
+          )}
+
           {canRetryScore && (
             <button
               type="button"
@@ -438,9 +462,6 @@ export function AiInterviewDetailPage() {
           <span>{t("recruiter.interviews.ai.detail.page.generatingBanner")}</span>
         </div>
       )}
-
-      {/* Live Proctoring & Monitoring Panel */}
-      <LiveProctoringPanel interview={interview} onRefresh={refresh} />
 
       {/* 3. Main 2-Column Workspace (khớp CvDetailPage) */}
       <div className="grid items-start gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
@@ -690,7 +711,31 @@ export function AiInterviewDetailPage() {
                           <span>{t("recruiter.interviews.ai.detail.page.viewTranscriptBtn")}</span>
                         </button>
                       )}
-                      {canRetryScore && (
+                      {["QUESTIONS_READY", "IN_PROGRESS"].includes(interview.status) && !interview.completedAt && !interview.proctorTerminated && (
+            <Link
+              to={`/recruiter/jobs/${job.id}/ai-interviews/proctor-hub?interviewId=${interview.id}`}
+              className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50/90 px-3.5 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100 transition-colors"
+              title="Mở phòng giám sát tập trung cho ứng viên này"
+            >
+              <Video className="size-4 shrink-0" aria-hidden="true" />
+              <span>Giám sát trực tiếp</span>
+              {interview.status === "IN_PROGRESS" ? (
+                <span className="rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                  Đang thi
+                </span>
+              ) : interview.proctorApproved ? (
+                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                  Đã duyệt góc
+                </span>
+              ) : interview.proctorCandidateReady ? (
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 animate-pulse">
+                  Chờ duyệt góc
+                </span>
+              ) : null}
+            </Link>
+          )}
+
+          {canRetryScore && (
                         <button
                           type="button"
                           onClick={() => score.mutate()}

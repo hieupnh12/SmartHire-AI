@@ -373,15 +373,23 @@ public class InterviewConversationService {
         String tenant = TenantContext.getCurrentTenant();
         String cacheKey = RedisKeys.interviewSpeech(tenant, messageId);
         if (redis != null) {
-            var cached = redis.get(cacheKey);
-            if (cached.isPresent()) {
-                return Base64.getDecoder().decode(cached.get());
+            try {
+                var cached = redis.get(cacheKey);
+                if (cached.isPresent()) {
+                    return Base64.getDecoder().decode(cached.get());
+                }
+            } catch (Exception ignored) {
+                // Redis cache unavailable; generate TTS directly
             }
         }
 
         byte[] audioBytes = ai.speech(cleanDialogueText(message.getContent()), language(interview));
         if (redis != null && audioBytes != null && audioBytes.length > 0) {
-            redis.set(cacheKey, Base64.getEncoder().encodeToString(audioBytes), Duration.ofHours(24));
+            try {
+                redis.set(cacheKey, Base64.getEncoder().encodeToString(audioBytes), Duration.ofHours(24));
+            } catch (Exception ignored) {
+                // Ignore Redis cache write failure
+            }
         }
         return audioBytes;
     }
@@ -426,13 +434,28 @@ public class InterviewConversationService {
         requireVoice(interview);
         var session = session(interview);
         var history = messages.findBySession_IdOrderBySequenceNoAsc(session.getId());
+        var paper = questions != null
+                ? questions.findByAiInterview_IdOrderByQuestionOrderAscIdAsc(interview.getId())
+                : List.<AiQuestion>of();
 
         StringBuilder sb = new StringBuilder();
         sb.append(instruction(interview, session));
         sb.append("\n[LIVE VOICE MODE RULES]: You are in a real-time two-way voice call with the candidate. ");
         sb.append("Speak naturally, warmly, and concisely (2-4 sentences per turn). Never output markdown, bullet lists, or stage directions. ");
-        sb.append("Listen to the candidate's answer, briefly acknowledge it, and ask ONE clear follow-up or next question. ");
-        sb.append("Wait silently for the candidate to finish speaking; if they ask you to repeat, repeat your last question clearly without advancing the turn.\n");
+        if (!paper.isEmpty()) {
+            int totalQuestions = paper.size();
+            sb.append("You MUST ask ONLY the ").append(totalQuestions).append(" pre-approved questions listed below, strictly in order (Question 1 to Question ").append(totalQuestions).append("), ONE question per turn. ");
+            sb.append("Do NOT invent extra questions or unscripted follow-up questions. ");
+            sb.append("Wait silently for the candidate to finish speaking; if they ask you to repeat, repeat the current question clearly without advancing to the next question. ");
+            sb.append("After the candidate answers Question ").append(totalQuestions).append(", briefly thank them and state that the interview is complete — do NOT ask any further questions.\n");
+            sb.append("[PRE-APPROVED QUESTIONS (TOTAL: ").append(totalQuestions).append(")]:\n");
+            for (int i = 0; i < totalQuestions; i++) {
+                sb.append(i + 1).append(". ").append(paper.get(i).getQuestionText()).append("\n");
+            }
+        } else {
+            sb.append("Listen to the candidate's answer, briefly acknowledge it, and ask ONE clear follow-up or next question within the total question budget (").append(session.getMaxTurns()).append(" questions total). ");
+            sb.append("Wait silently for the candidate to finish speaking; if they ask you to repeat, repeat your last question clearly without advancing the turn.\n");
+        }
         sb.append("[JOB & CANDIDATE CONTEXT]: ").append(context(interview).toString()).append("\n");
 
         if (!history.isEmpty()) {
@@ -497,7 +520,7 @@ public class InterviewConversationService {
                     .sequenceNo(nextSeq++)
                     .role("USER")
                     .content(cleanUser)
-                    .clientRequestId("live-" + java.util.UUID.randomUUID())
+                    .clientRequestId(java.util.UUID.randomUUID().toString())
                     .build());
         }
 
