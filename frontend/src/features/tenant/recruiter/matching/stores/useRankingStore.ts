@@ -17,8 +17,8 @@ interface RankingState {
   select: (id: number | null) => void;
 }
 export const useRankingStore = create<RankingState>((set) => ({
-  jobId: null, cohort: "ALL", search: "", status: "ACTIVE", minimum: "", page: 0, pageSize: 20, selectedId: null, sort: "score",
-  setJob: (jobId) => set({ jobId, cohort: "ALL", search: "", status: "ACTIVE", minimum: "", page: 0, selectedId: null }),
+  jobId: null, cohort: "ALL", search: "", status: "ALL", minimum: "", page: 0, pageSize: 20, selectedId: null, sort: "score",
+  setJob: (jobId) => set({ jobId, cohort: "ALL", search: "", status: "ALL", minimum: "", page: 0, selectedId: null }),
   filter: (value) => set({ ...value, page: 0 }),
   setPage: (page) => set({ page }),
   setPageSize: (pageSize) => set({ pageSize, page: 0 }),

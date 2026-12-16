@@ -236,6 +236,7 @@ public class JobService {
     @Transactional(readOnly = true)
     public List<PublicJob> publicList(String query) {
         return jobs.publicOpen(Instant.now(), blankToNull(query), JobStatus.PUBLISHED).stream()
+                .filter(job -> !isHeadcountFilled(job))
                 .map(job -> mapper.publicJob(job, jobSkills.findByJob_IdOrderByIdAsc(job.getId())))
                 .toList();
     }
@@ -243,6 +244,7 @@ public class JobService {
     @Transactional(readOnly = true)
     public List<PublicJobSitemapEntry> publicSitemapEntries() {
         return jobs.publicOpen(Instant.now(), null, JobStatus.PUBLISHED).stream()
+                .filter(job -> !isHeadcountFilled(job))
                 .map(job -> new PublicJobSitemapEntry(
                         job.getId(),
                         job.getUpdatedAt() != null ? job.getUpdatedAt() : job.getPublishedAt()))
@@ -252,8 +254,15 @@ public class JobService {
     @Transactional(readOnly = true)
     public PublicJob publicGet(long id) {
         Job job = job(id);
-        if (!mapper.accepting(job)) throw notFound();
+        if (!mapper.accepting(job) || isHeadcountFilled(job)) throw notFound();
         return mapper.publicJob(job, jobSkills.findByJob_IdOrderByIdAsc(id));
+    }
+
+    private boolean isHeadcountFilled(Job job) {
+        if (job == null || job.getId() == null || job.getHeadcount() == null || job.getHeadcount() <= 0) {
+            return false;
+        }
+        return applications.countByJob_IdAndStatusAndArchivedAtIsNull(job.getId(), ApplicationStatus.HIRED) >= job.getHeadcount();
     }
 
     @Transactional(readOnly = true)

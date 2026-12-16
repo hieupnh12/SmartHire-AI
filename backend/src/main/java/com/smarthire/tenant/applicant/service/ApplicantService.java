@@ -450,9 +450,15 @@ public class ApplicantService {
         if (next == ApplicationStatus.REJECTED) {
             application.setRejectReason(blankToNull(note));
         }
+        if (next == ApplicationStatus.HIRED && application.getStatus() != ApplicationStatus.HIRED) {
+            requireHeadcountAvailable(application.getJob());
+        }
         ApplicationStatus oldStatus = application.getStatus();
         record(application, next, note);
         attachStageForStatus(application, next);
+        if (next == ApplicationStatus.HIRED) {
+            autoCloseJobIfHeadcountFilled(application);
+        }
         if (next == ApplicationStatus.INTERVIEW) {
             inviteAiInterview(application);
         } else if (next == ApplicationStatus.ASSESSMENT && oldStatus != ApplicationStatus.ASSESSMENT) {
