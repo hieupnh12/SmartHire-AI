@@ -64,9 +64,16 @@ export function createAiInterviewConfigSchema(t: TranslateFn = globalT) {
       if (p.availability.startDelayHours == null) issue(["policy", "availability", "startDelayHours"], t("recruiter.interviews.ai.configSchema.relativeStartDelayRequired"));
       if (p.availability.completionWindowHours == null) issue(["policy", "availability", "completionWindowHours"], t("recruiter.interviews.ai.configSchema.relativeWindowRequired"));
     } else {
+      const nowMs = Date.now() - 60_000;
       for (const key of ["availableFrom", "availableUntil"] as const) {
         if (value[key] && !Number.isFinite(new Date(value[key]).getTime())) issue([key], t("recruiter.interviews.ai.configSchema.invalidDateTime"));
         if (p.availability?.mode === "ABSOLUTE" && !value[key]) issue([key], t("recruiter.interviews.ai.configSchema.selectDateTime"));
+      }
+      if (value.availableFrom && Number.isFinite(new Date(value.availableFrom).getTime()) && new Date(value.availableFrom).getTime() < nowMs) {
+        issue(["availableFrom"], t("recruiter.interviews.ai.configSchema.fromNotInPast"));
+      }
+      if (value.availableUntil && Number.isFinite(new Date(value.availableUntil).getTime()) && new Date(value.availableUntil).getTime() < nowMs) {
+        issue(["availableUntil"], t("recruiter.interviews.ai.configSchema.untilNotInPast"));
       }
       if (value.availableFrom && value.availableUntil && new Date(value.availableFrom) >= new Date(value.availableUntil)) {
         issue(["availableUntil"], t("recruiter.interviews.ai.configSchema.untilAfterFrom"));

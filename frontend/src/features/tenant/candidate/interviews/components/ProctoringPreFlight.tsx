@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import QRCode from "qrcode";
 import {
   AlertTriangle,
   Camera,
@@ -30,6 +31,7 @@ export function ProctoringPreFlight({ data, busy, onReady }: Props) {
   const [phoneReady, setPhoneReady] = useState(false);
   const [signalingReady, setSignalingReady] = useState(false);
   const [cameraToken, setCameraToken] = useState<string | null>(null);
+  const [qrCodeUrl, setQrCodeUrl] = useState<string>("");
 
   useEffect(() => {
     let cancelled = false;
@@ -46,6 +48,22 @@ export function ProctoringPreFlight({ data, busy, onReady }: Props) {
   const meetUrl = cameraToken
     ? `${window.location.origin}/proctor-camera/${data.id}?token=${encodeURIComponent(cameraToken)}`
     : "";
+
+  useEffect(() => {
+    if (!meetUrl) {
+      setQrCodeUrl("");
+      return;
+    }
+    let cancelled = false;
+    QRCode.toDataURL(meetUrl, { width: 220, margin: 1, errorCorrectionLevel: "M" })
+      .then((url) => {
+        if (!cancelled) setQrCodeUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setQrCodeUrl("");
+      });
+    return () => { cancelled = true; };
+  }, [meetUrl]);
   const isApproved = !!data.proctorApproved;
   const isCandidateReady = phoneReady || !!data.proctorCandidateReady || isApproved;
 
@@ -72,10 +90,6 @@ export function ProctoringPreFlight({ data, busy, onReady }: Props) {
       setSignalingReady(false);
     }
   };
-
-  const qrCodeUrl = meetUrl
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(meetUrl)}&margin=8`
-    : "";
 
   return (
     <div className="space-y-6">
@@ -115,7 +129,7 @@ export function ProctoringPreFlight({ data, busy, onReady }: Props) {
                 2. Giám sát thiết bị thứ hai (Điện thoại)
               </p>
               <p className="mt-1 text-xs text-blue-800 leading-relaxed">
-                Ứng viên bắt buộc quét mã QR trên điện thoại để vào phòng họp giám sát trực tuyến (Jitsi Meet - mở ngay trên web không cần cài app hay đăng nhập), đặt camera nghiêng 45° quay rõ: <strong>màn hình máy tính, hai bàn tay và tư thế ngồi</strong>.
+                Ứng viên bắt buộc quét mã QR trên điện thoại để mở trang camera giám sát trực tiếp trên trình duyệt (WebRTC - không cần cài app hay đăng nhập), đặt camera nghiêng 45° quay rõ: <strong>màn hình máy tính, hai bàn tay và tư thế ngồi</strong>.
               </p>
             </div>
           </div>
@@ -176,7 +190,7 @@ export function ProctoringPreFlight({ data, busy, onReady }: Props) {
               Bước 1: Kết nối Camera Điện thoại &amp; Đặt góc quay
             </h3>
             <p className="text-xs text-slate-500">
-              Quét mã QR bằng điện thoại di động để mở camera phòng giám sát trực tiếp trên trình duyệt điện thoại (Jitsi Meet - không cần cài app).
+              Quét mã QR bằng điện thoại di động để mở camera giám sát trực tiếp trên trình duyệt điện thoại (không cần cài app).
             </p>
           </div>
         </div>
@@ -325,7 +339,7 @@ export function ProctoringPreFlight({ data, busy, onReady }: Props) {
                 <span>Đang chờ Giám sát viên kiểm tra góc quay và bấm &ldquo;OK&rdquo;</span>
               </div>
               <p className="text-xs text-amber-800 leading-relaxed">
-                Giám sát viên đang tham gia phòng họp Google Meet để đối chiếu vị trí camera điện thoại của bạn. Vui lòng giữ nguyên tư thế ngồi, nút bắt đầu phỏng vấn sẽ <strong>tự động mở khóa ngay khi Giám sát viên bấm duyệt</strong>.
+                Giám sát viên đang quan sát trực tiếp luồng camera từ điện thoại của bạn. Vui lòng giữ nguyên tư thế ngồi, nút bắt đầu phỏng vấn sẽ <strong>tự động mở khóa ngay khi Giám sát viên bấm duyệt</strong>.
               </p>
             </div>
           ) : (

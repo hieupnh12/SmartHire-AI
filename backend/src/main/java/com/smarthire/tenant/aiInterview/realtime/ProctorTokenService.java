@@ -17,6 +17,7 @@ public class ProctorTokenService {
 
     public enum Role {
         CANDIDATE,
+        CANDIDATE_ROOM,
         STAFF
     }
 

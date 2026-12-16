@@ -2,10 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { AlertTriangle, Camera, CheckCircle2, Loader2, Mic, RefreshCw, ShieldCheck, VideoOff, X } from "lucide-react";
 import { toast } from "@/stores/toastStore";
-
-const ICE_CONFIG: RTCConfiguration = {
-  iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
-};
+import { PROCTOR_ICE_CONFIG } from "@/features/tenant/shared/proctor/proctorIceConfig";
 
 function playProctorNoteChime() {
   try {
@@ -37,6 +34,7 @@ type PublicProctorInfo = {
   candidateName: string;
   proctorApproved: boolean;
   proctorCandidateReady: boolean;
+  finished?: boolean;
 };
 
 export function ProctorCameraPage() {
@@ -74,6 +72,10 @@ export function ProctorCameraPage() {
           throw new Error(json?.message || "Liên kết đã hết hạn hoặc không hợp lệ.");
         }
         if (!cancelled) {
+          if (json.data?.finished) {
+            setInfoError("Phiên phỏng vấn đã kết thúc hoặc đã bị chấm dứt.");
+            return;
+          }
           setInfo(json.data);
           if (json.data?.proctorCandidateReady) setReadySent(true);
         }
@@ -138,7 +140,7 @@ export function ProctorCameraPage() {
           const existing = peersRef.current.get(viewerId);
           if (existing) existing.close();
 
-          const pc = new RTCPeerConnection(ICE_CONFIG);
+          const pc = new RTCPeerConnection(PROCTOR_ICE_CONFIG);
           peersRef.current.set(viewerId, pc);
           setViewerCount(peersRef.current.size);
 
@@ -222,6 +224,12 @@ export function ProctorCameraPage() {
               playProctorNoteChime();
               navigator.vibrate?.([140, 70, 140]);
             }
+            return;
+          }
+
+          if (msg.type === "proctor-terminated") {
+            closeAllPeers();
+            setInfoError("Phiên phỏng vấn đã bị chấm dứt.");
           }
         };
 
