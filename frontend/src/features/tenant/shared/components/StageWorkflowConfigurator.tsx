@@ -21,8 +21,8 @@ export const STAGE_CATALOG: Array<{
   {
     stageCode: "SCREENING",
     defaultLabel: "Sàng lọc CV",
-    description: "AI chấm điểm khớp JD hoặc nhà tuyển dụng duyệt hồ sơ.",
-    locked: false,
+    description: "Bắt buộc ở mọi vị trí: AI chấm điểm khớp JD hoặc nhà tuyển dụng duyệt hồ sơ.",
+    locked: true,
     terminal: false,
   },
   {
@@ -63,7 +63,6 @@ export const STAGE_CATALOG: Array<{
 ];
 
 const MIDDLE_CODES = new Set<RecruitmentStageCode>([
-  "SCREENING",
   "ASSESSMENT",
   "INTERVIEW",
   "HUMAN_INTERVIEW",
@@ -74,16 +73,17 @@ export function normalizeStageInputs(raw?: StageItemInput[] | null): StageItemIn
   const middle = STAGE_CATALOG.filter((def) => MIDDLE_CODES.has(def.stageCode))
     .map((def, idx) => ({
       stageCode: def.stageCode,
-      sortOrder: byCode.get(def.stageCode)?.sortOrder ?? idx + 1,
+      sortOrder: byCode.get(def.stageCode)?.sortOrder ?? idx + 2,
       active: byCode.get(def.stageCode)?.active ?? true,
     }))
     .sort((a, b) => a.sortOrder - b.sortOrder);
 
   return [
     { stageCode: "APPLIED", sortOrder: 0, active: true },
-    ...middle.map((item, idx) => ({ stageCode: item.stageCode, sortOrder: idx + 1, active: item.active })),
-    { stageCode: "OFFER", sortOrder: middle.length + 1, active: true },
-    { stageCode: "HIRED", sortOrder: middle.length + 2, active: true },
+    { stageCode: "SCREENING", sortOrder: 1, active: true },
+    ...middle.map((item, idx) => ({ stageCode: item.stageCode, sortOrder: idx + 2, active: item.active })),
+    { stageCode: "OFFER", sortOrder: middle.length + 2, active: true },
+    { stageCode: "HIRED", sortOrder: middle.length + 3, active: true },
   ];
 }
 
@@ -121,9 +121,10 @@ export function StageWorkflowConfigurator({
   const commitMiddle = (nextMiddle: StageItemInput[]) => {
     onChange([
       { stageCode: "APPLIED", sortOrder: 0, active: true },
-      ...nextMiddle.map((item, idx) => ({ stageCode: item.stageCode, sortOrder: idx + 1, active: item.active })),
-      { stageCode: "OFFER", sortOrder: nextMiddle.length + 1, active: true },
-      { stageCode: "HIRED", sortOrder: nextMiddle.length + 2, active: true },
+      { stageCode: "SCREENING", sortOrder: 1, active: true },
+      ...nextMiddle.map((item, idx) => ({ stageCode: item.stageCode, sortOrder: idx + 2, active: item.active })),
+      { stageCode: "OFFER", sortOrder: nextMiddle.length + 2, active: true },
+      { stageCode: "HIRED", sortOrder: nextMiddle.length + 3, active: true },
     ]);
   };
 

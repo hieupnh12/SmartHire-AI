@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.smarthire.domain.enums.ApplicationStatus;
+import com.smarthire.domain.enums.CvScreeningStatus;
 import com.smarthire.domain.enums.HiringDecisionType;
 import com.smarthire.domain.enums.JobStatus;
 import com.smarthire.domain.enums.RecruitmentStageCode;
@@ -140,7 +141,7 @@ class ApplicantServiceDynamicWorkflowTest {
     }
 
     @Test
-    void whenScreeningDisabledApplicationStaysNewUntilRecruiterStartsWorkflow() {
+    void legacyDisabledScreeningStageIsNormalizedActiveAndAdvancesOnAutoPass() {
         when(stages.findByJob_IdOrderBySortOrderAsc(1L)).thenReturn(List.of(
                 stage(RecruitmentStageCode.APPLIED, 0, true),
                 stage(RecruitmentStageCode.SCREENING, 1, false),
@@ -159,13 +160,10 @@ class ApplicantServiceDynamicWorkflowTest {
         score.setBreakdownJson("{\"passed\":true}");
 
         applicants.advanceFromCvScreening(cv, score);
-        assertThat(application.getStatus()).isEqualTo(ApplicationStatus.NEW);
+        assertThat(application.getStatus()).isEqualTo(ApplicationStatus.ASSESSMENT);
+        assertThat(workflow.workflowSteps(job)).extracting("stageCode")
+                .containsExactly("APPLIED", "SCREENING", "ASSESSMENT", "HUMAN_INTERVIEW", "OFFER", "HIRED");
         verify(closures, never()).onClosed(any(), any());
-
-        var detail = applicants.startWorkflow(4L);
-        assertThat(detail.status()).isEqualTo("ASSESSMENT");
-        assertThat(detail.workflowSteps()).extracting("stageCode")
-                .containsExactly("APPLIED", "ASSESSMENT", "HUMAN_INTERVIEW", "OFFER", "HIRED");
     }
 
     @Test
@@ -209,12 +207,13 @@ class ApplicantServiceDynamicWorkflowTest {
     void settleAfterAssessmentLeavesReadyForOfferWhenHumanInterviewDisabled() {
         when(stages.findByJob_IdOrderBySortOrderAsc(1L)).thenReturn(List.of(
                 stage(RecruitmentStageCode.APPLIED, 0, true),
-                stage(RecruitmentStageCode.SCREENING, 1, false),
+                stage(RecruitmentStageCode.SCREENING, 1, true),
                 stage(RecruitmentStageCode.ASSESSMENT, 2, true),
                 stage(RecruitmentStageCode.INTERVIEW, 3, false),
                 stage(RecruitmentStageCode.HUMAN_INTERVIEW, 4, false),
                 stage(RecruitmentStageCode.OFFER, 5, true),
                 stage(RecruitmentStageCode.HIRED, 6, true)));
+        application.setCvScreeningStatus(CvScreeningStatus.PASSED);
         application.setStatus(ApplicationStatus.ASSESSMENT);
 
         JobTest paper = new JobTest();
@@ -241,33 +240,32 @@ class ApplicantServiceDynamicWorkflowTest {
         when(screeningConfigs.findById(1L)).thenReturn(Optional.empty());
         when(screeningConfigs.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        var onlyAssessment = List.of(
+        var screeningAndAssessment = List.of(
                 new StageItem("APPLIED", 0, true),
-                new StageItem("SCREENING", 1, false),
+                new StageItem("SCREENING", 1, true),
                 new StageItem("ASSESSMENT", 2, true),
                 new StageItem("INTERVIEW", 3, false),
                 new StageItem("HUMAN_INTERVIEW", 4, false),
                 new StageItem("OFFER", 5, true),
                 new StageItem("HIRED", 6, true));
 
-        var saved = configService.syncGateWeightsForStages(job, onlyAssessment);
-        assertThat(saved.getGateCvWeight()).isEqualByComparingTo("0.00");
+        var saved = configService.syncGateWeightsForStages(job, screeningAndAssessment);
         assertThat(saved.getGateInterviewWeight()).isEqualByComparingTo("0.00");
-        assertThat(saved.getGateAssessmentWeight()).isEqualByComparingTo("100.00");
+        assertThat(saved.getGateCvWeight().add(saved.getGateAssessmentWeight())).isEqualByComparingTo("100.00");
 
-        var noAutoRounds = List.of(
+        var onlyScreening = List.of(
                 new StageItem("APPLIED", 0, true),
-                new StageItem("SCREENING", 1, false),
+                new StageItem("SCREENING", 1, true),
                 new StageItem("ASSESSMENT", 2, false),
                 new StageItem("INTERVIEW", 3, false),
                 new StageItem("HUMAN_INTERVIEW", 4, true),
                 new StageItem("OFFER", 5, true),
                 new StageItem("HIRED", 6, true));
 
-        var savedZero = configService.syncGateWeightsForStages(job, noAutoRounds);
-        assertThat(savedZero.getGateCvWeight()).isEqualByComparingTo("0.00");
-        assertThat(savedZero.getGateInterviewWeight()).isEqualByComparingTo("0.00");
-        assertThat(savedZero.getGateAssessmentWeight()).isEqualByComparingTo("0.00");
+        var savedCvOnly = configService.syncGateWeightsForStages(job, onlyScreening);
+        assertThat(savedCvOnly.getGateCvWeight()).isEqualByComparingTo("100.00");
+        assertThat(savedCvOnly.getGateInterviewWeight()).isEqualByComparingTo("0.00");
+        assertThat(savedCvOnly.getGateAssessmentWeight()).isEqualByComparingTo("0.00");
     }
 
     @Test
@@ -278,13 +276,14 @@ class ApplicantServiceDynamicWorkflowTest {
 
         when(stages.findByJob_IdOrderBySortOrderAsc(1L)).thenReturn(List.of(
                 stage(RecruitmentStageCode.APPLIED, 0, true),
-                stage(RecruitmentStageCode.SCREENING, 1, false),
+                stage(RecruitmentStageCode.SCREENING, 1, true),
                 stage(RecruitmentStageCode.ASSESSMENT, 2, false),
                 stage(RecruitmentStageCode.INTERVIEW, 3, false),
                 stage(RecruitmentStageCode.HUMAN_INTERVIEW, 4, false),
                 stage(RecruitmentStageCode.OFFER, 5, true),
                 stage(RecruitmentStageCode.HIRED, 6, true)));
-        application.setStatus(ApplicationStatus.NEW);
+        application.setCvScreeningStatus(CvScreeningStatus.PASSED);
+        application.setStatus(ApplicationStatus.IN_REVIEW);
         when(decisions.save(any())).thenAnswer(inv -> {
             HiringDecision d = inv.getArgument(0);
             d.setId(99L);
