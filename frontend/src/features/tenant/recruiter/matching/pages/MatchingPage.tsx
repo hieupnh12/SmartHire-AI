@@ -12,10 +12,12 @@ import {
 } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { jobApi } from "@/api/tenant/jobApi";
 import { matchingApi } from "@/api/tenant/matchingApi";
 import { useAuthStore } from "@/features/tenant/auth/stores/authStore";
 import { formatNumber, useLocale, useT, type TranslateFn } from "@/i18n";
 import { getApiErrorMessage } from "@/lib/axios";
+import { queryKeys } from "@/lib/query-keys";
 import { getTenantIdFromWindow } from "@/lib/tenant";
 import { LoadingState, Skeleton } from "@/components/ux/Skeleton";
 import { keepPreviousForScope, TableRefreshBar } from "@/components/ux/TableRefresh";
@@ -447,8 +449,14 @@ function WeightDistributionWidget({ config }: { config: RankingConfig }) {
 
 function RankingFilterToolbar({
   cohorts,
+  assessmentEnabled,
+  interviewEnabled,
+  humanInterviewEnabled,
 }: {
   cohorts: string[];
+  assessmentEnabled: boolean;
+  interviewEnabled: boolean;
+  humanInterviewEnabled: boolean;
 }) {
   const t = useT();
   const state = useRankingStore();
@@ -499,7 +507,14 @@ function RankingFilterToolbar({
         >
           <option value="ACTIVE">{t("recruiter.screening.ranking.filters.statusActive")}</option>
           <option value="ALL">{t("recruiter.screening.ranking.filters.statusAll")}</option>
-          {["NEW", "IN_REVIEW", "ASSESSMENT", "INTERVIEW", "HUMAN_INTERVIEW", "OFFER", "HIRED", "REJECTED", "WITHDRAWN"].map((status) => (
+          {["NEW", "IN_REVIEW", "ASSESSMENT", "INTERVIEW", "HUMAN_INTERVIEW", "OFFER", "HIRED", "REJECTED", "WITHDRAWN"]
+            .filter((status) => {
+              if (status === "ASSESSMENT") return assessmentEnabled;
+              if (status === "INTERVIEW") return interviewEnabled;
+              if (status === "HUMAN_INTERVIEW") return humanInterviewEnabled;
+              return true;
+            })
+            .map((status) => (
             <option key={status} value={status}>
               {getRankingLabel(status, t)}
             </option>
@@ -513,7 +528,13 @@ function RankingFilterToolbar({
           className="h-8.5 max-w-[190px] cursor-pointer rounded-lg border border-slate-200 bg-white px-2.5 text-[13px] font-medium text-slate-700 outline-none transition-all duration-200 hover:border-slate-300 focus:border-brand-primary focus:ring-1 focus:ring-brand-primary shadow-2xs"
         >
           <option value="score">{t("recruiter.screening.ranking.filters.sortScore")}</option>
-          {(["skills", "experience", "assessment", "interview"] as const).map((part) => (
+          {(["skills", "experience", "assessment", "interview"] as const)
+            .filter((part) => {
+              if (part === "assessment") return assessmentEnabled;
+              if (part === "interview") return interviewEnabled;
+              return true;
+            })
+            .map((part) => (
             <option key={part} value={part}>
               {t("recruiter.screening.ranking.filters.sortHighest", { label: getRankingLabel(part, t) })}
             </option>
@@ -538,11 +559,15 @@ function RankingFilterToolbar({
 function CandidateCard({
   row,
   showRank,
+  assessmentEnabled,
+  interviewEnabled,
   onOpen,
   delayMs = 0,
 }: {
   row: RankingRow;
   showRank: boolean;
+  assessmentEnabled: boolean;
+  interviewEnabled: boolean;
   onOpen: () => void;
   delayMs?: number;
 }) {
@@ -589,28 +614,38 @@ function CandidateCard({
             </div>
           </div>
 
-          <div className="mt-3 grid grid-cols-2 gap-2 text-center sm:grid-cols-5">
-            {[
+          {(() => {
+            const tiles = [
               { key: "score", label: t("recruiter.screening.ranking.card.total"), value: row.result.score, text: scoreTier.text },
               { key: "skills", label: t("recruiter.screening.ranking.card.cvMatch"), value: componentScore(row, "skills"), text: getScoreTier(componentScore(row, "skills"), t).text },
               { key: "experience", label: t("recruiter.screening.ranking.card.experience"), value: componentScore(row, "experience"), text: getScoreTier(componentScore(row, "experience"), t).text },
-              { key: "assessment", label: t("recruiter.screening.ranking.card.assessment"), value: componentScore(row, "assessment"), text: getScoreTier(componentScore(row, "assessment"), t).text },
-              { key: "interview", label: t("recruiter.screening.ranking.card.aiInterviewShort"), value: componentScore(row, "interview"), text: getScoreTier(componentScore(row, "interview"), t).text },
-            ].map((item, index) => (
-              <div
-                key={item.key}
-                className={cn(
-                  "rounded-lg bg-slate-50 border border-slate-100 px-2 py-1.5 transition-colors duration-200 group-hover:border-slate-200",
-                  index === 0 && "col-span-2 sm:col-span-1 bg-brand-primary/5 border-brand-primary/15 group-hover:border-brand-primary/30",
-                )}
-              >
-                <strong className={cn("block text-sm tabular-nums", item.text)}>
-                  {scoreText(item.value, locale)}
-                </strong>
-                <span className="text-[10px] font-medium text-slate-500">{item.label}</span>
+              ...(assessmentEnabled
+                ? [{ key: "assessment", label: t("recruiter.screening.ranking.card.assessment"), value: componentScore(row, "assessment"), text: getScoreTier(componentScore(row, "assessment"), t).text }]
+                : []),
+              ...(interviewEnabled
+                ? [{ key: "interview", label: t("recruiter.screening.ranking.card.aiInterviewShort"), value: componentScore(row, "interview"), text: getScoreTier(componentScore(row, "interview"), t).text }]
+                : []),
+            ];
+            const smCols = tiles.length === 3 ? "sm:grid-cols-3" : tiles.length === 4 ? "sm:grid-cols-4" : "sm:grid-cols-5";
+            return (
+              <div className={cn("mt-3 grid grid-cols-2 gap-2 text-center", smCols)}>
+                {tiles.map((item, index) => (
+                  <div
+                    key={item.key}
+                    className={cn(
+                      "rounded-lg bg-slate-50 border border-slate-100 px-2 py-1.5 transition-colors duration-200 group-hover:border-slate-200",
+                      index === 0 && "col-span-2 sm:col-span-1 bg-brand-primary/5 border-brand-primary/15 group-hover:border-brand-primary/30",
+                    )}
+                  >
+                    <strong className={cn("block text-sm tabular-nums", item.text)}>
+                      {scoreText(item.value, locale)}
+                    </strong>
+                    <span className="text-[10px] font-medium text-slate-500">{item.label}</span>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            );
+          })()}
 
           <button
             type="button"
@@ -649,6 +684,12 @@ export function RankingPage() {
     minScore: state.minimum === "" ? undefined : Number(state.minimum),
     sort: state.sort,
   };
+  const jobQuery = useQuery({
+    queryKey: queryKeys.jobs.detail(jobId),
+    queryFn: () => jobApi.get(jobId),
+    enabled: validJobId && !isPreview && !!token,
+    staleTime: 30_000,
+  });
   const query = useQuery({
     queryKey: ["rankings", tenantKey, jobId, rankingQuery],
     queryFn: () => matchingApi.rankings(jobId, rankingQuery),
@@ -676,9 +717,24 @@ export function RankingPage() {
   const board = isPreview ? previewBoard : query.data?.data;
   const isRefreshing = !isPreview && query.isFetching && !query.isPending;
 
+  const jobStages = jobQuery.data?.data?.stages;
+  const hasStage = (code: string, fallback: boolean) =>
+    jobStages && jobStages.length > 0
+      ? jobStages.some((s) => s.stageCode === code && s.active)
+      : fallback;
+  const assessmentEnabled = isPreview ? true : hasStage("ASSESSMENT", (board?.config.weights.assessment ?? 0) > 0);
+  const interviewEnabled = isPreview ? true : hasStage("INTERVIEW", (board?.config.weights.interview ?? 0) > 0);
+  const humanInterviewEnabled = isPreview ? true : hasStage("HUMAN_INTERVIEW", true);
+
   useEffect(() => {
     if (validJobId && state.jobId !== jobId) state.setJob(jobId);
   }, [jobId, state, validJobId]);
+
+  useEffect(() => {
+    if ((state.sort === "assessment" && !assessmentEnabled) || (state.sort === "interview" && !interviewEnabled)) {
+      state.filter({ sort: "score" });
+    }
+  }, [assessmentEnabled, interviewEnabled, state]);
 
   const cohorts = board?.cohorts ?? [];
   const filtered = board?.rows ?? [];
@@ -724,7 +780,12 @@ export function RankingPage() {
             </div>
           )}
 
-          <RankingFilterToolbar cohorts={cohorts} />
+          <RankingFilterToolbar
+            cohorts={cohorts}
+            assessmentEnabled={assessmentEnabled}
+            interviewEnabled={interviewEnabled}
+            humanInterviewEnabled={humanInterviewEnabled}
+          />
 
           <div
             style={{ animationDelay: "180ms" }}
@@ -738,6 +799,8 @@ export function RankingPage() {
                   key={`${rowAnimEpoch}:${row.applicationId}`}
                   row={row}
                   showRank
+                  assessmentEnabled={assessmentEnabled}
+                  interviewEnabled={interviewEnabled}
                   delayMs={Math.min(index * 35, 210)}
                   onOpen={() => {
                     navigate(`/recruiter/jobs/${board?.jobId ?? jobId}/rank/${row.applicationId}`, {
@@ -767,12 +830,16 @@ export function RankingPage() {
                     <th scope="col" className="whitespace-nowrap border-b border-slate-200/80 px-4 py-3">
                       {t("recruiter.screening.ranking.table.experience")}
                     </th>
-                    <th scope="col" className="whitespace-nowrap border-b border-slate-200/80 px-4 py-3">
-                      {t("recruiter.screening.ranking.table.assessment")}
-                    </th>
-                    <th scope="col" className="whitespace-nowrap border-b border-slate-200/80 px-4 py-3">
-                      {t("recruiter.screening.ranking.table.aiInterview")}
-                    </th>
+                    {assessmentEnabled && (
+                      <th scope="col" className="whitespace-nowrap border-b border-slate-200/80 px-4 py-3">
+                        {t("recruiter.screening.ranking.table.assessment")}
+                      </th>
+                    )}
+                    {interviewEnabled && (
+                      <th scope="col" className="whitespace-nowrap border-b border-slate-200/80 px-4 py-3">
+                        {t("recruiter.screening.ranking.table.aiInterview")}
+                      </th>
+                    )}
                     <th scope="col" className="whitespace-nowrap border-b border-slate-200/80 px-4 py-3 min-w-[150px]">
                       {t("recruiter.screening.ranking.table.status")}
                     </th>
@@ -849,13 +916,17 @@ export function RankingPage() {
                           <TableScoreCell score={expScore} />
                         </td>
 
-                        <td className="px-4 py-3.5">
-                          <TableScoreCell score={testScore} />
-                        </td>
+                        {assessmentEnabled && (
+                          <td className="px-4 py-3.5">
+                            <TableScoreCell score={testScore} />
+                          </td>
+                        )}
 
-                        <td className="px-4 py-3.5">
-                          <TableScoreCell score={aiScore} />
-                        </td>
+                        {interviewEnabled && (
+                          <td className="px-4 py-3.5">
+                            <TableScoreCell score={aiScore} />
+                          </td>
+                        )}
 
                         <td className="px-4 py-3.5">
                           <div className="flex flex-col gap-1 items-start">

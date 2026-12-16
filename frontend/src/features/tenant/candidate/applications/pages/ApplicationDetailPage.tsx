@@ -97,9 +97,9 @@ export function ApplicationDetailPage() {
           const visibleRoundKeys = (["cv", "assessment", "aiInterview"] as const)
             .filter((key) => {
               if (hasAllDefault) return true;
-              if (key === "cv") return steps.some((s) => s.stageCode === "SCREENING") || rounds?.cv.score != null;
-              if (key === "assessment") return steps.some((s) => s.stageCode === "ASSESSMENT") || rounds?.assessment.score != null;
-              return steps.some((s) => s.stageCode === "INTERVIEW") || rounds?.aiInterview.score != null;
+              if (key === "cv") return steps.some((s) => s.stageCode === "SCREENING");
+              if (key === "assessment") return steps.some((s) => s.stageCode === "ASSESSMENT");
+              return steps.some((s) => s.stageCode === "INTERVIEW");
             })
             .sort((a, b) => {
               const codeA = a === "cv" ? "SCREENING" : a === "assessment" ? "ASSESSMENT" : "INTERVIEW";
