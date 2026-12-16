@@ -451,6 +451,11 @@ public class SubmissionService {
         if (submission.getStatus() == TestSubmissionStatus.IN_PROGRESS
                 && !Instant.now().isBefore(deadline(submission))) {
             grade(submission, true);
+            if (proctorSignaling != null) {
+                proctorSignaling.notifyAssessmentCompleted(
+                        com.smarthire.multitenancy.context.TenantContext.getCurrentTenant(),
+                        submission.getId());
+            }
             return true;
         }
         return false;
