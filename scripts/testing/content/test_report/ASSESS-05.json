@@ -1,0 +1,47 @@
+{
+  "feature_name": "Anti-cheating Detection",
+  "actor": "Candidate",
+  "test_requirement": "Verify append-only proctor event whitelist, ProctorRisk weighted cap at 100, LOW/MEDIUM/HIGH thresholds, advisory-only risk scoring, and demo screen-recording restriction.",
+  "cases": {
+    "ASSESS-05-TC01": {
+      "rule": "Events append-only. Loại sự kiện hợp lệ: FULLSCREEN_EXIT, PAGE_HIDDEN, WINDOW_BLUR, COPY_ATTEMPT, PASTE_ATTEMPT, CONTEXT_MENU, BLOCKED_SHORTCUT, CAMERA_LOST, MICROPHONE_LOST, SCREEN_SHARE_STOPPED, MULTI_FACE, LOST_FACE; loại khác → 400 INVALID_PROCTOR_EVENT.",
+      "function": "Proctor Event Whitelist",
+      "description": "Verify proctor events are append-only and unknown event types return 400 INVALID_PROCTOR_EVENT.",
+      "procedure": "1. Post valid event types (FULLSCREEN_EXIT, MULTI_FACE, etc.).\n2. Post invalid event type 'CUSTOM_HACK'.",
+      "expected": "Valid events append cleanly; invalid type returns HTTP 400 INVALID_PROCTOR_EVENT.",
+      "precondition": "Active official submission exists."
+    },
+    "ASSESS-05-TC02": {
+      "rule": "Risk score = tổng trọng số, chặn trần 100 (ProctorRisk): MULTI_FACE 25; SCREEN_SHARE_STOPPED, CAMERA_LOST 20; LOST_FACE, PAGE_HIDDEN 15; MICROPHONE_LOST, FULLSCREEN_EXIT, PASTE_ATTEMPT 10; WINDOW_BLUR, COPY_ATTEMPT 5; BLOCKED_SHORTCUT 3; CONTEXT_MENU 2.",
+      "function": "Risk Score Formula",
+      "description": "Verify ProctorRisk sums exact event weights and caps total risk score at 100.",
+      "procedure": "1. Log MULTI_FACE (25), CAMERA_LOST (20), PASTE_ATTEMPT (10), WINDOW_BLUR (5), BLOCKED_SHORTCUT (3), CONTEXT_MENU (2) and extra events exceeding 100.",
+      "expected": "Calculated risk matches exact weights and caps at 100.",
+      "precondition": "Submission has proctor events."
+    },
+    "ASSESS-05-TC03": {
+      "rule": "Mức: LOW < 30 ≤ MEDIUM < 60 ≤ HIGH.",
+      "function": "Risk Level Bands",
+      "description": "Verify risk levels classify as LOW (<30), MEDIUM (30..59), and HIGH (>=60).",
+      "procedure": "1. Test submissions with risk scores 29, 30, 59, and 60.",
+      "expected": "29 -> LOW; 30 & 59 -> MEDIUM; 60 -> HIGH.",
+      "precondition": "Submissions with varied proctor events exist."
+    },
+    "ASSESS-05-TC04": {
+      "rule": "Risk chỉ để recruiter tham khảo, không auto-fail (chưa có policy bật auto-fail). Tự nộp sau 3 vi phạm vẫn do frontend xử lý.",
+      "function": "Advisory Risk Policy",
+      "description": "Verify high proctor risk does not auto-fail submission on backend while frontend handles 3-violation auto-submit.",
+      "procedure": "1. Accumulate risk score = 100 on backend without submitting.\n2. Check submission status.",
+      "expected": "Backend keeps submission status intact for recruiter reference rather than auto-failing.",
+      "precondition": "Active submission exists."
+    },
+    "ASSESS-05-TC05": {
+      "rule": "Bài thi thử ([Thi thử] / [Demo UI]) không quay, không upload và không lưu video màn hình để tiết kiệm dung lượng; nếu gọi API screen-recording cho bài thi thử → 409 SCREEN_RECORDING_DISABLED_FOR_DEMO.",
+      "function": "Demo Recording Guard",
+      "description": "Verify '[Demo UI]' tests block screen-recording upload API with 409 SCREEN_RECORDING_DISABLED_FOR_DEMO.",
+      "procedure": "1. Call screen-recording upload/init API on a '[Demo UI]' submission.",
+      "expected": "HTTP 409, code SCREEN_RECORDING_DISABLED_FOR_DEMO.",
+      "precondition": "Demo UI submission exists."
+    }
+  }
+}

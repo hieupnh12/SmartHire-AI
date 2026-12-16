@@ -1,0 +1,63 @@
+{
+  "feature_name": "Speech-to-Text Integration",
+  "actor": "Candidate",
+  "test_requirement": "Verify turn-based conversation flow, browser STT/microphone permissions, manual transcript fallback, WebM/Ogg/MP4 <=9MB container validation, Speech Signals tracking, non-synthetic scoring rules, and authenticated Cloudinary audio streaming.",
+  "cases": {
+    "INT-02-TC01": {
+      "rule": "Hội thoại theo lượt; không stream audio hai chiều đến LLM. Không cam kết độ trễ từ provider miễn phí.",
+      "function": "Turn-Based Flow",
+      "description": "Verify interview operates turn-by-turn without bidirectional audio streaming to LLM.",
+      "procedure": "1. Submit a candidate turn and observe backend conversation client invocation.",
+      "expected": "Backend sends finalized turn text to LLM per turn without audio streaming.",
+      "precondition": "Active conversation interview exists."
+    },
+    "INT-02-TC02": {
+      "rule": "STT phụ thuộc hỗ trợ của trình duyệt và quyền micro; micro cần HTTPS hoặc localhost. STT có thể dùng dịch vụ của trình duyệt.",
+      "function": "Browser STT Support",
+      "description": "Verify browser STT activates under HTTPS/localhost when microphone permission is granted.",
+      "procedure": "1. Start speech session on localhost with mic permission granted.",
+      "expected": "Browser Web Speech API captures interim and final transcript.",
+      "precondition": "Browser supports SpeechRecognition."
+    },
+    "INT-02-TC03": {
+      "rule": "Khi STT thiếu hỗ trợ hoặc bị gián đoạn, ghi âm vẫn hoạt động nếu trình duyệt hỗ trợ; Candidate nhập/kiểm tra transcript trước khi gửi. Transcript tạm thời không tự coi là nội dung đã nhận dạng hoàn tất.",
+      "function": "Transcript Fallback",
+      "description": "Verify recording and manual transcript editing work when STT fails or is unsupported without auto-submitting interim text.",
+      "procedure": "1. Simulate STT interruption during recording.\n2. Edit transcript manually and submit.",
+      "expected": "Interim transcript is not finalized automatically; candidate edits and submits cleanly.",
+      "precondition": "Active interview UI is open."
+    },
+    "INT-02-TC04": {
+      "rule": "WebM/Ogg/MP4, tối đa 9 MB/câu; kiểm tra MIME và chữ ký container. Không nhận object key do client tùy ý cung cấp.",
+      "function": "Audio Upload Validation",
+      "description": "Verify audio upload accepts WebM/Ogg/MP4 <=9MB with valid container signature and rejects arbitrary client object keys.",
+      "procedure": "1. Upload >9MB file, spoofed MIME file, and request with arbitrary objectKey.\n2. Upload valid 1MB WebM audio.",
+      "expected": "Invalid uploads/keys return HTTP 400; valid WebM audio succeeds.",
+      "precondition": "Active interview turn exists."
+    },
+    "INT-02-TC05": {
+      "rule": "Speech Signals gồm thời lượng, voiced/silence milliseconds, khoảng dừng ≥ 600 ms, response latency và tốc độ từ/phút nói. Đo năng lượng micro là ước lượng; tiếng ồn và micro ảnh hưởng kết quả.",
+      "function": "Speech Signals Capture",
+      "description": "Verify backend persists Speech Signals (duration, voiced/silence ms, pauses >=600ms, response latency, WPM).",
+      "procedure": "1. Submit turn with Speech Signals metadata.\n2. Inspect saved speech metrics.",
+      "expected": "All Speech Signals fields are persisted accurately for recruiter review.",
+      "precondition": "Active interview turn exists."
+    },
+    "INT-02-TC06": {
+      "rule": "Không giả lập chỉ số từ text, không dùng giọng/accent để suy ra tính cách, không tự cộng tín hiệu vào điểm nội dung.",
+      "function": "Signal Neutrality",
+      "description": "Verify backend never synthesizes speech signals from text or adds voice/accent metrics to content score.",
+      "procedure": "1. Submit text-only answer without audio signals and trigger scoring.",
+      "expected": "Speech metrics remain null/absent and content score depends solely on answer content.",
+      "precondition": "Text-only turn submitted."
+    },
+    "INT-02-TC07": {
+      "rule": "Audio Cloudinary authenticated; chỉ API backend kiểm tra tenant và quyền Job được phát audio sau phiên. Không trả public URL.",
+      "function": "Authenticated Audio Playback",
+      "description": "Verify interview audio is stored as authenticated Cloudinary resource and streamed only via RBAC-checked backend API.",
+      "procedure": "1. Request audio endpoint as unauthorized candidate vs assigned recruiter.",
+      "expected": "No public Cloudinary URL is exposed; unauthorized user gets 403/404 while assigned recruiter streams audio.",
+      "precondition": "Turn with recorded audio exists."
+    }
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "feature_name": "View & Update Company Profile",
+  "actor": "Tenant Admin",
+  "test_requirement": "Verify company branding persistence in Master DB, immutable tenant identifiers, role access rules, URL validation, and tenant-isolated department/location catalogs.",
+  "cases": {
+    "COMPANY-01-TC01": {
+      "rule": "Hồ sơ thương hiệu lưu ở Master DB bảng tenants, không lưu ở Tenant DB.",
+      "function": "Storage Isolation",
+      "description": "Verify company branding profile is stored in Master DB tenants table rather than Tenant DB.",
+      "procedure": "1. Update company profile via PUT /api/v1/tenant/company/profile.\n2. Inspect Master DB tenants row.",
+      "expected": "Master DB tenants table reflects updated company profile fields.",
+      "precondition": "Tenant Admin is authenticated."
+    },
+    "COMPANY-01-TC02": {
+      "rule": "Không cho tenant tự đổi code, subdomain, thông tin DB, hoặc cờ verified.",
+      "function": "Immutable Fields",
+      "description": "Verify tenant cannot modify code, subdomain, DB details, or verified flag via profile update.",
+      "procedure": "1. Submit PUT /api/v1/tenant/company/profile including modified code, subdomain, and verified=true.",
+      "expected": "Immutable fields remain unchanged in Master DB.",
+      "precondition": "Tenant Admin is authenticated."
+    },
+    "COMPANY-01-TC03": {
+      "rule": "GET cho TENANT_ADMIN, ADMIN, HR, RECRUITER.",
+      "function": "Read Access",
+      "description": "Verify TENANT_ADMIN, ADMIN, HR, and RECRUITER can read company profile.",
+      "procedure": "1. Call GET /api/v1/tenant/company/profile using each of the four staff roles.",
+      "expected": "All four roles receive HTTP 200.",
+      "precondition": "Staff accounts exist in Tenant A."
+    },
+    "COMPANY-01-TC04": {
+      "rule": "PUT chỉ cho TENANT_ADMIN, ADMIN.",
+      "function": "Write Access",
+      "description": "Verify only TENANT_ADMIN and ADMIN can update company profile.",
+      "procedure": "1. Call PUT /api/v1/tenant/company/profile as HR and RECRUITER.\n2. Call as TENANT_ADMIN.",
+      "expected": "Step 1: HTTP 403 FORBIDDEN.\nStep 2: HTTP 200.",
+      "precondition": "HR, Recruiter, and Tenant Admin exist."
+    },
+    "COMPANY-01-TC05": {
+      "rule": "companyName bắt buộc; website/logoUrl trống hoặc phải bắt đầu bằng http:// / https://.",
+      "function": "Validation",
+      "description": "Verify companyName is required and website/logoUrl must be empty or start with http:// or https://.",
+      "procedure": "1. Submit blank companyName or website='ftp://bad.url'.\n2. Submit valid companyName and https:// URLs.",
+      "expected": "Step 1: HTTP 400 validation errors.\nStep 2: HTTP 200.",
+      "precondition": "Tenant Admin is authenticated."
+    },
+    "COMPANY-01-TC06": {
+      "rule": "Logo chỉ nhận URL CDN, không upload file trong sprint này.",
+      "function": "Logo Handling",
+      "description": "Verify logo accepts CDN URL strings without binary file upload in this sprint.",
+      "procedure": "1. Update logoUrl with a valid https:// CDN image URL.",
+      "expected": "URL is saved and rendered in company profile.",
+      "precondition": "Tenant Admin is authenticated."
+    },
+    "COMPANY-01-TC07": {
+      "rule": "Danh mục nằm trong tenant DB, loại DEPARTMENT/LOCATION, không cho trùng tên không phân biệt hoa thường ở tầng service.",
+      "function": "Catalog Uniqueness",
+      "description": "Verify DEPARTMENT and LOCATION catalogs in Tenant DB reject case-insensitive duplicates.",
+      "procedure": "1. Create department 'Engineering'.\n2. Create another department 'engineering'.",
+      "expected": "Step 2 is rejected with HTTP 409 CONFLICT.",
+      "precondition": "Tenant Admin is authenticated."
+    }
+  }
+}

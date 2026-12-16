@@ -6,6 +6,7 @@ import {
   ArrowRight,
   ChevronRight,
   Clock3,
+  Download,
   HelpCircle,
   Layers,
   Loader2,
@@ -21,9 +22,12 @@ import { Tooltip } from "@/components/ux/Tooltip";
 import { ApplicantAvatar, ApplicantStatusPill } from "@/features/tenant/recruiter/applicants/components/applicantUi";
 import { formatNumber, useLocale, useT } from "@/i18n";
 import { getApiErrorMessage } from "@/lib/axios";
+import { downloadBlobFile, extractBlobErrorMessage } from "@/lib/downloadBlob";
+import { buildRecruiterReportLabels } from "@/lib/exportReportLabels";
 import { getTenantIdFromWindow } from "@/lib/tenant";
 import { getTenantTheme, getTenantThemeStyle } from "@/lib/tenantTheme";
 import { cn } from "@/lib/utils";
+import { toast } from "@/stores/toastStore";
 import { rangeFilter } from "../hooks/useRecruiterAnalytics";
 import type { AnalyticsRange, PipelineData } from "../types/recruiterAnalytics";
 import { AnalyticsEmptyState } from "./AnalyticsEmptyState";
@@ -52,6 +56,7 @@ export function PipelinePanel({
   const [selection, setSelection] = useState<DrilldownSelection | null>(null);
   const [stageFilter, setStageFilter] = useState<"ALL" | "CURRENT">("ALL");
   const [searchQuery, setSearchQuery] = useState("");
+  const [exportingStage, setExportingStage] = useState(false);
 
   const tenantTheme = getTenantTheme(getTenantIdFromWindow() ?? "acme");
   const tenantThemeStyle = getTenantThemeStyle(tenantTheme);
@@ -454,14 +459,52 @@ export function PipelinePanel({
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelection(null)}
-                aria-label={t("recruiter.ops.analytics.pipeline.closeModalAria")}
-                className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-transparent text-slate-400 transition-colors hover:border-slate-200 hover:bg-slate-50 hover:text-slate-700 cursor-pointer"
-              >
-                <X className="size-4" aria-hidden="true" />
-              </button>
+              <div className="flex items-center gap-2">
+                {!candidatesQuery.isPending && (candidatesQuery.data?.candidates.length ?? 0) > 0 && (
+                  <button
+                    type="button"
+                    disabled={exportingStage}
+                    onClick={async () => {
+                      setExportingStage(true);
+                      try {
+                        const { blob, filename } = await recruiterAnalyticsApi.exportReport({
+                          ...filter,
+                          format: "XLSX",
+                          sections: ["CANDIDATES"],
+                          stageCode: selection.stageCode,
+                          stageMode: selection.mode,
+                          anonymizePii: true,
+                          locale,
+                          labels: buildRecruiterReportLabels(t),
+                        });
+                        downloadBlobFile(blob, filename);
+                        toast.success(t("export.successToast"));
+                      } catch (err) {
+                        const msg = await extractBlobErrorMessage(err, t("export.errorToast"));
+                        toast.error(msg);
+                      } finally {
+                        setExportingStage(false);
+                      }
+                    }}
+                    className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-[#101828] transition-colors hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] disabled:opacity-50 cursor-pointer"
+                  >
+                    {exportingStage ? (
+                      <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Download className="size-3.5" aria-hidden="true" />
+                    )}
+                    {t("recruiter.ops.analytics.export.quickExcelBtn")}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSelection(null)}
+                  aria-label={t("recruiter.ops.analytics.pipeline.closeModalAria")}
+                  className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-transparent text-slate-400 transition-colors hover:border-slate-200 hover:bg-slate-50 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="size-4" aria-hidden="true" />
+                </button>
+              </div>
             </div>
 
             {/* Filter & Search Toolbar */}

@@ -1,16 +1,25 @@
 package com.smarthire.tenant.analytics.recruiter.controller;
 
 import static com.smarthire.tenant.analytics.recruiter.dto.RecruiterAnalyticsModels.*;
+import static com.smarthire.tenant.analytics.recruiter.dto.RecruiterExportModels.*;
 
 import com.smarthire.common.api.ApiResponse;
 import com.smarthire.common.exception.BusinessException;
+import com.smarthire.tenant.analytics.recruiter.service.RecruiterAnalyticsExportService;
 import com.smarthire.tenant.analytics.recruiter.service.RecruiterAnalyticsService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -20,9 +29,18 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "Recruiter Analytics")
 public class RecruiterAnalyticsController {
     private final RecruiterAnalyticsService analytics;
+    private final RecruiterAnalyticsExportService exportService;
 
     public RecruiterAnalyticsController(RecruiterAnalyticsService analytics) {
+        this(analytics, null);
+    }
+
+    @Autowired
+    public RecruiterAnalyticsController(
+            RecruiterAnalyticsService analytics,
+            RecruiterAnalyticsExportService exportService) {
         this.analytics = analytics;
+        this.exportService = exportService;
     }
 
     @GetMapping("/job-overview")
@@ -81,6 +99,20 @@ public class RecruiterAnalyticsController {
                                                         @RequestParam(required = false) Instant from,
                                                         @RequestParam(required = false) Instant to) {
         return ApiResponse.ok(analytics.jobInsights(filter(from, to, jobId)));
+    }
+
+    @PostMapping("/export")
+    @Operation(summary = "Export recruiter analytics report as PDF, XLSX, or CSV")
+    public ResponseEntity<byte[]> export(@Valid @RequestBody RecruiterExportRequest request) {
+        if (exportService == null) {
+            throw new BusinessException("Export service unavailable", HttpStatus.SERVICE_UNAVAILABLE, "EXPORT_UNAVAILABLE");
+        }
+        ExportedReport report = exportService.export(request);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + report.filename() + "\"")
+                .header("X-Content-Type-Options", "nosniff")
+                .contentType(MediaType.parseMediaType(report.contentType()))
+                .body(report.content());
     }
 
     private static Filter filter(Instant from, Instant to, Long jobId) {

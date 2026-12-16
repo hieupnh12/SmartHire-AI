@@ -1,0 +1,39 @@
+{
+  "feature_name": "AI Engine Governance, Model Routing & Token Cost Metering",
+  "actor": "Workspace Admin",
+  "test_requirement": "Verify AES-256-GCM encryption and masking of AI provider keys, historical usage cost interpolation, fault-isolated async metering, and immediate Redis cache eviction on rate-limit updates.",
+  "cases": {
+    "MASTER-07-TC01": {
+      "rule": "API Key của nhà cung cấp AI bắt buộc mã hoá AES-256-GCM qua TenantCredentialService với context \"MASTER_AI_KEY\" trước khi lưu xuống database; response API chỉ trả maskedKey.",
+      "function": "AI Key Security",
+      "description": "Verify AI provider API keys are encrypted with AES-256-GCM (context MASTER_AI_KEY) and masked in responses.",
+      "procedure": "1. Save an AI provider key via Master AI Config API.\n2. Inspect the Master DB column and GET API response.",
+      "expected": "DB stores AES-256-GCM ciphertext; API response returns only maskedKey and never plaintext secret.",
+      "precondition": "Workspace Admin is authenticated."
+    },
+    "MASTER-07-TC02": {
+      "rule": "Nếu trong tenant_ai_usage_daily chưa có dữ liệu chi tiết theo model cho kỳ cũ, MasterAiUsageAndQuotaService.getUsageReport() tự nội suy chi phí ước tính từ tenant_usage_daily (cvParsesCount & aiVoiceSeconds).",
+      "function": "Usage Interpolation",
+      "description": "Verify getUsageReport() interpolates legacy estimated cost from tenant_usage_daily when model-level rows are absent.",
+      "procedure": "1. Seed tenant_usage_daily (cvParsesCount, aiVoiceSeconds) without tenant_ai_usage_daily rows.\n2. Call GET /api/v1/master/ai/usage.",
+      "expected": "Report computes and returns estimated usage and cost interpolated from legacy counters without error.",
+      "precondition": "Legacy tenant_usage_daily rows exist."
+    },
+    "MASTER-07-TC03": {
+      "rule": "Tiến trình ghi nhận Metering (AiUsageMeteringService) chạy bất đồng bộ độc lập với giao dịch nghiệp vụ của Tenant: nếu việc ghi thống kê gặp lỗi, luồng phỏng vấn hoặc chấm CV của ứng viên vẫn không bị gián đoạn.",
+      "function": "Fault Isolation",
+      "description": "Verify async AI metering failures do not interrupt CV parsing or AI interview workflows.",
+      "procedure": "1. Simulate an exception inside AiUsageMeteringService during CV analysis or interview scoring.\n2. Check the primary business flow outcome.",
+      "expected": "Metering failure is logged safely; CV analysis and AI interview transactions complete normally.",
+      "precondition": "CV/AI interview services are running."
+    },
+    "MASTER-07-TC04": {
+      "rule": "Cập nhật cấu hình Rate Limit (PUT /api/v1/master/ai/rate-limit) lưu xuống system_settings (nhóm AI_RATE_LIMIT) và xoá cache cache:ai:ratelimit:config ngay lập tức.",
+      "function": "Rate Limit Cache",
+      "description": "Verify updating AI rate-limit settings persists to system_settings and invalidates cache:ai:ratelimit:config immediately.",
+      "procedure": "1. Read AI rate limit to populate Redis cache:ai:ratelimit:config.\n2. Call PUT /api/v1/master/ai/rate-limit with new values and check Redis + subsequent enforcement.",
+      "expected": "New config is saved under AI_RATE_LIMIT in system_settings and cache:ai:ratelimit:config is evicted immediately.",
+      "precondition": "Redis and Master DB are running."
+    }
+  }
+}

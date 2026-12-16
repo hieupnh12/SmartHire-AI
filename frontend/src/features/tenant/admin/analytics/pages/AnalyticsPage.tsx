@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock3,
+  Download,
   Gauge,
   LayoutGrid,
   List,
@@ -22,11 +23,17 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { adminAnalyticsApi, type AdminExportSection } from "@/api/tenant/adminAnalyticsApi";
+import { ExportReportDialog, type ExportSectionOption } from "@/components/shared/ExportReportDialog";
 import { Card } from "@/components/ux/Card";
+import { PillNav } from "@/components/ux/PillNav";
 import { Skeleton } from "@/components/ux/Skeleton";
 import { keepPreviousData, TableRefreshBar } from "@/components/ux/TableRefresh";
+import { downloadBlobFile } from "@/lib/downloadBlob";
+import { buildAdminReportLabels } from "@/lib/exportReportLabels";
 import { cn } from "@/lib/utils";
 import { dashboardApi } from "@/api/tenant/dashboardApi";
+import { companyApi } from "@/api/tenant/companyApi";
 import { jobApi } from "@/api/tenant/jobApi";
 import { recruiterAnalyticsApi } from "@/api/tenant/recruiterAnalyticsApi";
 import { usersApi } from "@/api/tenant/usersApi";
@@ -363,6 +370,11 @@ function OverviewPanel({ range }: { range: TimeRange }) {
     placeholderData: keepPreviousData,
     staleTime: 60_000,
   });
+  const policyQuery = useQuery({
+    queryKey: ["company", "recruitment-policy"],
+    queryFn: companyApi.getRecruitmentPolicy,
+    staleTime: 60_000,
+  });
   const isOverviewRefreshing =
     (chartsQuery.isFetching && chartsQuery.isPlaceholderData) ||
     (trendsQuery.isFetching && trendsQuery.isPlaceholderData);
@@ -457,59 +469,71 @@ function OverviewPanel({ range }: { range: TimeRange }) {
     const offerCount = counts["OFFER"] || 0;
     const hiredCount = counts["HIRED"] || 0;
 
-    // Monotonic reached counts per stage (avoids double-counting across history rows)
-    const stage6_hired = hiredCount;
-    const stage5_offer = Math.max(offerCount, stage6_hired);
-    const stage4_interview = Math.max(interviewCount, stage5_offer);
-    const stage3_assess = Math.max(assessCount, stage4_interview);
-    const stage2_screen = Math.max(inReviewCount, stage3_assess);
-    const stage1_apply = Math.max(totalInRange, stage2_screen);
+    type FunnelBucketKey = "applied" | "screened" | "assessment" | "interview" | "offer" | "hired";
+    const bucketLabels: Record<FunnelBucketKey, string> = {
+      applied: t("tenantAdmin.analytics.overview.funnel.stages.applied"),
+      screened: t("tenantAdmin.analytics.overview.funnel.stages.screened"),
+      assessment: t("tenantAdmin.analytics.overview.funnel.stages.assessment"),
+      interview: t("tenantAdmin.analytics.overview.funnel.stages.interview"),
+      offer: t("tenantAdmin.analytics.overview.funnel.stages.offer"),
+      hired: t("tenantAdmin.analytics.overview.funnel.stages.hired"),
+    };
+    const rawByKey: Record<FunnelBucketKey, number> = {
+      applied: totalInRange,
+      screened: inReviewCount,
+      assessment: assessCount,
+      interview: interviewCount,
+      offer: offerCount,
+      hired: hiredCount,
+    };
 
-    const maxVal = Math.max(stage1_apply, 1);
+    const policyStages = policyQuery.data?.data?.stages;
+    const middleKeys: FunnelBucketKey[] = [];
+    if (policyStages && policyStages.length > 0) {
+      const sorted = [...policyStages].sort((a, b) => a.sortOrder - b.sortOrder);
+      const ivActive = sorted.some(
+        (s) => (s.stageCode === "INTERVIEW" || s.stageCode === "HUMAN_INTERVIEW") && s.active,
+      );
+      const seen = new Set<FunnelBucketKey>();
+      for (const st of sorted) {
+        let key: FunnelBucketKey | null = null;
+        let active = st.active;
+        if (st.stageCode === "SCREENING") key = "screened";
+        else if (st.stageCode === "ASSESSMENT") key = "assessment";
+        else if (st.stageCode === "INTERVIEW" || st.stageCode === "HUMAN_INTERVIEW") {
+          key = "interview";
+          active = ivActive;
+        }
+        if (key && !seen.has(key) && (active || rawByKey[key] > 0)) {
+          seen.add(key);
+          middleKeys.push(key);
+        }
+      }
+    } else {
+      middleKeys.push("screened", "assessment", "interview");
+    }
+
+    const orderedKeys: FunnelBucketKey[] = ["applied", ...middleKeys, "offer", "hired"];
+    // Monotonic reached counts across rendered active stages only
+    const monoValues = new Array<number>(orderedKeys.length).fill(0);
+    for (let i = orderedKeys.length - 1; i >= 0; i--) {
+      const raw = rawByKey[orderedKeys[i]];
+      monoValues[i] = i === orderedKeys.length - 1 ? raw : Math.max(raw, monoValues[i + 1]);
+    }
+
+    const maxVal = Math.max(monoValues[0] ?? 0, 1);
     const barWidth = (val: number) =>
       val === 0 ? 0 : Math.max(Math.round((val / maxVal) * 100), 15);
     const convPct = (val: number, prev: number) =>
       prev > 0 ? `${Math.min(100, Math.round((val / prev) * 100))}%` : "0%";
 
-    return [
-      {
-        label: t("tenantAdmin.analytics.overview.funnel.stages.applied"),
-        value: stage1_apply,
-        width: stage1_apply > 0 ? 100 : 0,
-        conversion: null,
-      },
-      {
-        label: t("tenantAdmin.analytics.overview.funnel.stages.screened"),
-        value: stage2_screen,
-        width: barWidth(stage2_screen),
-        conversion: convPct(stage2_screen, stage1_apply),
-      },
-      {
-        label: t("tenantAdmin.analytics.overview.funnel.stages.assessment"),
-        value: stage3_assess,
-        width: barWidth(stage3_assess),
-        conversion: convPct(stage3_assess, stage2_screen),
-      },
-      {
-        label: t("tenantAdmin.analytics.overview.funnel.stages.interview"),
-        value: stage4_interview,
-        width: barWidth(stage4_interview),
-        conversion: convPct(stage4_interview, stage3_assess),
-      },
-      {
-        label: t("tenantAdmin.analytics.overview.funnel.stages.offer"),
-        value: stage5_offer,
-        width: barWidth(stage5_offer),
-        conversion: convPct(stage5_offer, stage4_interview),
-      },
-      {
-        label: t("tenantAdmin.analytics.overview.funnel.stages.hired"),
-        value: stage6_hired,
-        width: barWidth(stage6_hired),
-        conversion: convPct(stage6_hired, stage5_offer),
-      },
-    ];
-  }, [charts, t]);
+    return orderedKeys.map((key, idx) => ({
+      label: bucketLabels[key],
+      value: monoValues[idx],
+      width: idx === 0 ? (monoValues[0] > 0 ? 100 : 0) : barWidth(monoValues[idx]),
+      conversion: idx === 0 ? null : convPct(monoValues[idx], monoValues[idx - 1]),
+    }));
+  }, [charts, policyQuery.data?.data?.stages, t]);
 
   // --- Real Trends Mapping from Database ---
   const trendsData = useMemo(() => {
@@ -643,7 +667,7 @@ function OverviewPanel({ range }: { range: TimeRange }) {
                 </p>
               </div>
               <span className="rounded-full bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-700 dark:bg-teal-950/40 dark:text-teal-400">
-                {t("tenantAdmin.analytics.overview.funnel.stagesBadge")}
+                {t("tenantAdmin.analytics.overview.funnel.stagesBadge", { count: funnelStages.length })}
               </span>
             </div>
 
@@ -2046,8 +2070,53 @@ function TeamPanel() {
    ═══════════════════════════════════════════ */
 export function AnalyticsPage() {
   const t = useT();
+  const locale = useLocale();
   const [activeTab, setActiveTab] = useState<AnalyticsTab>("overview");
   const [range, setRange] = useState<TimeRange>("30_DAYS");
+  const [exportOpen, setExportOpen] = useState(false);
+
+  const exportSections = useMemo<Array<ExportSectionOption<AdminExportSection>>>(
+    () => [
+      {
+        id: "OVERVIEW",
+        label: t("tenantAdmin.analytics.export.secOverview"),
+        description: t("tenantAdmin.analytics.export.secOverviewDesc"),
+        sheetName: t("tenantAdmin.analytics.export.report.sheets.overview"),
+      },
+      {
+        id: "TRENDS",
+        label: t("tenantAdmin.analytics.export.secTrends"),
+        description: t("tenantAdmin.analytics.export.secTrendsDesc"),
+        sheetName: t("tenantAdmin.analytics.export.report.sheets.trends"),
+      },
+      {
+        id: "PIPELINE_BY_JOB",
+        label: t("tenantAdmin.analytics.export.secPipeline"),
+        description: t("tenantAdmin.analytics.export.secPipelineDesc"),
+        sheetName: t("tenantAdmin.analytics.export.report.sheets.pipeline"),
+      },
+      {
+        id: "TALENT_QUALITY",
+        label: t("tenantAdmin.analytics.export.secTalent"),
+        description: t("tenantAdmin.analytics.export.secTalentDesc"),
+        sheetName: t("tenantAdmin.analytics.export.report.sheets.talent"),
+      },
+      {
+        id: "TEAM_WORKLOAD",
+        label: t("tenantAdmin.analytics.export.secTeam"),
+        description: t("tenantAdmin.analytics.export.secTeamDesc"),
+        sheetName: t("tenantAdmin.analytics.export.report.sheets.team"),
+      },
+    ],
+    [t]
+  );
+
+  const rangeDisplayLabel =
+    range === "30_DAYS"
+      ? t("tenantAdmin.analytics.timeRanges.days30")
+      : range === "CURRENT_QUARTER"
+        ? t("tenantAdmin.analytics.timeRanges.currentQuarter")
+        : t("tenantAdmin.analytics.timeRanges.months12");
 
   const tabs = useMemo<
     Array<{ id: AnalyticsTab; label: string; icon: ComponentType<{ className?: string }> }>
@@ -2078,67 +2147,82 @@ export function AnalyticsPage() {
           </h1>
         </div>
 
-        {/* Time range selector */}
-        <label className="flex items-center gap-2 text-xs sm:text-sm font-medium text-[var(--color-text-secondary)] self-start sm:self-center shrink-0">
-          <span>{t("tenantAdmin.analytics.timeRangeLabel")}</span>
-          <select
-            value={range}
-            onChange={(e) => setRange(e.target.value as TimeRange)}
-            className="min-h-10 rounded-lg border border-[var(--color-border-default)] bg-surface-card px-3 text-xs sm:text-sm text-[var(--color-text-primary)] font-medium outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15 transition-all shadow-xs"
+        {/* Time range selector & Export action */}
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-center shrink-0">
+          <label className="flex items-center gap-2 text-xs sm:text-sm font-medium text-[var(--color-text-secondary)]">
+            <span>{t("tenantAdmin.analytics.timeRangeLabel")}</span>
+            <select
+              value={range}
+              onChange={(e) => setRange(e.target.value as TimeRange)}
+              className="min-h-10 rounded-lg border border-[var(--color-border-default)] bg-surface-card px-3 text-xs sm:text-sm text-[var(--color-text-primary)] font-medium outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15 transition-all shadow-xs"
+            >
+              <option value="30_DAYS">{t("tenantAdmin.analytics.timeRanges.days30")}</option>
+              <option value="CURRENT_QUARTER">{t("tenantAdmin.analytics.timeRanges.currentQuarter")}</option>
+              <option value="12_MONTHS">{t("tenantAdmin.analytics.timeRanges.months12")}</option>
+            </select>
+          </label>
+          <button
+            type="button"
+            onClick={() => setExportOpen(true)}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-[var(--color-border-default)] bg-surface-card px-3.5 text-xs sm:text-sm font-semibold text-[var(--color-text-primary)] shadow-xs transition-colors hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] cursor-pointer"
           >
-            <option value="30_DAYS">{t("tenantAdmin.analytics.timeRanges.days30")}</option>
-            <option value="CURRENT_QUARTER">{t("tenantAdmin.analytics.timeRanges.currentQuarter")}</option>
-            <option value="12_MONTHS">{t("tenantAdmin.analytics.timeRanges.months12")}</option>
-          </select>
-        </label>
+            <Download className="size-4" aria-hidden="true" />
+            {t("tenantAdmin.analytics.export.buttonLabel")}
+          </button>
+        </div>
       </header>
 
       {/* ──── Navigation Tabs ──── */}
-      <nav
-        className="sticky top-0 z-20 -mx-1 overflow-x-auto rounded-xl border border-[var(--color-border-default)] bg-surface-card/90 p-1.5 shadow-sm backdrop-blur-md"
-        aria-label={t("tenantAdmin.analytics.tabsAriaLabel")}
-      >
-        <div
-          className="flex min-w-max gap-1.5"
-          role="tablist"
-          aria-label={t("tenantAdmin.analytics.tabListAriaLabel")}
-        >
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            const selected = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                aria-controls={`analytics-panel-${tab.id}`}
-                id={`analytics-tab-${tab.id}`}
-                onClick={() => setActiveTab(tab.id)}
-                className={cn(
-                  "inline-flex min-h-10 items-center gap-2 rounded-lg px-4 text-xs sm:text-sm font-semibold transition-all duration-150",
-                  selected
-                    ? "bg-[#0d9488] text-white shadow-sm"
-                    : "text-[var(--color-text-secondary)] hover:bg-surface-muted hover:text-[var(--color-text-primary)]"
-                )}
-              >
-                <Icon className="size-4" aria-hidden="true" />
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+      <div className="sticky top-0 z-20">
+        <PillNav
+          items={tabs}
+          activeId={activeTab}
+          ariaLabel={t("tenantAdmin.analytics.tabsAriaLabel")}
+          onSelect={setActiveTab}
+          fullWidth
+          showBeam={false}
+          size="lg"
+        />
+      </div>
 
       {/* ──── Tab Content ──── */}
       <div
+        key={activeTab}
         role="tabpanel"
         id={`analytics-panel-${activeTab}`}
         aria-labelledby={`analytics-tab-${activeTab}`}
         tabIndex={0}
+        className="animate-in fade-in-0 duration-150"
       >
         {panels[activeTab]}
       </div>
+
+      <ExportReportDialog<AdminExportSection>
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        title={t("tenantAdmin.analytics.export.dialogTitle")}
+        subtitle={t("tenantAdmin.analytics.export.dialogSubtitle")}
+        scopeLabel={t("tenantAdmin.analytics.title")}
+        rangeLabel={rangeDisplayLabel}
+        sections={exportSections}
+        anonymizeTitle={t("tenantAdmin.analytics.export.anonymizeTitle")}
+        anonymizeOnHint={t("tenantAdmin.analytics.export.anonymizeOnHint")}
+        anonymizeOffHint={t("tenantAdmin.analytics.export.anonymizeOffHint")}
+        onExport={async ({ format, sections, anonymizePii }) => {
+          const { from, to } = getDateRange(range);
+          const { blob, filename } = await adminAnalyticsApi.exportReport({
+            from,
+            to,
+            granularity: "WEEK",
+            format,
+            sections,
+            anonymizePii,
+            locale,
+            labels: buildAdminReportLabels(t),
+          });
+          downloadBlobFile(blob, filename);
+        }}
+      />
     </section>
   );
 }

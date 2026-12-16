@@ -1,0 +1,23 @@
+{
+  "feature_name": "Recruitment Trend Analysis",
+  "actor": "Recruiter",
+  "test_requirement": "Verify trend granularity options (day/week/month) and maximum historical window limit (365 days).",
+  "cases": {
+    "DASH-03-TC01": {
+      "rule": "Granularity day/week/month.",
+      "function": "Granularity",
+      "description": "Verify trend API aggregates accurately for day, week, and month granularities.",
+      "procedure": "1. Call trend endpoint with granularity=day, week, and month.",
+      "expected": "Each response groups metrics by the requested time bucket.",
+      "precondition": "Recruiter is authenticated."
+    },
+    "DASH-03-TC02": {
+      "rule": "Max window (vd 365d).",
+      "function": "Window Boundary",
+      "description": "Verify trend API enforces maximum 365-day query window.",
+      "procedure": "1. Query trend endpoint with a 366-day range.\n2. Query with a 365-day range.",
+      "expected": "366-day range is rejected (HTTP 400); 365-day range succeeds.",
+      "precondition": "Recruiter is authenticated."
+    }
+  }
+}

@@ -1,0 +1,15 @@
+package com.smarthire.domain.tenant.repository;
+
+import com.smarthire.domain.tenant.entity.CandidateDeviceToken;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+public interface CandidateDeviceTokenRepository extends JpaRepository<CandidateDeviceToken, Long> {
+    Optional<CandidateDeviceToken> findByFcmToken(String fcmToken);
+
+    List<CandidateDeviceToken> findByCandidate_Id(Long candidateId);
+
+    void deleteByFcmToken(String fcmToken);
+}
+

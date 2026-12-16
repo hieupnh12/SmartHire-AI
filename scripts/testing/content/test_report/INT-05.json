@@ -1,0 +1,31 @@
+{
+  "feature_name": "Interview Feedback",
+  "actor": "Candidate",
+  "test_requirement": "Verify removal of manual feedback override endpoint (AI_FEEDBACK_SYSTEM_MANAGED), post-completion review policy enforcement, and immediate feedback visibility upon completion.",
+  "cases": {
+    "INT-05-TC01": {
+      "rule": "Feedback do AI quản lý; không có chỉnh tay (quyết định 2026-11-04 — bỏ route PUT .../answers/{answerId}/feedback vốn luôn trả 409 AI_FEEDBACK_SYSTEM_MANAGED).",
+      "function": "No Manual Override",
+      "description": "Verify feedback is system-managed with no manual recruiter edit route.",
+      "procedure": "1. Call legacy PUT .../answers/{answerId}/feedback or check controller routes.",
+      "expected": "Manual edit route is absent / rejected with 409 AI_FEEDBACK_SYSTEM_MANAGED.",
+      "precondition": "Scored interview exists."
+    },
+    "INT-05-TC02": {
+      "rule": "Candidate không thấy feedback khi phiên V2 còn đang làm; sau khi hoàn tất, đáp án đúng/giải thích hiển thị theo policy.review (showCorrectAnswer, showExplanationAfterInterview) và cấu hình từng process.",
+      "function": "Review Policy Gating",
+      "description": "Verify V2 hides feedback mid-session and reveals correct answers/explanations post-completion per policy.review.",
+      "procedure": "1. Fetch feedback mid-session.\n2. Complete interview and check with showCorrectAnswer=true vs false.",
+      "expected": "Mid-session feedback is hidden; post-completion visibility obeys showCorrectAnswer and showExplanationAfterInterview.",
+      "precondition": "V2 interview exists."
+    },
+    "INT-05-TC03": {
+      "rule": "Không có bước approve/share: kết quả hiển thị cho candidate ngay khi hoàn tất.",
+      "function": "Immediate Publication",
+      "description": "Verify interview feedback is immediately visible to candidate upon scoring completion without a manual approve/share step.",
+      "procedure": "1. Complete scoring of an AI interview.\n2. Fetch feedback immediately as candidate.",
+      "expected": "Candidate views completed feedback immediately without recruiter approval.",
+      "precondition": "Scored interview exists."
+    }
+  }
+}

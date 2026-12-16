@@ -1,0 +1,111 @@
+{
+  "feature_name": "Interview Scheduling",
+  "actor": "Recruiter",
+  "test_requirement": "Verify 3-gate HumanInterviewGate enforcement, HUMAN_* type isolation, tenant & ownership access, UTC API vs local display, 15-240m conflict locking, status & RSVP reset, 1-10 panel & single LEAD rules, candidate privacy, NO_HIRE comments & Lead-only decision, meeting providers, scorecard locking, SMTP/RabbitMQ outbox, and paginated filtering.",
+  "cases": {
+    "SCHED-01-TC01": {
+      "rule": "Lời mời / trạng thái HUMAN_INTERVIEW chỉ mở sau khi đạt cả ba vòng: CV PASSED, AI Interview PASSED, Assessment GRADED đạt ngưỡng. AI pass hoặc Assessment pass một mình không mở Human Interview. Danh sách “Ứng viên tiếp nhận” và API tạo/sửa/lưu nháp dùng cùng quy tắc (HumanInterviewGate); 409 CV_SCREENING_NOT_PASSED / AI_INTERVIEW_NOT_PASSED / ASSESSMENT_NOT_PASSED. Recruiter đặt lịch từ trang Phỏng vấn hoặc chi tiết xếp hạng khi đủ điều kiện.",
+      "function": "Three-Gate Eligibility",
+      "description": "Verify HUMAN_INTERVIEW scheduling requires CV PASSED, AI Interview PASSED, and Assessment GRADED pass with exact 409 codes.",
+      "procedure": "1. Attempt to schedule when CV, AI Interview, or Assessment has not passed.\n2. Schedule once all three pass.",
+      "expected": "Incomplete gates return 409 CV_SCREENING_NOT_PASSED / AI_INTERVIEW_NOT_PASSED / ASSESSMENT_NOT_PASSED; all passed succeeds.",
+      "precondition": "Candidates at each gate exist."
+    },
+    "SCHED-01-TC02": {
+      "rule": "Chỉ xử lý interview_type=HUMAN_TECHNICAL/HUMAN_CULTURE/HUMAN_EXECUTIVE; không đọc/sửa AI Interview.",
+      "function": "Human Type Isolation",
+      "description": "Verify scheduling APIs operate only on HUMAN_TECHNICAL/HUMAN_CULTURE/HUMAN_EXECUTIVE and never AI interviews.",
+      "procedure": "1. Pass an AI interview ID to human interview GET/PUT endpoints.",
+      "expected": "HTTP 404/400; AI interview record is untouched.",
+      "precondition": "AI and Human interviews exist."
+    },
+    "SCHED-01-TC03": {
+      "rule": "Mọi query chạy trong database tenant hiện tại; quyền truy cập kiểm tra job hoặc ownership ứng viên.",
+      "function": "Tenant & Ownership Guard",
+      "description": "Verify queries execute in current tenant DB and enforce job/candidate ownership.",
+      "procedure": "1. Access human interview as unassigned recruiter or cross-tenant user.",
+      "expected": "HTTP 403/404; no cross-tenant or unauthorized disclosure.",
+      "precondition": "Tenant A and B exist."
+    },
+    "SCHED-01-TC04": {
+      "rule": "Thời gian API là ISO-8601 UTC; UI hiển thị múi giờ trình duyệt. KPI nhận timezone IANA; email hiện dùng GMT+07.",
+      "function": "Timezone Handling",
+      "description": "Verify API accepts/returns ISO-8601 UTC while emails format in GMT+07 and KPI accepts IANA timezone.",
+      "procedure": "1. Schedule interview in UTC and inspect response, KPI endpoint, and email text.",
+      "expected": "API stores/returns UTC; KPI respects IANA zone; email renders GMT+07.",
+      "precondition": "Active human interview exists."
+    },
+    "SCHED-01-TC05": {
+      "rule": "Lịch tương lai dài 15–240 phút. Khóa user theo ID trước kiểm tra giao thời gian ứng viên/hội đồng; slot sát nhau không xung đột. Nháp/hủy/hoàn tất không giữ slot.",
+      "function": "Slot Conflict & Bounds",
+      "description": "Verify duration 15-240 mins, user-lock overlap checks for candidate/panel, adjacent non-overlap, and DRAFT/CANCELLED/DONE exclusion.",
+      "procedure": "1. Schedule 10m and 245m meetings.\n2. Schedule overlapping vs back-to-back slots and check against a CANCELLED slot.",
+      "expected": "Out-of-range duration and overlapping active slots fail (409); back-to-back and CANCELLED slots do not conflict.",
+      "precondition": "Candidate and panelists exist."
+    },
+    "SCHED-01-TC06": {
+      "rule": "Status lịch: DRAFT, PROPOSED, CONFIRMED, RESCHEDULE_REQUESTED, CANCELLED, DONE. Đổi lịch gửi lại lời mời và reset RSVP.",
+      "function": "Status & Reschedule Reset",
+      "description": "Verify status transitions (DRAFT..DONE) and rescheduling re-sends invites while resetting RSVP.",
+      "procedure": "1. Confirm RSVP on a PROPOSED interview, then reschedule its time.",
+      "expected": "Status resets RSVP and dispatches updated invitation.",
+      "precondition": "CONFIRMED human interview exists."
+    },
+    "SCHED-01-TC07": {
+      "rule": "Hội đồng 1–10 staff active, không trùng người, đúng một LEAD; NOTE_TAKER không chấm điểm. Không sửa lịch đã đóng hoặc có đánh giá.",
+      "function": "Panel Composition",
+      "description": "Verify panel accepts 1-10 unique active staff with exactly one LEAD, blocks NOTE_TAKER scoring, and locks closed/scored schedules.",
+      "procedure": "1. Submit panel with 0 members, duplicate user, 0 or 2 LEADs.\n2. Try scoring as NOTE_TAKER or editing DONE schedule.",
+      "expected": "Invalid panel/NOTE_TAKER/closed-edit requests return HTTP 400/403/409.",
+      "precondition": "Staff panel candidates exist."
+    },
+    "SCHED-01-TC08": {
+      "rule": "Candidate không thấy nháp hay phiếu đánh giá nội bộ; chỉ xem/xác nhận/đề nghị đổi lịch của mình.",
+      "function": "Candidate Schedule Privacy",
+      "description": "Verify candidate cannot view DRAFT schedules or internal scorecards and can only view/RSVP/reschedule own interviews.",
+      "procedure": "1. Fetch DRAFT interview and scorecard APIs as candidate.",
+      "expected": "DRAFT and internal evaluations are hidden; candidate sees only proposed/confirmed own schedule.",
+      "precondition": "DRAFT and PROPOSED interviews exist."
+    },
+    "SCHED-01-TC09": {
+      "rule": "NO_HIRE / STRONG_NO_HIRE bắt buộc comments. finalizeDecision chỉ Lead được dùng; API trả 403 INTERVIEW_FORBIDDEN nếu không phải Lead.",
+      "function": "Final Decision Rules",
+      "description": "Verify NO_HIRE/STRONG_NO_HIRE require comments and only LEAD can call finalizeDecision (403 INTERVIEW_FORBIDDEN otherwise).",
+      "procedure": "1. Call finalizeDecision as non-LEAD.\n2. Call as LEAD with NO_HIRE and blank comments.",
+      "expected": "Non-LEAD gets 403 INTERVIEW_FORBIDDEN; blank negative comment gets 400.",
+      "precondition": "Panel with LEAD and member exists."
+    },
+    "SCHED-01-TC10": {
+      "rule": "Provider online: SMARTHIRE (mặc định) | GOOGLE_MEET | ZOOM | TEAMS. SMARTHIRE tự tạo link /meet/human/{interviewId}. Engine phòng họp (FE): VITE_HUMAN_MEETING_ENGINE=peerjs (mặc định, WebRTC PeerJS, vào được ngay) hoặc jitsi (iframe VITE_JITSI_DOMAIN). Không dùng meet.jit.si public cho demo — thiếu moderator. Self-host / Jaas: xem [JITSI_MEETING_SETUP.md](./JITSI_MEETING_SETUP.md). Lead SmartHire ≠ moderator Jitsi. Meet/Zoom/Teams vẫn nhập URL thủ công. Chưa có SMS/Zalo (UI vô hiệu hóa, API trả 501 nếu yêu cầu).",
+      "function": "Meeting Providers",
+      "description": "Verify SMARTHIRE auto-generates /meet/human/{id}, external Meet/Zoom/Teams accept URL, and unsupported SMS/Zalo returns 501.",
+      "procedure": "1. Create interviews with SMARTHIRE and GOOGLE_MEET.\n2. Call SMS/Zalo reminder endpoint.",
+      "expected": "SMARTHIRE generates internal URL; Meet stores URL; SMS/Zalo returns HTTP 501.",
+      "precondition": "Recruiter is authenticated."
+    },
+    "SCHED-01-TC11": {
+      "rule": "Scorecard API: từ chối nếu lịch DRAFT/CANCELLED hoặc chưa tới scheduledStart. Cho phép chấm live; lưu giữa buổi giữ nguyên status lịch trừ khi finalize hoặc đã qua scheduledEnd. Panel cạnh video trong phòng họp (ẩn Candidate). FE dùng Likert 1–5; API vẫn nhận 0–100.",
+      "function": "Live Scorecard Policy",
+      "description": "Verify scorecard rejects DRAFT/CANCELLED or pre-start calls, supports live 0-100 scoring, and preserves status mid-interview.",
+      "procedure": "1. Submit scorecard on DRAFT and before scheduledStart.\n2. Submit scorecard during active interview window.",
+      "expected": "Pre-start/DRAFT fails; live scoring saves without prematurely closing interview.",
+      "precondition": "Active human interview exists."
+    },
+    "SCHED-01-TC12": {
+      "rule": "Email cần SMTP và RabbitMQ đang chạy. Khi chưa cấu hình SMTP, outbox giữ PENDING; retry lỗi tối đa 5 lần. Worker truyền X-Tenant-ID qua TenantJobExecutor. Có notification lưu DB; chưa bổ sung push WebSocket cho module này.",
+      "function": "Email Outbox & Retry",
+      "description": "Verify missing SMTP leaves outbox PENDING and failed deliveries retry up to 5 times via TenantJobExecutor.",
+      "procedure": "1. Schedule interview without SMTP configured, then simulate 5 SMTP failures.",
+      "expected": "Outbox remains PENDING without SMTP and caps retries at 5.",
+      "precondition": "RabbitMQ worker is running."
+    },
+    "SCHED-01-TC13": {
+      "rule": "Danh sách hiện lọc/phân trang sau khi đọc các interview của job; cần tối ưu query khi dữ liệu lớn.",
+      "function": "Filtered Pagination",
+      "description": "Verify human interview listing filters and paginates job interviews accurately.",
+      "procedure": "1. Query paginated interview list with status and date filters.",
+      "expected": "Paged response returns accurate totalElements and filtered items.",
+      "precondition": "Multiple human interviews exist."
+    }
+  }
+}

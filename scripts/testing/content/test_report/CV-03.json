@@ -1,0 +1,23 @@
+{
+  "feature_name": "Information Extraction",
+  "actor": "Recruiter",
+  "test_requirement": "Verify extracted CV fields preserve manual edits unless explicit re-run flag is set, and PII access is restricted by role.",
+  "cases": {
+    "CV-03-TC01": {
+      "rule": "Không overwrite manual edits trừ khi re-run có flag.",
+      "function": "Manual Edit Preservation",
+      "description": "Verify re-parsing does not overwrite manual edits unless force-overwrite flag is provided.",
+      "procedure": "1. Manually edit extracted candidate fields.\n2. Re-run extraction without overwrite flag, then with overwrite flag.",
+      "expected": "Without flag, manual edits remain intact; with flag, fields refresh.",
+      "precondition": "An extracted CV exists."
+    },
+    "CV-03-TC02": {
+      "rule": "PII chỉ role được phép xem.",
+      "function": "PII Access Control",
+      "description": "Verify extracted PII fields are accessible only to authorized roles.",
+      "procedure": "1. Request CV extraction PII as an unauthorized user or cross-tenant user.",
+      "expected": "HTTP 403/404; PII is not leaked.",
+      "precondition": "Authorized and unauthorized accounts exist."
+    }
+  }
+}

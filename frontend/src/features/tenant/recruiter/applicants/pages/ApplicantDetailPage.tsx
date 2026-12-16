@@ -238,7 +238,7 @@ export function ApplicantDetailPage() {
   const headerMetricThreshold = hasGateScore ? gate?.passThreshold : hasCvScore ? rounds?.cv.threshold : null;
   const headerPassed = hasGateScore ? gate?.passed === true : hasCvScore ? rounds?.cv.passed === true : false;
 
-  const stepIndex = pipelineIndex(detail.status);
+  const stepIndex = pipelineIndex(detail.status, detail.workflowSteps);
   const currentStepBadge =
     stepIndex >= 0
       ? t("recruiter.ops.applicants.detail.stepBadge", { current: stepIndex + 1 })
@@ -510,8 +510,17 @@ export function ApplicantDetailPage() {
                   </div>
                 </div>
 
-                {/* 4 KPI Summary Tiles: Vòng 1 (CV) -> Vòng 2 (Assessment) -> Vòng 3 (AI Interview) -> Đánh giá chung */}
-                <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {/* KPI Summary Tiles aligned with active workflow rounds */}
+                {(() => {
+                  const wf = detail.workflowSteps ?? [];
+                  const hasStage = (code: string) => wf.length === 0 || wf.some((s) => s.stageCode === code);
+                  const showCv = hasStage("SCREENING") || rounds?.cv.score != null;
+                  const showAs = hasStage("ASSESSMENT") || rounds?.assessment.score != null;
+                  const showAi = hasStage("INTERVIEW") || rounds?.aiInterview.score != null;
+                  const kpiCount = (showCv ? 1 : 0) + (showAs ? 1 : 0) + (showAi ? 1 : 0) + 1;
+                  return (
+                <div className={cn("mt-4 grid grid-cols-2 gap-3", kpiCount === 1 ? "sm:grid-cols-1" : kpiCount === 2 ? "sm:grid-cols-2" : kpiCount === 3 ? "sm:grid-cols-3" : "sm:grid-cols-4")}>
+                  {showCv && (
                   <KpiBox
                     label={t("recruiter.ops.applicants.rounds.cvScreening")}
                     value={
@@ -530,6 +539,8 @@ export function ApplicantDetailPage() {
                     }
                     tone={rounds?.cv.passed === true ? "pass" : rounds?.cv.passed === false ? "fail" : undefined}
                   />
+                  )}
+                  {showAs && (
                   <KpiBox
                     label={t("recruiter.ops.applicants.rounds.assessment")}
                     value={
@@ -542,6 +553,8 @@ export function ApplicantDetailPage() {
                     hint={roundStatusSummary(t, rounds?.assessment.status, rounds?.assessment.passed)}
                     tone={rounds?.assessment.passed === true ? "pass" : rounds?.assessment.passed === false ? "fail" : undefined}
                   />
+                  )}
+                  {showAi && (
                   <KpiBox
                     label={t("recruiter.ops.applicants.rounds.aiInterview")}
                     value={
@@ -554,6 +567,7 @@ export function ApplicantDetailPage() {
                     hint={roundStatusSummary(t, rounds?.aiInterview.status, rounds?.aiInterview.passed)}
                     tone={rounds?.aiInterview.passed === true ? "pass" : rounds?.aiInterview.passed === false ? "fail" : undefined}
                   />
+                  )}
                   <KpiBox
                     label={t("recruiter.ops.applicants.detail.overallEvalLabel")}
                     value={
@@ -573,6 +587,8 @@ export function ApplicantDetailPage() {
                     tone={gate?.complete ? (gate.passed ? "pass" : "fail") : detail.status === "HIRED" ? "pass" : detail.status === "REJECTED" ? "fail" : undefined}
                   />
                 </div>
+                  );
+                })()}
 
                 {/* Alerts inside summary card if present */}
                 {(detail.candidateApplicationCount > 1 || detail.rejectReason || detail.withdrawReason) && (
@@ -651,7 +667,7 @@ export function ApplicantDetailPage() {
                         <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                           {t("recruiter.ops.applicants.detail.pipelineTitle")}
                         </p>
-                        <ApplicationPipeline status={detail.status} />
+                        <ApplicationPipeline status={detail.status} steps={detail.workflowSteps} />
                       </div>
                       <div className="pt-2">
                         <ApplicantRounds

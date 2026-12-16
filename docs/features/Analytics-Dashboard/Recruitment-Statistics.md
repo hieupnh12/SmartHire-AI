@@ -32,8 +32,9 @@ KPI: open jobs, applicants, hire rate, avg time-to-hire, avg scores.
 | GET | `/api/v1/analytics/recruiter/workload` |
 | GET | `/api/v1/analytics/recruiter/performance` |
 | GET | `/api/v1/analytics/recruiter/job-insights` |
+| POST | `/api/v1/analytics/admin/export` |
 
-`summary` đếm trên bảng có sẵn, không cache Redis: `openJobs` là job `PUBLISHED` chưa xóa, `newApplicants` là đơn tạo trong 30 ngày (chưa lưu trữ, chưa rút), `interviewsScheduled` là lịch `PROPOSED` hoặc `CONFIRMED`. Candidate nhận 403. Hire rate và điểm trung bình chưa trả về.
+`summary` đếm trên bảng có sẵn, không cache Redis: `openJobs` là job `PUBLISHED` chưa xóa, `newApplicants` là đơn tạo trong 30 ngày (chưa lưu trữ, chưa rút), `interviewsScheduled` là lịch `PROPOSED` hoặc `CONFIRMED`. Candidate nhận 403. Hire rate và điểm trung bình chưa trả về. `POST /api/v1/analytics/admin/export` chỉ dành cho `TENANT_ADMIN`/`ADMIN` (`403` cho các role khác), xuất báo cáo toàn tenant dạng `PDF` (Thymeleaf + Gotenberg), `XLSX` (5 sheets), hoặc `CSV` (UTF-8 BOM).
 
 ## Database liên quan
 

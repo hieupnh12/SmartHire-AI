@@ -1,0 +1,23 @@
+{
+  "feature_name": "Practice History Management",
+  "actor": "Candidate",
+  "test_requirement": "Verify practice history ownership and soft-delete rules (To Do feature: not included in current release).",
+  "cases": {
+    "PRACT-03-TC01": {
+      "rule": "Chỉ owner xem.",
+      "function": "Ownership",
+      "description": "Verify candidates can view only their own practice session history.",
+      "procedure": "1. Candidate B requests Candidate A's practice session.",
+      "expected": "HTTP 403/404.",
+      "precondition": "Practice history exists."
+    },
+    "PRACT-03-TC02": {
+      "rule": "Soft delete history.",
+      "function": "Soft Delete",
+      "description": "Verify deleting practice history performs a soft delete.",
+      "procedure": "1. Delete a practice session and inspect DB.",
+      "expected": "Session is soft-deleted and hidden from candidate list.",
+      "precondition": "Practice session exists."
+    }
+  }
+}

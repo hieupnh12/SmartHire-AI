@@ -1,0 +1,87 @@
+{
+  "feature_name": "Candidate Status Management",
+  "actor": "Recruiter",
+  "test_requirement": "Verify status transition matrix, optional reject/hire reason, single active application lock, REJECTED/FAILED finality, anytime active withdraw & re-apply, 30-day auto-closure, sanitized rejection notifications, 180-day CV expiry, normalized unique phone check, and GDPR personal data erasure.",
+  "cases": {
+    "WF-02-TC01": {
+      "rule": "Transition matrix hợp lệ.",
+      "function": "Transition Matrix",
+      "description": "Verify application status changes enforce valid state transitions.",
+      "procedure": "1. Attempt invalid skip transitions (e.g. NEW -> HIRED directly).\n2. Perform valid sequential transitions.",
+      "expected": "Invalid transitions return HTTP 409; valid transitions succeed.",
+      "precondition": "Application exists."
+    },
+    "WF-02-TC02": {
+      "rule": "Reject/hired cần lý do optional.",
+      "function": "Optional Reason",
+      "description": "Verify REJECTED/HIRED transitions succeed with optional reason text.",
+      "procedure": "1. Transition application to REJECTED/HIRED with and without reason.",
+      "expected": "Both succeed and record status history.",
+      "precondition": "Eligible application exists."
+    },
+    "WF-02-TC03": {
+      "rule": "Một việc một lúc: mỗi ứng viên chỉ có một đơn chưa kết thúc trong công ty (mọi trạng thái trừ REJECTED, FAILED, WITHDRAWN; HIRED cũng chặn). Nộp đơn khác trả 409 APPLICATION_ACTIVE_EXISTS; recruiter tạo đơn thủ công cũng bị chặn. Kiểm tra dưới khoá hàng ứng viên để chống nộp đồng thời.",
+      "function": "Single Active Lock",
+      "description": "Verify candidate can hold at most one non-terminal application in a company (409 APPLICATION_ACTIVE_EXISTS).",
+      "procedure": "1. Apply to Job B while holding an active application (even HIRED) on Job A.",
+      "expected": "HTTP 409, code APPLICATION_ACTIVE_EXISTS.",
+      "precondition": "Candidate has an active application."
+    },
+    "WF-02-TC04": {
+      "rule": "Bị loại là hết cơ hội với job đó: trượt vòng lọc CV (tự động hoặc recruiter quyết định) chuyển REJECTED; trượt AI Interview (hết lượt) là FAILED. Đơn REJECTED/FAILED không nộp lại được (409 APPLICATION_CLOSED) và recruiter không chuyển tiếp được; restore chỉ bỏ lưu trữ, không đổi trạng thái.",
+      "function": "Terminal Rejection Finality",
+      "description": "Verify REJECTED/FAILED applications cannot be re-applied (409 APPLICATION_CLOSED) or advanced; restore only unarchives.",
+      "procedure": "1. Re-apply to a REJECTED job.\n2. Attempt to advance a FAILED application or restore it.",
+      "expected": "Re-apply returns 409 APPLICATION_CLOSED; advance is blocked; restore keeps terminal status.",
+      "precondition": "REJECTED and FAILED applications exist."
+    },
+    "WF-02-TC05": {
+      "rule": "Rút đơn (cập nhật 2026-10-16): được rút ở mọi giai đoạn còn đang xét, kể cả sau khi đã phân tích/lọc CV (NEW → OFFER). Chỉ chặn khi đơn đã kết thúc (HIRED, REJECTED, FAILED, WITHDRAWN) hoặc đã lưu trữ, trả 409 APPLICATION_WITHDRAW_LOCKED. Rút đơn đóng các vòng sau qua ApplicationClosureService; AI Interview/Assessment kiểm tra withdrawn_at nên không cho làm tiếp. Ứng viên chọn lý do (tuỳ chọn, ≤ 255 ký tự) lưu ở withdraw_reason. Đơn đã rút được nộp lại đúng job đó (reset kết quả lọc CV, xoá lý do rút).",
+      "function": "Withdraw & Re-apply",
+      "description": "Verify candidate can withdraw anytime from NEW..OFFER (closing downstream stages), blocked once terminal (409 APPLICATION_WITHDRAW_LOCKED), and can re-apply to same job.",
+      "procedure": "1. Withdraw after CV pass (verify downstream AI interview/assessment blocked).\n2. Withdraw a REJECTED app.\n3. Re-apply to the withdrawn job.",
+      "expected": "Active withdraw succeeds and closes downstream stages; terminal withdraw returns 409 APPLICATION_WITHDRAW_LOCKED; re-apply resets CV result cleanly.",
+      "precondition": "Active and terminal applications exist."
+    },
+    "WF-02-TC06": {
+      "rule": "Đóng đơn tự động: đơn ở NEW/IN_REVIEW/ASSESSMENT/HUMAN_INTERVIEW không đổi trong 30 ngày bị đóng REJECTED với lý do \"quá thời hạn xử lý\"; khi job bị xoá, mọi đơn chưa kết thúc bị đóng REJECTED. Chạy theo ApplicationMaintenanceScheduler (mặc định phút 15 mỗi giờ, từng tenant ACTIVE).",
+      "function": "30-Day Auto-Closure",
+      "description": "Verify ApplicationMaintenanceScheduler closes stale (>30d) applications and open apps on deleted jobs as REJECTED.",
+      "procedure": "1. Backdate updated_at >30 days on NEW/IN_REVIEW/ASSESSMENT/HUMAN_INTERVIEW apps and delete another job.\n2. Run scheduler.",
+      "expected": "Stale apps close as REJECTED with timeout reason; deleted-job open apps close as REJECTED.",
+      "precondition": "Stale applications exist."
+    },
+    "WF-02-TC07": {
+      "rule": "Thông báo kết quả: khi đơn thành REJECTED, ứng viên nhận thông báo web APPLICATION_REJECTED và email (email_outbox.purpose = APPLICATION_RESULT), tôn trọng cài đặt loại APPLICATION. Lý do gửi ứng viên là câu cố định theo ngữ cảnh, không lộ ghi chú nội bộ của recruiter.",
+      "function": "Sanitized Rejection Notice",
+      "description": "Verify REJECTED applications trigger APPLICATION_REJECTED web notification and APPLICATION_RESULT email without leaking internal notes.",
+      "procedure": "1. Reject an application with internal recruiter note.\n2. Inspect candidate notification and email_outbox.",
+      "expected": "Candidate receives standardized rejection message without internal recruiter note text.",
+      "precondition": "Candidate notifications enabled."
+    },
+    "WF-02-TC08": {
+      "rule": "Lưu trữ CV: khi đơn kết thúc, CV của đơn có hạn lưu 180 ngày (cvs.retain_until); quá hạn thì xoá file và nội dung trích xuất, giữ điểm số.",
+      "function": "180-Day CV Retention",
+      "description": "Verify closed applications set cvs.retain_until to 180 days and purge file/extraction post-expiry while keeping scores.",
+      "procedure": "1. Close application and verify retain_until = +180d.\n2. Run purge job past 180d.",
+      "expected": "File and extracted text are removed while numeric screening scores remain.",
+      "precondition": "Closed application exists."
+    },
+    "WF-02-TC09": {
+      "rule": "Chống nhiều tài khoản: số điện thoại được chuẩn hoá và không trùng giữa hai ứng viên (409 PHONE_ALREADY_USED).",
+      "function": "Unique Phone Normalization",
+      "description": "Verify normalized phone numbers reject duplicates across candidates (409 PHONE_ALREADY_USED).",
+      "procedure": "1. Save '+84 912345678' on Candidate A.\n2. Save '0912345678' on Candidate B.",
+      "expected": "HTTP 409, code PHONE_ALREADY_USED.",
+      "precondition": "Two candidate accounts exist."
+    },
+    "WF-02-TC10": {
+      "rule": "Xoá dữ liệu cá nhân: ứng viên không còn đơn đang xét (trừ HIRED) có thể yêu cầu xoá: xoá file CV, liên kết Google, ẩn danh email/họ tên, khoá tài khoản. Đăng ký lại cùng email sẽ khôi phục tài khoản (lịch sử đơn cũ vẫn áp dụng quy tắc 2).",
+      "function": "Personal Data Erasure",
+      "description": "Verify candidate without active/HIRED apps can request data erasure (anonymizing PII, revoking Google, locking account) and restore on re-register.",
+      "procedure": "1. Request account erasure as candidate with no active apps.\n2. Inspect users/cvs/oauth tables, then re-register with same email.",
+      "expected": "CV files and Google links deleted, PII anonymized, account locked; re-registering recovers history with closed-job rules intact.",
+      "precondition": "Candidate has only closed non-HIRED applications."
+    }
+  }
+}

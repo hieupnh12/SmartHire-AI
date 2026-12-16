@@ -1,0 +1,47 @@
+{
+  "feature_name": "Tenant Landing / Career Page",
+  "actor": "Tenant Admin",
+  "test_requirement": "Verify tenant-isolated landing page persistence, Cloudinary upload validation (5MB/formats), legacy public image caching, safe default Enterprise fallback, and admin/HR write access.",
+  "cases": {
+    "COMPANY-02-Tenant-Landing-Page-TC01": {
+      "rule": "Dữ liệu Landing Page thuộc sở hữu riêng của từng tenant và được lưu trữ hoàn toàn trong Tenant DB (bảng landing_page_settings), đảm bảo tính cô lập dữ liệu tuyệt đối (Data Isolation).",
+      "function": "Tenant Isolation",
+      "description": "Verify landing page settings are stored per tenant in Tenant DB landing_page_settings.",
+      "procedure": "1. Save landing page settings in Tenant A.\n2. Load public career page of Tenant B.",
+      "expected": "Tenant B does not receive Tenant A's landing page configuration.",
+      "precondition": "Tenant A and Tenant B are ACTIVE."
+    },
+    "COMPANY-02-Tenant-Landing-Page-TC02": {
+      "rule": "Ảnh upload (banner, văn hóa, avatar) được validate định dạng (JPG, PNG, WEBP, GIF, SVG) và dung lượng tối đa 5MB, lưu trữ trên Cloudinary (public_id landing_{tenantCode}_{uuid}), API trả về secure_url tuyệt đối. Không ghi đĩa local vì container backend chạy user non-root và không có volume bền vững.",
+      "function": "Media Upload",
+      "description": "Verify uploaded images validate format (JPG/PNG/WEBP/GIF/SVG) and <=5MB limit, storing on Cloudinary.",
+      "procedure": "1. Upload >5MB or invalid .exe file.\n2. Upload valid 1MB PNG.",
+      "expected": "Step 1: HTTP 400.\nStep 2: Uploaded to Cloudinary with public_id landing_{tenantCode}_{uuid} and secure_url returned.",
+      "precondition": "Cloudinary is configured."
+    },
+    "COMPANY-02-Tenant-Landing-Page-TC03": {
+      "rule": "(Legacy, chỉ đọc) Endpoint public ảnh /api/v1/public/landing/images/{tenantCode}/{fileName} vẫn phục vụ ảnh cũ đã lưu local trước khi chuyển sang Cloudinary; được cấp quyền truy cập công khai và gắn header Cache-Control (7 ngày) để tối ưu CDN/Browser cache.",
+      "function": "Legacy Media Cache",
+      "description": "Verify legacy /api/v1/public/landing/images/{tenantCode}/{fileName} serves read-only public files with 7-day Cache-Control.",
+      "procedure": "1. Request GET /api/v1/public/landing/images/{tenantCode}/{fileName} without auth.",
+      "expected": "HTTP 200 with 7-day Cache-Control header for existing legacy file.",
+      "precondition": "A legacy local image file exists."
+    },
+    "COMPANY-02-Tenant-Landing-Page-TC04": {
+      "rule": "Fallback an toàn: Nếu tenant chưa cấu hình hoặc cấu hình trống, hệ thống tự động sinh cấu hình mặc định chuẩn IT Enterprise, không bao giờ bị lỗi giao diện.",
+      "function": "Default Fallback",
+      "description": "Verify unconfigured tenants render default IT Enterprise landing configuration safely.",
+      "procedure": "1. Fetch public landing page for a newly created tenant with empty landing_page_settings.",
+      "expected": "API returns complete default IT Enterprise template without UI errors.",
+      "precondition": "A new tenant without custom landing config exists."
+    },
+    "COMPANY-02-Tenant-Landing-Page-TC05": {
+      "rule": "Chỉ người dùng có vai trò TENANT_ADMIN, ADMIN, HR mới có quyền truy cập API quản trị và chỉnh sửa /api/v1/tenant/landing-page/.",
+      "function": "Authorization",
+      "description": "Verify only TENANT_ADMIN, ADMIN, and HR can update /api/v1/tenant/landing-page/.",
+      "procedure": "1. Call update endpoint as RECRUITER and CANDIDATE.\n2. Call as HR or TENANT_ADMIN.",
+      "expected": "Step 1: HTTP 403.\nStep 2: HTTP 200.",
+      "precondition": "HR, Recruiter, and Candidate exist."
+    }
+  }
+}

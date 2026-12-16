@@ -5,6 +5,7 @@ import com.smarthire.domain.enums.AiInterviewStatus;
 import com.smarthire.domain.enums.ApplicationStatus;
 import com.smarthire.domain.enums.NotificationCategory;
 import com.smarthire.domain.enums.NotificationStatus;
+import com.smarthire.domain.enums.RecruitmentStageCode;
 import com.smarthire.domain.enums.TestStatus;
 import com.smarthire.domain.enums.TestSubmissionStatus;
 import com.smarthire.domain.tenant.entity.Application;
@@ -63,6 +64,8 @@ public class AssessmentInvitationService {
     private TestCaseRepository testCases;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.smarthire.tenant.notification.email.TenantEmailRenderer emailRenderer;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.smarthire.tenant.workflow.service.RecruitmentWorkflowService workflow;
 
     public AssessmentInvitationService(JobTestRepository tests, ApplicationRepository applications,
             SubmissionRepository submissions, AiInterviewRepository aiInterviews,
@@ -91,6 +94,9 @@ public class AssessmentInvitationService {
         if (application.getArchivedAt() != null || application.getWithdrawnAt() != null
                 || !SENDABLE.contains(application.getStatus())) {
             throw conflict("Application is not eligible for assessment", "APPLICATION_NOT_ELIGIBLE");
+        }
+        if (workflow != null) {
+            workflow.requirePrerequisites(application, RecruitmentStageCode.ASSESSMENT);
         }
         JobTest test = demoSeed.ensurePublishedDemo(application.getJob());
         return notifyCandidate(application, test, application.getJob().getCreatedBy(),
@@ -121,6 +127,9 @@ public class AssessmentInvitationService {
         if (application.getArchivedAt() != null || application.getWithdrawnAt() != null
                 || !SENDABLE.contains(application.getStatus())) {
             throw conflict("Application is not eligible for assessment", "APPLICATION_NOT_ELIGIBLE");
+        }
+        if (workflow != null) {
+            workflow.requirePrerequisites(application, RecruitmentStageCode.ASSESSMENT);
         }
         var latest = submissions.findLatestIds(testId, application.getId(), PageRequest.of(0, 1));
         boolean isDemo = AssessmentDemoSeedService.isDemoPaper(test);
@@ -171,6 +180,9 @@ public class AssessmentInvitationService {
         if (application.getArchivedAt() != null || application.getWithdrawnAt() != null
                 || !SENDABLE.contains(application.getStatus())) {
             throw conflict("Application is not eligible for assessment", "APPLICATION_NOT_ELIGIBLE");
+        }
+        if (workflow != null) {
+            workflow.requirePrerequisites(application, RecruitmentStageCode.ASSESSMENT);
         }
 
         // If this test is already assigned to this application, simply send/resend:

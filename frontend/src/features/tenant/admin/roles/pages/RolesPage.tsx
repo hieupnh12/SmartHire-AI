@@ -11,6 +11,7 @@ import {
   ChartNoAxesCombined,
   Check,
   CheckCheck,
+  ChevronDown,
   FileSearch,
   GraduationCap,
   House,
@@ -34,6 +35,25 @@ const PROTECTED_ROLE_CODES = new Set(["TENANT_ADMIN", "ADMIN", "HR", "RECRUITER"
 
 type FeatureAction = "VIEW" | "CREATE" | "EDIT" | "DELETE";
 
+const ACTION_CHIP_STYLES: Record<FeatureAction, { activeChip: string; activeBox: string }> = {
+  VIEW: {
+    activeChip: "border-sky-200 bg-sky-50 text-sky-700",
+    activeBox: "bg-sky-600 text-white",
+  },
+  CREATE: {
+    activeChip: "border-emerald-200 bg-emerald-50 text-emerald-700",
+    activeBox: "bg-emerald-600 text-white",
+  },
+  EDIT: {
+    activeChip: "border-amber-200 bg-amber-50 text-amber-800",
+    activeBox: "bg-amber-500 text-white",
+  },
+  DELETE: {
+    activeChip: "border-rose-200 bg-rose-50 text-rose-700",
+    activeBox: "bg-rose-600 text-white",
+  },
+};
+
 interface FeatureMatrixItem {
   code: string;
   labelKey: string;
@@ -43,86 +63,128 @@ interface FeatureMatrixItem {
   actions: FeatureAction[];
 }
 
-const FEATURE_MATRIX: FeatureMatrixItem[] = [
+interface FeatureGroup {
+  id: "overview" | "recruitment" | "assessment";
+  titleKey: string;
+  defaultTitle: string;
+  items: FeatureMatrixItem[];
+}
+
+const FEATURE_GROUPS: FeatureGroup[] = [
   {
-    code: "DASHBOARD",
-    labelKey: "nav.dashboard",
-    descriptionKey: "tenantAdmin.roles.matrix.descriptions.DASHBOARD",
-    icon: House,
-    actions: ["VIEW"],
+    id: "overview",
+    titleKey: "tenantAdmin.roles.groups.overview",
+    defaultTitle: "Tổng quan & Báo cáo",
+    items: [
+      {
+        code: "DASHBOARD",
+        labelKey: "nav.dashboard",
+        descriptionKey: "tenantAdmin.roles.matrix.descriptions.DASHBOARD",
+        icon: House,
+        actions: ["VIEW"],
+      },
+      {
+        code: "ANALYTICS",
+        labelKey: "nav.recruitmentAnalytics",
+        descriptionKey: "tenantAdmin.roles.matrix.descriptions.ANALYTICS",
+        icon: ChartNoAxesCombined,
+        actions: ["VIEW"],
+      },
+    ],
   },
   {
-    code: "JOBS",
-    labelKey: "nav.publishedJobs",
-    customLabelKey: "tenantAdmin.roles.matrix.jobsLabel",
-    descriptionKey: "tenantAdmin.roles.matrix.descriptions.JOBS",
-    icon: BriefcaseBusiness,
-    actions: ["VIEW", "CREATE", "EDIT", "DELETE"],
+    id: "recruitment",
+    titleKey: "tenantAdmin.roles.groups.recruitment",
+    defaultTitle: "Tuyển dụng & Hồ sơ",
+    items: [
+      {
+        code: "JOBS",
+        labelKey: "nav.publishedJobs",
+        customLabelKey: "tenantAdmin.roles.matrix.jobsLabel",
+        descriptionKey: "tenantAdmin.roles.matrix.descriptions.JOBS",
+        icon: BriefcaseBusiness,
+        actions: ["VIEW", "CREATE", "EDIT", "DELETE"],
+      },
+      {
+        code: "APPLICANTS",
+        labelKey: "nav.applicants",
+        descriptionKey: "tenantAdmin.roles.matrix.descriptions.APPLICANTS",
+        icon: Users,
+        actions: ["VIEW", "EDIT", "DELETE"],
+      },
+      {
+        code: "CV_SCREENING",
+        labelKey: "nav.cvScreening",
+        descriptionKey: "tenantAdmin.roles.matrix.descriptions.CV_SCREENING",
+        icon: FileSearch,
+        actions: ["VIEW", "EDIT", "DELETE"],
+      },
+      {
+        code: "RANKING",
+        labelKey: "nav.ranking",
+        descriptionKey: "tenantAdmin.roles.matrix.descriptions.RANKING",
+        icon: Sparkles,
+        actions: ["VIEW", "EDIT"],
+      },
+    ],
   },
   {
-    code: "APPLICANTS",
-    labelKey: "nav.applicants",
-    descriptionKey: "tenantAdmin.roles.matrix.descriptions.APPLICANTS",
-    icon: Users,
-    actions: ["VIEW", "EDIT", "DELETE"],
-  },
-  {
-    code: "CV_SCREENING",
-    labelKey: "nav.cvScreening",
-    descriptionKey: "tenantAdmin.roles.matrix.descriptions.CV_SCREENING",
-    icon: FileSearch,
-    actions: ["VIEW", "EDIT", "DELETE"],
-  },
-  {
-    code: "RANKING",
-    labelKey: "nav.ranking",
-    descriptionKey: "tenantAdmin.roles.matrix.descriptions.RANKING",
-    icon: Sparkles,
-    actions: ["VIEW", "EDIT"],
-  },
-  {
-    code: "ANALYTICS",
-    labelKey: "nav.recruitmentAnalytics",
-    descriptionKey: "tenantAdmin.roles.matrix.descriptions.ANALYTICS",
-    icon: ChartNoAxesCombined,
-    actions: ["VIEW"],
-  },
-  {
-    code: "ASSESSMENTS",
-    labelKey: "nav.assessments",
-    descriptionKey: "tenantAdmin.roles.matrix.descriptions.ASSESSMENTS",
-    icon: GraduationCap,
-    actions: ["VIEW", "EDIT", "DELETE"],
-  },
-  {
-    code: "AI_INTERVIEWS",
-    labelKey: "nav.aiInterview",
-    descriptionKey: "tenantAdmin.roles.matrix.descriptions.AI_INTERVIEWS",
-    icon: Bot,
-    actions: ["VIEW", "EDIT", "DELETE"],
-  },
-  {
-    code: "INTERVIEWS",
-    labelKey: "nav.interviews",
-    descriptionKey: "tenantAdmin.roles.matrix.descriptions.INTERVIEWS",
-    icon: CalendarClock,
-    actions: ["VIEW", "EDIT", "DELETE"],
-  },
-  {
-    code: "SCHEDULES",
-    labelKey: "nav.schedules",
-    descriptionKey: "tenantAdmin.roles.matrix.descriptions.SCHEDULES",
-    icon: CalendarDays,
-    actions: ["VIEW", "EDIT", "DELETE"],
-  },
-  {
-    code: "NOTIFICATIONS",
-    labelKey: "nav.notifications",
-    descriptionKey: "tenantAdmin.roles.matrix.descriptions.NOTIFICATIONS",
-    icon: Bell,
-    actions: ["VIEW", "EDIT", "DELETE"],
+    id: "assessment",
+    titleKey: "tenantAdmin.roles.groups.assessment",
+    defaultTitle: "Đánh giá & Giao tiếp",
+    items: [
+      {
+        code: "ASSESSMENTS",
+        labelKey: "nav.assessments",
+        descriptionKey: "tenantAdmin.roles.matrix.descriptions.ASSESSMENTS",
+        icon: GraduationCap,
+        actions: ["VIEW", "EDIT", "DELETE"],
+      },
+      {
+        code: "AI_INTERVIEWS",
+        labelKey: "nav.aiInterview",
+        descriptionKey: "tenantAdmin.roles.matrix.descriptions.AI_INTERVIEWS",
+        icon: Bot,
+        actions: ["VIEW", "EDIT", "DELETE"],
+      },
+      {
+        code: "INTERVIEWS",
+        labelKey: "nav.interviews",
+        descriptionKey: "tenantAdmin.roles.matrix.descriptions.INTERVIEWS",
+        icon: CalendarClock,
+        actions: ["VIEW", "EDIT", "DELETE"],
+      },
+      {
+        code: "SCHEDULES",
+        labelKey: "nav.schedules",
+        descriptionKey: "tenantAdmin.roles.matrix.descriptions.SCHEDULES",
+        icon: CalendarDays,
+        actions: ["VIEW", "EDIT", "DELETE"],
+      },
+      {
+        code: "NOTIFICATIONS",
+        labelKey: "nav.notifications",
+        descriptionKey: "tenantAdmin.roles.matrix.descriptions.NOTIFICATIONS",
+        icon: Bell,
+        actions: ["VIEW", "EDIT", "DELETE"],
+      },
+    ],
   },
 ];
+
+const FEATURE_MATRIX: FeatureMatrixItem[] = FEATURE_GROUPS.flatMap((group) => group.items);
+
+function countRolePermissions(roleFeatures: string[]) {
+  let count = 0;
+  for (const item of FEATURE_MATRIX) {
+    for (const act of item.actions) {
+      if (roleFeatures.includes(item.code) || roleFeatures.includes(`${item.code}_${act}`)) {
+        count++;
+      }
+    }
+  }
+  return count;
+}
 
 function canDeleteRole(role: TenantRole) {
   return !role.system && role.workspace === "RECRUITER" && !PROTECTED_ROLE_CODES.has(role.code);
@@ -159,6 +221,7 @@ export function RolesPage() {
   const [selectedId, setSelectedId] = useState<number | "new" | null>(null);
   const [name, setName] = useState("");
   const [features, setFeatures] = useState<string[]>([]);
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
 
   const query = useQuery({
     queryKey: ["tenant-roles"],
@@ -351,65 +414,142 @@ export function RolesPage() {
   };
 
   const totalAssignedCount = useMemo(() => {
-    let count = 0;
-    for (const item of FEATURE_MATRIX) {
-      for (const act of item.actions) {
-        if (isActionChecked(item.code, act)) count++;
-      }
-    }
+    let count = countRolePermissions(features);
     if (features.includes("JOBS_ALL")) count++;
     return count;
   }, [features]);
 
+  const isDirty = useMemo(() => {
+    if (selectedId === "new") return Boolean(name.trim() || features.length > 0);
+    if (!selected) return false;
+    const nameChanged = !selected.system && name.trim() !== selected.name.trim();
+    const currentSet = [...new Set(features)].sort().join(",");
+    const savedSet = [...new Set(selected.features)].sort().join(",");
+    return nameChanged || currentSet !== savedSet;
+  }, [selectedId, selected, name, features]);
+
+  const toggleGroupCollapse = (groupId: string) => {
+    setCollapsedGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
+  };
+
+  const getGroupCounts = (group: FeatureGroup) => {
+    let active = 0;
+    let total = 0;
+    for (const item of group.items) {
+      for (const act of item.actions) {
+        total++;
+        if (isActionChecked(item.code, act)) active++;
+      }
+    }
+    return { active, total };
+  };
+
+  const toggleGroupAll = (group: FeatureGroup) => {
+    const { active, total } = getGroupCounts(group);
+    const allChecked = active === total;
+    const groupCodes = new Set(group.items.map((item) => item.code));
+    setFeatures((current) => {
+      const updated = current.filter((f) => {
+        for (const code of groupCodes) {
+          if (f === code || f.startsWith(`${code}_`)) return false;
+        }
+        return true;
+      });
+      if (!allChecked) {
+        for (const item of group.items) {
+          for (const act of item.actions) {
+            updated.push(`${item.code}_${act}`);
+          }
+        }
+      }
+      return updated;
+    });
+  };
+
+  const actionLabels: Record<FeatureAction, string> = {
+    VIEW: t("tenantAdmin.roles.columns.view"),
+    CREATE: t("tenantAdmin.roles.columns.create"),
+    EDIT: t("tenantAdmin.roles.columns.edit"),
+    DELETE: t("tenantAdmin.roles.columns.delete"),
+  };
+
   return (
-    <section className="flex flex-col gap-3 lg:h-[calc(100dvh-6.25rem)] lg:overflow-hidden">
+    <section className="flex flex-col gap-5">
       <div className="flex shrink-0 items-center justify-between gap-3">
-        <h1 className="font-display text-xl font-bold text-[var(--color-text-primary)] sm:text-2xl">
-          {t("tenantAdmin.roles.title")}
-        </h1>
+        <div>
+          <h1 className="font-display text-[22px] font-semibold tracking-tight text-[var(--color-text-primary)]">
+            {t("tenantAdmin.roles.title")}
+          </h1>
+          <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
+            {t("tenantAdmin.roles.subtitle")}
+          </p>
+        </div>
       </div>
 
-      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[16.5rem_minmax(0,1fr)]">
-        {/* Left Column: Roles List + Scope */}
-        <div className="flex min-h-0 flex-col gap-3">
-          <Card className="flex min-h-0 flex-1 flex-col gap-2.5 p-3.5">
-            <div className="flex shrink-0 items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-[var(--color-text-primary)]">{t("tenantAdmin.roles.rolesCardTitle")}</h2>
-              <Button type="button" size="sm" onClick={() => setSelectedId("new")}>
-                <Plus className="mr-1 size-3.5" />
-                {t("tenantAdmin.roles.createShort")}
-              </Button>
+      <div className="grid items-start gap-5 lg:grid-cols-[18rem_minmax(0,1fr)]">
+        {/* Left Column: Role Directory */}
+        <Card className="flex flex-col gap-3 p-4 lg:sticky lg:top-20">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-[var(--color-text-primary)]">
+              {t("tenantAdmin.roles.rolesCardTitle")}
+            </h2>
+            <Button type="button" size="sm" onClick={() => setSelectedId("new")} className="whitespace-nowrap">
+              <Plus className="mr-1 size-3.5" />
+              {t("tenantAdmin.roles.createShort")}
+            </Button>
+          </div>
+
+          {query.isLoading && (
+            <div className="space-y-2 py-1" role="status" aria-busy="true">
+              {Array.from({ length: 4 }, (_, i) => (
+                <Skeleton key={i} className="h-11 w-full rounded-lg" />
+              ))}
+              <span className="sr-only">{t("tenantAdmin.roles.loadingRolesSr")}</span>
             </div>
+          )}
 
-            {query.isLoading && (
-              <div className="space-y-2 py-1" role="status" aria-busy="true">
-                {Array.from({ length: 4 }, (_, i) => (
-                  <Skeleton key={i} className="h-9 w-full rounded-lg" />
-                ))}
-                <span className="sr-only">{t("tenantAdmin.roles.loadingRolesSr")}</span>
-              </div>
-            )}
+          {query.isError && (
+            <p className="text-xs text-status-danger" role="alert">
+              {getApiErrorMessage(query.error, t("tenantAdmin.roles.loadRolesError"))}
+            </p>
+          )}
 
-            {query.isError && (
-              <p className="text-xs text-status-danger" role="alert">
-                {getApiErrorMessage(query.error, t("tenantAdmin.roles.loadRolesError"))}
-              </p>
-            )}
-
-            <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto pr-0.5">
-              {recruiterRoles.map((role) => (
+          <ul className="space-y-1.5">
+            {recruiterRoles.map((role) => {
+              const isActive = selectedId === role.id;
+              const permCount = countRolePermissions(role.features);
+              const hasAllJobs = role.features.includes("JOBS_ALL");
+              return (
                 <li key={role.id} className="flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => setSelectedId(role.id)}
-                    className={`flex min-w-0 flex-1 items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors ${
-                      selectedId === role.id
-                        ? "bg-[var(--color-primary-soft)] font-semibold text-brand-primary"
+                    className={`flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg px-3 py-2 text-left transition-colors ${
+                      isActive
+                        ? "bg-[var(--color-primary-soft)] text-brand-primary ring-1 ring-brand-primary/20"
                         : "hover:bg-[var(--color-surface-alt)]"
                     }`}
                   >
-                    <span className="truncate">{role.name}</span>
-                    <span className="ml-2 shrink-0 text-[11px] text-[var(--color-text-secondary)]">
+                    <span className="min-w-0">
+                      <span
+                        className={`block truncate text-sm ${
+                          isActive ? "font-semibold text-brand-primary" : "font-medium text-[var(--color-text-primary)]"
+                        }`}
+                      >
+                        {role.name}
+                      </span>
+                      <span className="mt-0.5 block text-[11px] tabular-nums text-[var(--color-text-secondary)]">
+                        {t("tenantAdmin.roles.assignedCountShort", { count: permCount })}
+                        {hasAllJobs ? ` · ${t("tenantAdmin.roles.allJobsShortTag")}` : ""}
+                      </span>
+                    </span>
+                    <span
+                      className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium ${
+                        isActive
+                          ? "bg-white/80 text-brand-primary"
+                          : "bg-[var(--color-surface-container-low)] text-[var(--color-text-secondary)]"
+                      }`}
+                    >
                       {role.system ? t("tenantAdmin.roles.defaultRoleBadge") : role.code}
                     </span>
                   </button>
@@ -421,37 +561,15 @@ export function RolesPage() {
                     />
                   )}
                 </li>
-              ))}
-            </ul>
-          </Card>
+              );
+            })}
+          </ul>
+        </Card>
 
-          {selectedId != null && (
-            <Card className="shrink-0 border border-[var(--color-primary-soft)] bg-gradient-to-br from-[var(--color-primary-soft)]/40 to-transparent p-3.5">
-              <label className="flex cursor-pointer select-none items-start gap-2.5">
-                <input
-                  type="checkbox"
-                  checked={features.includes("JOBS_ALL")}
-                  onChange={() => toggleScope("JOBS_ALL")}
-                  className="mt-0.5 size-4 shrink-0 cursor-pointer rounded border-[var(--color-border-default)] accent-[var(--color-primary)]"
-                />
-                <span className="min-w-0">
-                  <span className="flex items-center gap-1.5 text-xs font-semibold text-[var(--color-text-primary)]">
-                    <ShieldCheck className="size-3.5 shrink-0 text-brand-primary" />
-                    {t("tenantAdmin.roles.jobsAllShortTitle")}
-                  </span>
-                  <span className="mt-0.5 block text-[11px] text-[var(--color-text-secondary)]">
-                    {t("tenantAdmin.roles.jobsAllShortDesc")}
-                  </span>
-                </span>
-              </label>
-            </Card>
-          )}
-        </div>
-
-        {/* Right Column: Role Permissions Matrix */}
-        <Card className="flex min-h-0 flex-col gap-3 p-4">
+        {/* Right Column: Hierarchical Role Editor */}
+        <Card className="flex flex-col gap-4 p-5">
           {selectedId == null && !query.isLoading && (
-            <div className="flex flex-1 flex-col items-center justify-center py-8 text-center text-sm text-[var(--color-text-secondary)]">
+            <div className="flex flex-col items-center justify-center py-14 text-center text-sm text-[var(--color-text-secondary)]">
               <Shield className="mb-2 size-9 stroke-1 text-slate-300" />
               {t("tenantAdmin.roles.emptySelectionShort")}
             </div>
@@ -459,36 +577,49 @@ export function RolesPage() {
 
           {selectedId != null && (
             <>
-              {/* Role Name & Quick Matrix Controls */}
-              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-[var(--color-border-default)] pb-3">
+              {/* Sticky Top Role Header & Actions */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-default)] pb-3.5">
                 <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                  <label className="sr-only" htmlFor="role-name">
-                    {t("tenantAdmin.roles.roleNameLabel")}
-                  </label>
-                  <input
-                    id="role-name"
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                    disabled={selected?.system}
-                    placeholder={t("tenantAdmin.roles.roleNamePlaceholder")}
-                    className="min-h-9 w-full max-w-xs rounded-lg border border-[var(--color-border-default)] bg-white px-3 text-sm font-semibold outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 disabled:bg-slate-50 disabled:opacity-75"
-                  />
-                  {selected?.system && (
-                    <span className="shrink-0 rounded-md bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-600">
-                      {t("tenantAdmin.roles.defaultRoleBadge")}
+                  {selected?.system ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-base font-semibold text-[var(--color-text-primary)]">{selected.name}</h2>
+                      <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                        {t("tenantAdmin.roles.defaultRoleBadge")}
+                      </span>
+                    </div>
+                  ) : (
+                    <>
+                      <label className="sr-only" htmlFor="role-name">
+                        {t("tenantAdmin.roles.roleNameLabel")}
+                      </label>
+                      <input
+                        id="role-name"
+                        value={name}
+                        onChange={(event) => setName(event.target.value)}
+                        placeholder={t("tenantAdmin.roles.roleNamePlaceholder")}
+                        className="min-h-9 w-full max-w-xs !rounded-[8px] border border-[var(--color-border-default)] bg-white px-3 text-sm font-semibold outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15"
+                      />
+                    </>
+                  )}
+
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-primary-soft)] px-2.5 py-0.5 text-xs font-medium tabular-nums text-brand-primary">
+                    <Check className="size-3.5" />
+                    {t("tenantAdmin.roles.assignedCountShort", { count: totalAssignedCount })}
+                  </span>
+
+                  {isDirty && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800">
+                      <span className="size-1.5 rounded-full bg-amber-500" />
+                      {t("tenantAdmin.roles.unsavedChanges")}
                     </span>
                   )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[var(--color-primary-soft)] px-2.5 py-1 text-xs font-semibold text-brand-primary">
-                    <Check className="size-3.5" />
-                    {t("tenantAdmin.roles.assignedCountShort", { count: totalAssignedCount })}
-                  </span>
                   <button
                     type="button"
                     onClick={selectAllFeatures}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-border-default)] bg-white px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--color-surface-alt)] hover:text-brand-primary"
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--color-border-default)] bg-white px-2.5 text-xs font-medium transition-colors hover:bg-[var(--color-surface-alt)] hover:text-brand-primary"
                   >
                     <CheckCheck className="size-3.5" />
                     {t("tenantAdmin.roles.selectAllShort")}
@@ -496,157 +627,16 @@ export function RolesPage() {
                   <button
                     type="button"
                     onClick={clearAllFeatures}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-border-default)] bg-white px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--color-surface-alt)] hover:text-status-danger"
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--color-border-default)] bg-white px-2.5 text-xs font-medium transition-colors hover:bg-[var(--color-surface-alt)] hover:text-status-danger"
                   >
                     {t("tenantAdmin.roles.clearAllShort")}
                   </button>
-                </div>
-              </div>
-
-              {/* Granular Permissions Table */}
-              <div className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-[var(--color-border-default)] bg-white">
-                <table className="w-full border-collapse text-left text-sm">
-                  <thead className="sticky top-0 z-10 bg-[var(--color-surface-alt)]">
-                    <tr className="border-b border-[var(--color-border-default)] text-xs font-semibold text-[var(--color-text-secondary)]">
-                      <th className="px-3.5 py-2.5 font-semibold">{t("tenantAdmin.roles.columns.moduleShort")}</th>
-                      <th className="w-16 px-2 py-2.5 text-center font-semibold">{t("tenantAdmin.roles.columns.all")}</th>
-                      <th className="w-14 px-2 py-2.5 text-center font-semibold">{t("tenantAdmin.roles.columns.view")}</th>
-                      <th className="w-14 px-2 py-2.5 text-center font-semibold">{t("tenantAdmin.roles.columns.create")}</th>
-                      <th className="w-14 px-2 py-2.5 text-center font-semibold">{t("tenantAdmin.roles.columns.edit")}</th>
-                      <th className="w-14 px-2 py-2.5 text-center font-semibold">{t("tenantAdmin.roles.columns.delete")}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--color-border-default)]">
-                    {FEATURE_MATRIX.map((item) => {
-                      const Icon = item.icon;
-                      const allChecked = isModuleAllChecked(item);
-                      const hasCreate = item.actions.includes("CREATE");
-                      const hasEdit = item.actions.includes("EDIT");
-                      const hasDelete = item.actions.includes("DELETE");
-
-                      const viewChecked = isActionChecked(item.code, "VIEW");
-                      const createChecked = isActionChecked(item.code, "CREATE");
-                      const editChecked = isActionChecked(item.code, "EDIT");
-                      const deleteChecked = isActionChecked(item.code, "DELETE");
-                      const featureLabel = item.customLabelKey ? t(item.customLabelKey) : t(item.labelKey);
-
-                      return (
-                        <tr
-                          key={item.code}
-                          title={t(item.descriptionKey)}
-                          className="transition-colors hover:bg-[var(--color-surface-alt)]/50"
-                        >
-                          <td className="px-3.5 py-2">
-                            <div className="flex items-center gap-2.5">
-                              <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[var(--color-primary-soft)] text-brand-primary">
-                                <Icon className="size-3.5" />
-                              </span>
-                              <span className="truncate text-sm font-medium text-[var(--color-text-primary)]">
-                                {featureLabel}
-                              </span>
-                            </div>
-                          </td>
-
-                          <td className="px-2 py-2 text-center">
-                            <label className="inline-flex cursor-pointer items-center justify-center p-1">
-                              <input
-                                type="checkbox"
-                                checked={allChecked}
-                                onChange={() => toggleAllModule(item)}
-                                aria-label={t("tenantAdmin.roles.ariaAll", { name: featureLabel })}
-                                className="size-4 cursor-pointer rounded border-[var(--color-border-default)] accent-[var(--color-primary)]"
-                              />
-                            </label>
-                          </td>
-
-                          <td className="px-2 py-2 text-center">
-                            <label className="inline-flex cursor-pointer items-center justify-center p-1">
-                              <input
-                                type="checkbox"
-                                checked={viewChecked}
-                                onChange={() => toggleAction(item, "VIEW")}
-                                aria-label={t("tenantAdmin.roles.ariaView", { name: featureLabel })}
-                                className="size-4 cursor-pointer rounded border-[var(--color-border-default)] accent-[var(--color-primary)]"
-                              />
-                            </label>
-                          </td>
-
-                          <td className="px-2 py-2 text-center">
-                            {hasCreate ? (
-                              <label className="inline-flex cursor-pointer items-center justify-center p-1">
-                                <input
-                                  type="checkbox"
-                                  checked={createChecked}
-                                  onChange={() => toggleAction(item, "CREATE")}
-                                  aria-label={t("tenantAdmin.roles.ariaCreate", { name: featureLabel })}
-                                  className="size-4 cursor-pointer rounded border-[var(--color-border-default)] accent-[var(--color-primary)]"
-                                />
-                              </label>
-                            ) : (
-                              <span className="select-none text-slate-300">—</span>
-                            )}
-                          </td>
-
-                          <td className="px-2 py-2 text-center">
-                            {hasEdit ? (
-                              <label className="inline-flex cursor-pointer items-center justify-center p-1">
-                                <input
-                                  type="checkbox"
-                                  checked={editChecked}
-                                  onChange={() => toggleAction(item, "EDIT")}
-                                  aria-label={t("tenantAdmin.roles.ariaEdit", { name: featureLabel })}
-                                  className="size-4 cursor-pointer rounded border-[var(--color-border-default)] accent-[var(--color-primary)]"
-                                />
-                              </label>
-                            ) : (
-                              <span className="select-none text-slate-300">—</span>
-                            )}
-                          </td>
-
-                          <td className="px-2 py-2 text-center">
-                            {hasDelete ? (
-                              <label className="inline-flex cursor-pointer items-center justify-center p-1">
-                                <input
-                                  type="checkbox"
-                                  checked={deleteChecked}
-                                  onChange={() => toggleAction(item, "DELETE")}
-                                  aria-label={t("tenantAdmin.roles.ariaDelete", { name: featureLabel })}
-                                  className="size-4 cursor-pointer rounded border-[var(--color-border-default)] accent-[var(--color-primary)]"
-                                />
-                              </label>
-                            ) : (
-                              <span className="select-none text-slate-300">—</span>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-[var(--color-border-default)] pt-3">
-                <div>
-                  {selected && canDeleteRole(selected) && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="text-status-danger hover:bg-status-danger/10"
-                      disabled={deleteMutation.isPending}
-                      onClick={() => askDelete(selected)}
-                    >
-                      <Trash2 className="mr-1.5 size-3.5" />
-                      {t("tenantAdmin.roles.deleteRoleButton")}
-                    </Button>
-                  )}
-                </div>
-                <div className="flex items-center gap-2.5">
+                  <span className="mx-0.5 hidden h-4 w-px bg-[var(--color-border-default)] sm:inline-block" />
                   <Button
                     type="button"
                     variant="secondary"
                     size="sm"
+                    disabled={!isDirty && selectedId !== "new"}
                     onClick={() => {
                       if (selected) {
                         setName(selected.name);
@@ -661,7 +651,7 @@ export function RolesPage() {
                   <Button
                     type="button"
                     size="sm"
-                    disabled={saving || !name.trim()}
+                    disabled={saving || !name.trim() || (!isDirty && selectedId !== "new")}
                     onClick={() => {
                       if (selectedId === "new") createMutation.mutate();
                       else if (selected) updateMutation.mutate(selected);
@@ -675,6 +665,191 @@ export function RolesPage() {
                   </Button>
                 </div>
               </div>
+
+              {/* Relocated Data Scope Switch Row */}
+              <div className="flex items-center justify-between gap-4 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-container-low)]/60 px-4 py-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ShieldCheck className="size-4 shrink-0 text-brand-primary" />
+                    <span className="text-sm font-medium text-[var(--color-text-primary)]">
+                      {t("tenantAdmin.roles.jobsAllShortTitle")}
+                    </span>
+                    <span className="rounded bg-[var(--color-primary-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-brand-primary">
+                      {t("tenantAdmin.roles.scopeBadge")}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 pl-6 text-xs text-[var(--color-text-secondary)]">
+                    {t("tenantAdmin.roles.jobsAllShortDesc")}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={features.includes("JOBS_ALL")}
+                  aria-label={t("tenantAdmin.roles.jobsAllShortTitle")}
+                  onClick={() => toggleScope("JOBS_ALL")}
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-border-focus)] ${
+                    features.includes("JOBS_ALL") ? "bg-[var(--color-primary)]" : "bg-slate-300"
+                  }`}
+                >
+                  <span
+                    className={`size-5 rounded-full bg-white shadow-xs transition-transform ${
+                      features.includes("JOBS_ALL") ? "translate-x-5" : "translate-x-0"
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {/* 3-Level Hierarchical Permission Groups */}
+              <div className="space-y-3">
+                {FEATURE_GROUPS.map((group) => {
+                  const isCollapsed = Boolean(collapsedGroups[group.id]);
+                  const { active, total } = getGroupCounts(group);
+                  const allGroupChecked = active === total;
+
+                  return (
+                    <div
+                      key={group.id}
+                      className="overflow-hidden rounded-xl border border-[var(--color-border-default)] bg-white"
+                    >
+                      {/* Level 1: Group Header */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border-default)] bg-[var(--color-surface-container-low)] px-4 py-2.5">
+                        <button
+                          type="button"
+                          onClick={() => toggleGroupCollapse(group.id)}
+                          aria-expanded={!isCollapsed}
+                          className="flex min-w-0 items-center gap-2 text-left"
+                        >
+                          <ChevronDown
+                            className={`size-4 shrink-0 text-[var(--color-text-secondary)] transition-transform ${
+                              isCollapsed ? "-rotate-90" : ""
+                            }`}
+                          />
+                          <span className="text-sm font-semibold text-[var(--color-text-primary)]">
+                            {t(group.titleKey)}
+                          </span>
+                          <span className="rounded-full border border-[var(--color-border-default)] bg-white px-2 py-0.5 text-[11px] font-medium tabular-nums text-[var(--color-text-secondary)]">
+                            {active} / {total}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => toggleGroupAll(group)}
+                          className="text-xs font-medium text-brand-primary hover:underline"
+                        >
+                          {allGroupChecked
+                            ? t("tenantAdmin.roles.unselectGroup")
+                            : t("tenantAdmin.roles.selectGroup")}
+                        </button>
+                      </div>
+
+                      {/* Level 2 & 3: Modules + Action Chips */}
+                      {!isCollapsed && (
+                        <div className="divide-y divide-[var(--color-border-default)]/70">
+                          {group.items.map((item) => {
+                            const Icon = item.icon;
+                            const featureLabel = item.customLabelKey ? t(item.customLabelKey) : t(item.labelKey);
+                            const activeActions = item.actions.filter((act) => isActionChecked(item.code, act)).length;
+                            const allModuleChecked = isModuleAllChecked(item);
+
+                            return (
+                              <div
+                                key={item.code}
+                                className="flex flex-col gap-3 px-4 py-3 transition-colors hover:bg-[var(--color-surface-alt)]/40 sm:flex-row sm:items-center sm:justify-between"
+                              >
+                                <div className="flex min-w-0 items-start gap-2.5 border-l-2 border-[var(--color-border-default)] pl-3">
+                                  <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-[7px] bg-[var(--color-primary-soft)] text-brand-primary">
+                                    <Icon className="size-3.5" />
+                                  </span>
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleAllModule(item)}
+                                        title={t("tenantAdmin.roles.ariaAll", { name: featureLabel })}
+                                        className="truncate text-left text-sm font-medium text-[var(--color-text-primary)] hover:text-brand-primary"
+                                      >
+                                        {featureLabel}
+                                      </button>
+                                      <span
+                                        className={`text-[11px] tabular-nums ${
+                                          allModuleChecked
+                                            ? "font-semibold text-brand-primary"
+                                            : "text-[var(--color-text-secondary)]"
+                                        }`}
+                                      >
+                                        {activeActions}/{item.actions.length}
+                                      </span>
+                                    </div>
+                                    <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
+                                      {t(item.descriptionKey)}
+                                    </p>
+                                  </div>
+                                </div>
+
+                                {/* Level 3: Action Chips */}
+                                <div className="flex flex-wrap items-center gap-1.5 pl-5 sm:shrink-0 sm:pl-0">
+                                  {item.actions.map((act) => {
+                                    const checked = isActionChecked(item.code, act);
+                                    const chipStyle = ACTION_CHIP_STYLES[act];
+                                    return (
+                                      <button
+                                        key={act}
+                                        type="button"
+                                        role="checkbox"
+                                        aria-checked={checked}
+                                        aria-label={`${featureLabel} — ${actionLabels[act]}`}
+                                        onClick={() => toggleAction(item, act)}
+                                        className={`inline-flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1 text-xs font-medium transition-colors ${
+                                          checked
+                                            ? chipStyle.activeChip
+                                            : "border-[var(--color-border-default)] bg-white text-[var(--color-text-secondary)] hover:border-slate-300 hover:text-[var(--color-text-primary)]"
+                                        }`}
+                                      >
+                                        <span
+                                          className={`inline-flex size-3.5 items-center justify-center rounded-[4px] transition-colors ${
+                                            checked ? chipStyle.activeBox : "border border-slate-300 bg-white"
+                                          }`}
+                                          aria-hidden="true"
+                                        >
+                                          {checked && <Check className="size-2.5 stroke-[3]" />}
+                                        </span>
+                                        <span>{actionLabels[act]}</span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Footer Delete Zone for custom roles */}
+              {selected && canDeleteRole(selected) && (
+                <div className="flex items-center justify-between border-t border-[var(--color-border-default)] pt-3">
+                  <span className="text-xs text-[var(--color-text-secondary)]">
+                    {t("tenantAdmin.roles.customRoleCodeLabel", { code: selected.code })}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-status-danger hover:bg-status-danger/10"
+                    disabled={deleteMutation.isPending}
+                    onClick={() => askDelete(selected)}
+                  >
+                    <Trash2 className="mr-1.5 size-3.5" />
+                    {t("tenantAdmin.roles.deleteRoleButton")}
+                  </Button>
+                </div>
+              )}
             </>
           )}
         </Card>

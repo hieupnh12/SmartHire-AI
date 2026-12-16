@@ -1,0 +1,191 @@
+{
+  "feature_name": "Tenant Onboarding, Deferred Provisioning & Lifecycle",
+  "actor": "Workspace Admin",
+  "test_requirement": "Verify multi-tenant onboarding, AES-256-GCM DB credential encryption, deferred provisioning, subdomain/tenant isolation, HikariCP pooling, RabbitMQ context propagation, and lifecycle transitions.",
+  "cases": {
+    "MASTER-01-TC01": {
+      "rule": "Webhook thanh toán SePay mặc định bắt buộc xác thực chữ ký HMAC-SHA256 (X-SePay-Signature với {timestamp}.{raw_body} hoặc {raw_body}) hoặc Authorization: Apikey <secretKey> (sepay.require-signature=true); header X-Test-Simulation không được bỏ qua xác thực. Nếu gửi kèm X-SePay-Timestamp, giá trị phải là số và nằm trong khoảng lệch cho phép 5 phút (±300 giây). Muốn chạy mô phỏng không chữ ký trên môi trường kiểm thử riêng phải cấu hình biến môi trường SEPAY_REQUIRE_SIGNATURE=false.",
+      "function": "Webhook & Security",
+      "description": "Verify SePay payment webhook enforces HMAC-SHA256 signature or API Key authentication by default.",
+      "procedure": "1. Send POST /api/v1/public/payments/sepay/webhook with header X-Test-Simulation: true and no signature.\n2. Send the request with an expired X-SePay-Timestamp (> 300s drift).\n3. Send the request with a valid HMAC-SHA256 X-SePay-Signature and current timestamp.",
+      "expected": "Step 1 & 2: HTTP 401/403; simulation header does not bypass signature verification.\nStep 3: HTTP 200 and webhook is processed.",
+      "precondition": "sepay.require-signature is true (default)."
+    },
+    "MASTER-01-TC02": {
+      "rule": "Lỗi nội bộ trả thông báo chung; chi tiết exception và tên database chỉ ghi ở log server, không đưa vào response API.",
+      "function": "Error Handling",
+      "description": "Verify internal server exceptions return a generic error message without leaking stack traces or DB names.",
+      "procedure": "1. Trigger an unexpected SQL/runtime exception on a master or tenant API.\n2. Inspect the HTTP JSON response body and server logs.",
+      "expected": "API returns a generic error message without exception class names or database identifiers; full details are logged only on the server.",
+      "precondition": "Backend is running with GlobalExceptionHandler active."
+    },
+    "MASTER-01-TC03": {
+      "rule": "API master quản trị chỉ nhận WORKSPACE_ADMIN; chỉ login và kiểm tra tenant đang ACTIVE được công khai.",
+      "function": "Security & RBAC",
+      "description": "Verify master admin APIs require WORKSPACE_ADMIN while only login and active tenant checks are public.",
+      "procedure": "1. Call GET /api/v1/master/tenants without a token and then with a TENANT_ADMIN token.\n2. Call POST /api/v1/master/auth/login and GET /api/v1/master/tenants/check-subdomain/{sub} without a token.",
+      "expected": "Step 1: HTTP 401 then HTTP 403 FORBIDDEN.\nStep 2: Both public endpoints are accessible without authentication.",
+      "precondition": "Workspace Admin and Tenant Admin accounts exist."
+    },
+    "MASTER-01-TC04": {
+      "rule": "Tạo tài khoản nhân sự nội bộ và quản trị viên doanh nghiệp bắt buộc qua cơ chế lời mời kích hoạt một lần (member_invitations); hệ thống không cấp mật khẩu tĩnh và không gửi mật khẩu plaintext qua email.",
+      "function": "Provisioning & Invitation",
+      "description": "Verify internal staff and Tenant Admin accounts are activated only via one-time invitation links without plaintext passwords.",
+      "procedure": "1. Onboard a new tenant or invite a staff member.\n2. Inspect the response payload and outbound email content.",
+      "expected": "No static or plaintext password is generated or emailed; a one-time activationUrl referencing member_invitations is returned/sent.",
+      "precondition": "Master platform and SMTP/outbox are configured."
+    },
+    "MASTER-01-TC05": {
+      "rule": "Một Tenant chỉ có tối đa 01 bản ghi tenant_subscriptions ở trạng thái ACTIVE tại một thời điểm. Luồng B2B Deal Wizard bắt buộc dùng deferProvisioning = true (PENDING_PAYMENT) để tránh xung đột hai gói cùng ACTIVE hoặc tạo database mồ côi khi chưa thanh toán.",
+      "function": "Deferred Provisioning",
+      "description": "Verify a tenant has at most one ACTIVE subscription and B2B Deal Wizard uses deferProvisioning=true.",
+      "procedure": "1. Create a B2B deal with deferProvisioning=true.\n2. Inspect tenant status, tenant_subscriptions, and MySQL databases before payment.\n3. Mark invoice PAID.",
+      "expected": "Step 2: Tenant is PENDING_PAYMENT, subscription is PENDING, no tenant DB is created yet.\nStep 3: Tenant transitions to ACTIVE with exactly one ACTIVE subscription and provisioned DB.",
+      "precondition": "Master DB is running; a subscription plan exists."
+    },
+    "MASTER-01-TC06": {
+      "rule": "JWT, header và subdomain phải quy về cùng mã tenant. Subdomain chỉ được lấy dưới domain cấu hình hoặc .localhost.",
+      "function": "Tenant Resolution",
+      "description": "Verify JWT tenant claim, X-Tenant-ID header, and subdomain must resolve to the same tenant.",
+      "procedure": "1. Log in to tenant A and obtain a JWT.\n2. Send a request to tenant A's subdomain with X-Tenant-ID = tenant B or mismatched host.",
+      "expected": "Request is rejected with HTTP 403/400 (TENANT_MISMATCH); subdomain parsing only accepts configured base domain or .localhost.",
+      "precondition": "Tenant A and Tenant B are ACTIVE."
+    },
+    "MASTER-01-TC07": {
+      "rule": "Frontend xác định tenant trực tiếp từ subdomain; domain nền tảng không fallback sang tenant đã lưu trong localStorage.",
+      "function": "Frontend Guard",
+      "description": "Verify frontend resolves tenant strictly from subdomain and master domain does not fall back to localStorage.",
+      "procedure": "1. Set a tenant code in localStorage.\n2. Open the platform root domain (no tenant subdomain) and inspect outgoing API headers.",
+      "expected": "Master domain requests do not inject X-Tenant-ID from localStorage.",
+      "precondition": "Frontend application is built and running."
+    },
+    "MASTER-01-TC08": {
+      "rule": "Nhãn hostname chỉ được đối chiếu với cột tenants.subdomain; mã tenant (code) không được chấp nhận như một subdomain.",
+      "function": "Tenant Resolution",
+      "description": "Verify hostname label matches only tenants.subdomain and rejects tenant code if different from subdomain.",
+      "procedure": "1. Create a tenant whose code differs from its subdomain.\n2. Access GET /api/v1/master/tenants/check-subdomain/{code} using the code instead of subdomain.",
+      "expected": "Lookup fails (404 / exists=false) because resolution matches tenants.subdomain strictly.",
+      "precondition": "A tenant with code != subdomain exists."
+    },
+    "MASTER-01-TC09": {
+      "rule": "Mọi route tenant trên frontend đều đi qua subdomain guard; route login/admin không render nếu subdomain không tồn tại hoặc không ACTIVE.",
+      "function": "Frontend Guard",
+      "description": "Verify tenant frontend routes block login/admin rendering when subdomain does not exist or is not ACTIVE.",
+      "procedure": "1. Navigate to http://unknown.localhost/login and http://suspended.localhost/internal/login.",
+      "expected": "Subdomain guard blocks rendering the login/admin workspace and shows an inactive/not-found tenant screen.",
+      "precondition": "An ACTIVE tenant and a SUSPENDED tenant exist."
+    },
+    "MASTER-01-TC10": {
+      "rule": "Tenant thiếu, không tồn tại, đã xoá mềm (is_deleted = true) hoặc không ACTIVE bị từ chối. Không fallback sang master.",
+      "function": "Tenant Isolation",
+      "description": "Verify missing, unknown, soft-deleted, or non-ACTIVE tenants are rejected without falling back to Master DB.",
+      "procedure": "1. Call a tenant API without X-Tenant-ID, with an unknown tenant ID, and with a soft-deleted (is_deleted=true) or SUSPENDED tenant.",
+      "expected": "All requests are rejected with HTTP 400/403/404; Master DB data is never queried or returned.",
+      "precondition": "Master DB has deleted and suspended tenant records."
+    },
+    "MASTER-01-TC11": {
+      "rule": "Master và tenant có EntityManagerFactory, repository scan và transaction manager riêng.",
+      "function": "Multi-Database Architecture",
+      "description": "Verify Master and Tenant domains use separate EntityManagerFactory, repository packages, and transaction managers.",
+      "procedure": "1. Inspect startup context and execute a master transaction alongside a tenant transaction.",
+      "expected": "Master repositories operate strictly on PostgreSQL smarthire_master while tenant repositories operate on the tenant MySQL DataSource.",
+      "precondition": "Spring Boot application starts with Dual-DB configuration."
+    },
+    "MASTER-01-TC12": {
+      "rule": "Mật khẩu DB được mã hóa AES-256-GCM và ràng buộc với mã tenant. Khóa Base64 32 byte nằm ngoài DB.",
+      "function": "Credential Security",
+      "description": "Verify tenant DB passwords are encrypted using AES-256-GCM bound to tenant code with an external 32-byte Base64 key.",
+      "procedure": "1. Provision a tenant and inspect the stored DB credential column in Master DB.\n2. Attempt decryption with a different tenant code AAD.",
+      "expected": "Stored password is AES-256-GCM ciphertext (not plaintext); decryption fails if tenant code AAD mismatches.",
+      "precondition": "External 32-byte Base64 encryption key is configured."
+    },
+    "MASTER-01-TC13": {
+      "rule": "Response tenant chỉ chứa metadata (và activationUrl một lần khi vừa khởi tạo/retry), không chứa URL, username hoặc password DB.",
+      "function": "Credential Security",
+      "description": "Verify tenant API responses expose metadata and one-time activationUrl only, never DB URL, username, or password.",
+      "procedure": "1. Call POST /api/v1/master/tenants/onboard and GET /api/v1/master/tenants/{id}.",
+      "expected": "Response contains tenant metadata (and activationUrl on initial onboard/retry) and contains no DB URL, username, or password fields.",
+      "precondition": "Workspace Admin is authenticated."
+    },
+    "MASTER-01-TC14": {
+      "rule": "Mã tenant gồm 2–32 ký tự thường, số hoặc dấu gạch ngang và bắt đầu bằng chữ.",
+      "function": "Validation",
+      "description": "Verify tenant code must be 2-32 lowercase alphanumeric/hyphen characters starting with a letter.",
+      "procedure": "1. Submit onboard requests with codes 'a', '1abc', 'ABC_1', and 'acme-corp-01'.",
+      "expected": "Invalid codes return HTTP 400 validation errors; 'acme-corp-01' is accepted.",
+      "precondition": "Workspace Admin is authenticated."
+    },
+    "MASTER-01-TC15": {
+      "rule": "Subdomain gồm 3–63 ký tự, bắt đầu bằng chữ và kết thúc bằng chữ hoặc số. Mã/subdomain không được trùng định danh tenant khác.",
+      "function": "Validation",
+      "description": "Verify subdomain must be 3-63 chars starting with a letter, ending with letter/digit, and unique across tenants.",
+      "procedure": "1. Submit onboard requests with subdomains 'ab', '-acme', 'acme-', and a duplicate existing subdomain.\n2. Submit valid unique 'acme-tech'.",
+      "expected": "Invalid or duplicate subdomains return HTTP 400/409; valid unique subdomain succeeds.",
+      "precondition": "An existing tenant already uses a subdomain."
+    },
+    "MASTER-01-TC16": {
+      "rule": "Tên DB là smarthire_tenant_<code thay dấu - bằng _> và không đổi sau đăng ký.",
+      "function": "Provisioning",
+      "description": "Verify tenant MySQL database name follows smarthire_tenant_<code_with_underscores> and remains immutable.",
+      "procedure": "1. Onboard tenant with code 'alpha-hr'.\n2. Update tenant metadata (name/plan) via PUT /api/v1/master/tenants/{id}.",
+      "expected": "Database name is smarthire_tenant_alpha_hr and remains unchanged after updates.",
+      "precondition": "Workspace Admin is authenticated."
+    },
+    "MASTER-01-TC17": {
+      "rule": "Khi người dùng nhận lời mời và tự đặt mật khẩu (POST /api/v1/tenant/users/invitations/accept), mật khẩu dài từ 8 ký tự và tối đa 72 byte UTF-8; không có mật khẩu mặc định hay mật khẩu tĩnh do Admin nhập hộ.",
+      "function": "Provisioning & Invitation",
+      "description": "Verify invitation acceptance enforces password length 8 chars to 72 UTF-8 bytes without default admin passwords.",
+      "procedure": "1. Call POST /api/v1/tenant/users/invitations/accept with passwords of 7 chars, 73 UTF-8 bytes, and 12 chars.",
+      "expected": "7-char and >72-byte passwords return HTTP 400; 12-char password succeeds and activates the user.",
+      "precondition": "A valid PENDING invitation token exists."
+    },
+    "MASTER-01-TC18": {
+      "rule": "Chỉ đổi trạng thái vận hành giữa ACTIVE và SUSPENDED; FAILED/PROVISIONING/PENDING_PAYMENT phải qua retry hoặc luồng kích hoạt thanh toán.",
+      "function": "Lifecycle",
+      "description": "Verify operational status switches only between ACTIVE and SUSPENDED while FAILED/PENDING_PAYMENT require retry or payment.",
+      "procedure": "1. Toggle an ACTIVE tenant to SUSPENDED and back to ACTIVE.\n2. Attempt to set a FAILED or PENDING_PAYMENT tenant directly to ACTIVE via status endpoint.",
+      "expected": "ACTIVE <-> SUSPENDED succeeds; direct activation of FAILED/PENDING_PAYMENT is rejected (HTTP 400/409).",
+      "precondition": "Tenants in ACTIVE, FAILED, and PENDING_PAYMENT states exist."
+    },
+    "MASTER-01-TC19": {
+      "rule": "Sau khi suspend hoặc xoá mềm, request và lần lấy connection mới bị chặn, pool local bị đóng. Transaction đã bắt đầu trước thời điểm khóa có thể hoàn tất.",
+      "function": "Lifecycle & Pool Eviction",
+      "description": "Verify suspending or soft-deleting a tenant blocks new requests and closes its local HikariCP pool.",
+      "procedure": "1. Suspend or soft-delete an ACTIVE tenant.\n2. Send a tenant API request for that tenant and inspect pool registry.",
+      "expected": "New requests are immediately rejected and the tenant's HikariCP pool is closed/evicted.",
+      "precondition": "Tenant A has an active HikariCP pool."
+    },
+    "MASTER-01-TC20": {
+      "rule": "Pool được giới hạn theo số tenant và số connection. Pool nhàn rỗi cũ được đóng khi đạt giới hạn; mỗi backend process có giới hạn riêng.",
+      "function": "Connection Pooling",
+      "description": "Verify HikariCP pools respect max-tenants and max-connections bounds and evict oldest idle pools.",
+      "procedure": "1. Configure a low max-tenant pool limit and trigger requests across more tenants than the limit.",
+      "expected": "Oldest idle tenant pool is closed gracefully when the pool limit is reached; connection counts stay within bounds.",
+      "precondition": "Multiple ACTIVE tenants exist."
+    },
+    "MASTER-01-TC21": {
+      "rule": "Flyway tenant chạy khi provisioning và khi tạo lại pool; không tự baseline hoặc clean database không rõ cấu trúc.",
+      "function": "Database Migration",
+      "description": "Verify Flyway tenant pipeline runs during provisioning and pool recreation without auto-baselining unknown schemas.",
+      "procedure": "1. Provision a new tenant and inspect flyway_schema_history in the new DB.\n2. Point a pool to a non-empty unversioned schema.",
+      "expected": "Valid provisioning runs all tenant Flyway migrations cleanly; unversioned non-empty schema fails instead of auto-baselining.",
+      "precondition": "MySQL server is running."
+    },
+    "MASTER-01-TC22": {
+      "rule": "RabbitMQ publisher gắn X-Tenant-ID; worker xác minh tenant ACTIVE, set context trước tác vụ và clear trong finally. Job thiếu tenant bị reject.",
+      "function": "Async Messaging",
+      "description": "Verify RabbitMQ jobs propagate X-Tenant-ID, validate ACTIVE tenant, set/clear TenantContext, and reject missing tenant headers.",
+      "procedure": "1. Publish a CV/email job with X-Tenant-ID = tenant A and inspect worker execution.\n2. Publish a message without X-Tenant-ID or with a SUSPENDED tenant.",
+      "expected": "Step 1: Worker sets TenantContext for tenant A, executes, and clears context in finally.\nStep 2: Message is rejected/sent to DLQ.",
+      "precondition": "RabbitMQ broker is running."
+    },
+    "MASTER-01-TC23": {
+      "rule": "CORS chỉ nhận các origin cụ thể từ CORS_ORIGINS, không nhận wildcard khi gửi credential.",
+      "function": "Security & CORS",
+      "description": "Verify CORS accepts only configured origins from CORS_ORIGINS and rejects wildcard with credentials.",
+      "procedure": "1. Send a preflight OPTIONS request from an origin in CORS_ORIGINS.\n2. Send an OPTIONS request from an untrusted origin https://evil.example.com.",
+      "expected": "Trusted origin receives Access-Control-Allow-Origin matching the origin; untrusted origin is rejected without wildcard '*'.",
+      "precondition": "CORS_ORIGINS is configured."
+    }
+  }
+}

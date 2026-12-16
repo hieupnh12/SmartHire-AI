@@ -48,6 +48,8 @@ public class AssessmentGenerationService {
     private com.smarthire.tenant.notification.email.TenantEmailRenderer emailRenderer;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.smarthire.multitenancy.service.TenantPublicUrlService publicUrls;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.smarthire.tenant.workflow.service.RecruitmentWorkflowService workflow;
 
     public AssessmentGenerationService(JobRepository jobs, JobTestRepository tests, JobSkillRepository skills,
             QuestionRepository questions, OptionRepository options, ApplicationRepository applications,
@@ -133,7 +135,9 @@ public class AssessmentGenerationService {
                 || com.smarthire.tenant.applicant.service.ApplicationClosureService.closed(application.getStatus())) {
             throw new BusinessException("Hồ sơ không đủ điều kiện để giao bài Assessment", HttpStatus.CONFLICT, "APPLICATION_NOT_ELIGIBLE");
         }
-        if (application.getCvScreeningStatus() != CvScreeningStatus.PASSED) {
+        if (workflow != null) {
+            workflow.requirePrerequisites(application, RecruitmentStageCode.ASSESSMENT);
+        } else if (application.getCvScreeningStatus() != CvScreeningStatus.PASSED) {
             throw new BusinessException("Ứng viên phải vượt qua vòng lọc CV trước khi giao bài Assessment", HttpStatus.CONFLICT, "CV_SCREENING_NOT_PASSED");
         }
         if (application.getStatus() != ApplicationStatus.ASSESSMENT) {
@@ -210,8 +214,10 @@ public class AssessmentGenerationService {
     public List<Long> eligibleApplications(long jobId) {
         return applications.findByJob_IdOrderByIdDesc(jobId).stream()
                 .filter(a -> a.getStatus() == ApplicationStatus.ASSESSMENT
-                        && a.getCvScreeningStatus() == CvScreeningStatus.PASSED
-                        && a.getArchivedAt() == null && a.getWithdrawnAt() == null)
+                        && a.getArchivedAt() == null && a.getWithdrawnAt() == null
+                        && (workflow != null
+                                ? workflow.areAllPrerequisitesMet(a, RecruitmentStageCode.ASSESSMENT)
+                                : a.getCvScreeningStatus() == CvScreeningStatus.PASSED))
                 .map(Application::getId)
                 .toList();
     }
@@ -233,8 +239,11 @@ public class AssessmentGenerationService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean generateForApplication(long id) {
         var application = applications.findByIdForUpdate(id).orElse(null);
+        boolean prereqMet = application != null && (workflow != null
+                ? workflow.areAllPrerequisitesMet(application, RecruitmentStageCode.ASSESSMENT)
+                : application.getCvScreeningStatus() == CvScreeningStatus.PASSED);
         if (application == null || application.getStatus() != ApplicationStatus.ASSESSMENT
-                || application.getCvScreeningStatus() != CvScreeningStatus.PASSED
+                || !prereqMet
                 || application.getArchivedAt() != null || application.getWithdrawnAt() != null
                 || application.getJob().getDeletedAt() != null || tests.existsByAssignedApplication_Id(id)) return false;
         var config = readConfig(application.getJob());

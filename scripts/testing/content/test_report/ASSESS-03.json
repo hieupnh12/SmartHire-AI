@@ -1,0 +1,47 @@
+{
+  "feature_name": "Auto Grading",
+  "actor": "System",
+  "test_requirement": "Verify deterministic MCQ/coding grading, job-to-test auto_grading_enabled inheritance, idempotent automatic result email, published-test immutability, and raw server-side scoring.",
+  "cases": {
+    "ASSESS-03-TC01": {
+      "rule": "Deterministic grading cho MCQ và test cases của CODING.",
+      "function": "Deterministic Grading",
+      "description": "Verify MCQ/MULTIPLE_CHOICE and coding test cases grade deterministically without partial credit on multi-select.",
+      "procedure": "1. Submit partial selection on MULTIPLE_CHOICE and mixed pass/fail coding test cases.",
+      "expected": "MULTIPLE_CHOICE gives 0 for partial selection and full points for exact match; coding test ratio is deterministic.",
+      "precondition": "Submission with MCQ/MULTIPLE_CHOICE/CODING exists."
+    },
+    "ASSESS-03-TC02": {
+      "rule": "Cấu hình auto_grading_enabled được thiết lập tại \"Cài đặt chung\" của Assessment (jobs.assessment_config_json.autoGradingEnabled) và được kế thừa vào từng đề thi sinh ra (tests.auto_grading_enabled).",
+      "function": "Auto-Grading Inheritance",
+      "description": "Verify tests.auto_grading_enabled inherits from jobs.assessment_config_json.autoGradingEnabled.",
+      "procedure": "1. Configure job autoGradingEnabled=true (and false) in job assessment settings.\n2. Generate assessment test for an application.",
+      "expected": "Generated test inherits matching auto_grading_enabled flag from job configuration.",
+      "precondition": "Job assessment config exists."
+    },
+    "ASSESS-03-TC03": {
+      "rule": "Khi auto_grading_enabled = true, email kết quả (email_outbox) được sinh tự động idempotent qua sendResultEmailSilently.",
+      "function": "Auto Result Email",
+      "description": "Verify auto_grading_enabled=true auto-publishes score, settles workflow, and enqueues idempotent result email once.",
+      "procedure": "1. Complete grading on a test with auto_grading_enabled=true.\n2. Trigger grading completion event a second time.",
+      "expected": "Submission becomes GRADED automatically, workflow settles, and email_outbox creates exactly one result email.",
+      "precondition": "Test has auto_grading_enabled=true."
+    },
+    "ASSESS-03-TC04": {
+      "rule": "Đề đã publish không được sửa. Submit lặp trả kết quả cũ; không có API regrade trong bước hiện tại.",
+      "function": "Immutability & Re-submit",
+      "description": "Verify published tests cannot be edited and duplicate submit returns prior graded result without regrade.",
+      "procedure": "1. Attempt to modify published test.\n2. Call submit_test twice on a completed submission.",
+      "expected": "Published edit returns 409; second submit returns identical prior result.",
+      "precondition": "Submitted assessment exists."
+    },
+    "ASSESS-03-TC05": {
+      "rule": "Điểm thô: đúng nhận điểm câu, sai/bỏ trống nhận 0; candidate không được truyền điểm hoặc gọi API chấm riêng.",
+      "function": "Raw Score Security",
+      "description": "Verify raw points award 0 for blank/wrong answers and reject candidate attempts to pass score or call grading APIs.",
+      "procedure": "1. Candidate calls approve_grade or retry_grading endpoints or passes score in submit payload.",
+      "expected": "Candidate receives HTTP 403 on staff grading APIs; raw score ignores client values.",
+      "precondition": "Candidate and Staff accounts exist."
+    }
+  }
+}

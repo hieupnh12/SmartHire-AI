@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertTriangle, BrainCircuit, ChevronDown, ClipboardList, RotateCcw, Save, Scale, Settings2, ShieldCheck } from "lucide-react";
+import { AlertTriangle, ChevronDown, ClipboardList, HelpCircle, RotateCcw, Save, Settings2, ShieldCheck } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { aiInterviewApi } from "@/api/tenant/aiInterviewApi";
+import { jobApi } from "@/api/tenant/jobApi";
 import { knowledgeApi } from "@/api/tenant/knowledgeApi";
 import { type AiInterviewConfig, type InterviewProcessConfig } from "@/api/types/aiInterview";
 import { AssessmentError, FieldError, assessmentInput, assessmentMuted } from "@/components/ux/assessmentUi";
+import { Tooltip } from "@/components/ux/Tooltip";
 import { useT } from "@/i18n";
+import { getApiErrorMessage } from "@/lib/axios";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { toast } from "@/stores/toastStore";
@@ -87,8 +90,27 @@ export function InterviewConfigurationTabs({
   const assessmentValidation = assessmentSchema.safeParse(commConfig);
   const totalWeight = criteria.reduce((total, criterion) => total + (Number(commConfig[criterion.key]) || 0), 0);
 
+  const jobDetailQuery = useQuery({
+    queryKey: queryKeys.jobs.detail(jobId),
+    queryFn: () => jobApi.get(jobId),
+    staleTime: 60_000,
+  });
+  const jobDetail = jobDetailQuery.data?.data;
+  const interviewStage = jobDetail?.stages?.find((s) => s.stageCode === "INTERVIEW");
+  const stageActive = interviewStage ? interviewStage.active : config.enabled;
+
+  useEffect(() => {
+    if (interviewStage) {
+      form.setValue("enabled", interviewStage.active, { shouldDirty: false });
+    }
+  }, [form, interviewStage]);
+
   const save = useMutation({
-    mutationFn: (values: ConfigValues) => aiInterviewApi.saveConfig(jobId, request(values, processesRef.current)),
+    mutationFn: (values: ConfigValues) =>
+      aiInterviewApi.saveConfig(
+        jobId,
+        request({ ...values, enabled: stageActive }, processesRef.current),
+      ),
     onMutate: () => setSaveMessage(t("recruiter.interviews.ai.configTabs.savingAll")),
     onSuccess: saved => {
       form.reset(toFormValues(saved));
@@ -98,17 +120,18 @@ export function InterviewConfigurationTabs({
       setSaveMessage(msg);
       toast.success(msg);
       void client.invalidateQueries({ queryKey: ["ai-interview-config", jobId] });
+      void client.invalidateQueries({ queryKey: queryKeys.jobs.detail(jobId) });
       void client.invalidateQueries({ queryKey: queryKeys.aiInterviews.byJob(jobId) });
     },
-    onError: () => {
-      const msg = t("recruiter.interviews.ai.configTabs.saveError");
+    onError: (err) => {
+      const msg = getApiErrorMessage(err, t("recruiter.interviews.ai.configTabs.saveError"));
       setSaveMessage(msg);
       toast.error(msg);
     },
   });
 
   const busy = save.isPending;
-  const aiEnabled = form.watch("enabled");
+  const aiEnabled = stageActive;
   const availabilityMode = form.watch("policy.availability.mode");
   const availableFrom = form.watch("availableFrom");
   const startDelayHours = form.watch("policy.availability.startDelayHours");
@@ -240,17 +263,17 @@ export function InterviewConfigurationTabs({
       {hideInternalTabs ? (
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between border-b border-slate-200/80 pb-4 dark:border-slate-800">
           <div>
-            <h2 className="text-[18px] font-bold tracking-tight text-[#101828] dark:text-white">
+            <h2 className="text-lg font-semibold text-[#101828] dark:text-white">
               {tab === "general" ? t("recruiter.interviews.ai.configTabs.generalTitle") : t("recruiter.interviews.ai.configTabs.exerciseTitle")}
             </h2>
-            <p className="mt-1 text-[12px] text-[#667085] dark:text-slate-400">
+            <p className="mt-0.5 text-xs text-[#667085] dark:text-slate-400">
               {tab === "general"
                 ? t("recruiter.interviews.ai.configTabs.generalDesc")
                 : t("recruiter.interviews.ai.configTabs.exerciseDesc")}
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2.5">
-            <span className="rounded-full bg-[var(--color-primary-soft)] px-3 py-1 text-[12px] font-semibold text-[var(--color-primary-hover)] border border-[var(--color-primary)]/25">
+          <div className="flex shrink-0 items-center gap-3">
+            <span className="text-xs font-medium text-slate-500 tabular-nums dark:text-slate-400">
               {t("recruiter.interviews.ai.configTabs.durationSummary", {
                 minutes: interviewDurationMinutes(processes),
                 count: processCount(processes),
@@ -264,7 +287,7 @@ export function InterviewConfigurationTabs({
                 setExerciseDirty(false);
               }}
               disabled={!form.formState.isDirty && !exerciseDirty}
-              className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 cursor-pointer"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 cursor-pointer"
             >
               <RotateCcw className="size-3.5" />
               <span>{t("recruiter.interviews.ai.configTabs.restore")}</span>
@@ -272,7 +295,7 @@ export function InterviewConfigurationTabs({
             <button
               type="submit"
               disabled={busy || (!form.formState.isDirty && !exerciseDirty)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[var(--color-primary)] px-3.5 text-xs font-semibold text-white shadow-xs hover:bg-[var(--color-primary-hover)] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--color-primary)] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[var(--color-primary-hover)] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
               <Save className="size-3.5" />
               <span>{busy ? t("recruiter.interviews.ai.configTabs.saving") : t("recruiter.interviews.ai.configTabs.saveConfig")}</span>
@@ -287,67 +310,75 @@ export function InterviewConfigurationTabs({
       )}
 
       {tab === "general" && (
-        <div role="tabpanel" className="space-y-5">
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 text-[11px] font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-300">
-            <span className="text-slate-400">Trình tự cấu hình:</span>
-            <span className="rounded-md bg-white px-2 py-0.5 border border-slate-200 dark:bg-slate-900 dark:border-slate-700">1. Thiết lập phiên</span>
-            <span className="text-slate-300">→</span>
-            <span className="rounded-md bg-white px-2 py-0.5 border border-slate-200 dark:bg-slate-900 dark:border-slate-700">2. Chọn kỹ năng</span>
-            <span className="text-slate-300">→</span>
-            <span className="rounded-md bg-white px-2 py-0.5 border border-slate-200 dark:bg-slate-900 dark:border-slate-700">3. Tiêu chí &amp; Trọng tâm</span>
-            <span className="text-slate-300">→</span>
-            <span className="rounded-md bg-white px-2 py-0.5 border border-slate-200 dark:bg-slate-900 dark:border-slate-700">4. Cơ chế chấm điểm</span>
-          </div>
-
+        <div role="tabpanel" className="space-y-4 pt-1">
           <fieldset className={card}>
-            <legend className="px-1 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-              Bước 1 · {t("recruiter.interviews.ai.configTabs.sessionSettingsLegend")}
+            <legend className="px-1 text-sm font-semibold text-[#101828] dark:text-white">
+              {t("recruiter.interviews.ai.configTabs.sessionSettingsLegend")}
             </legend>
-            <label className="mb-2 flex min-h-10 items-center gap-3 text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer">
-              <input type="checkbox" className="size-4 accent-[var(--color-primary)] rounded cursor-pointer" {...form.register("enabled")} disabled={busy} />
-              {t("recruiter.interviews.ai.configTabs.enableAiInterview")}
-            </label>
-            {!aiEnabled && (
-              <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
-                AI Interview đang tắt cho Job này. Bật checkbox trên để chỉnh sửa các thông số phiên và tiêu chí chấm điểm.
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-800/40">
+              <label className="flex min-h-8 items-center gap-2.5 text-sm font-medium text-slate-800 dark:text-slate-200 cursor-not-allowed">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-[var(--color-primary)] rounded cursor-not-allowed opacity-80"
+                  checked={stageActive}
+                  disabled
+                />
+                <span>{t("recruiter.interviews.ai.configTabs.enableAiInterview")}</span>
+              </label>
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                Đồng bộ từ Quy trình tuyển dụng của tin
+              </span>
+            </div>
+            {!stageActive && (
+              <div className="rounded-lg border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+                Vòng Phỏng vấn AI đang tắt trong Quy trình tuyển dụng của tin này nên không thể bật trực tiếp tại đây.
+                {jobDetail?.canEditRecruitmentWorkflow
+                  ? " Tin vẫn đang ở trạng thái Nháp — hãy chỉnh sửa quy trình các vòng của tin nếu muốn kích hoạt vòng Phỏng vấn AI."
+                  : " Quy trình của tin đã được khóa cố định."}
               </div>
             )}
             <div className={cn("grid gap-4 sm:grid-cols-2", !aiEnabled && "opacity-50 pointer-events-none select-none")}>
               <Field label={t("recruiter.interviews.ai.configTabs.passingScoreLabel")} error={form.formState.errors.passingScore?.message}>
-                <input className={assessmentInput} type="number" min={0} max={100} {...form.register("passingScore")} />
+                <input className={cleanInput} type="number" min={0} max={100} {...form.register("passingScore")} />
               </Field>
               <Field label={t("recruiter.interviews.ai.configTabs.availabilityModeLabel")}>
-                <select className={assessmentInput} disabled={busy} {...form.register("policy.availability.mode")}>
+                <select className={cleanInput} disabled={busy} {...form.register("policy.availability.mode")}>
                   <option value="RELATIVE">{t("recruiter.interviews.ai.configTabs.modeRelative")}</option>
                   <option value="ABSOLUTE">{t("recruiter.interviews.ai.configTabs.modeAbsolute")}</option>
                 </select>
               </Field>
               {availabilityMode === "RELATIVE" ? (
                 <>
-                  <Field label={t("recruiter.interviews.ai.configTabs.startDelayLabel")} error={form.formState.errors.policy?.availability?.startDelayHours?.message}>
-                    <input className={assessmentInput} type="number" min={0} max={8760} step={1} disabled={busy} {...form.register("policy.availability.startDelayHours")} />
-                    <span className={assessmentMuted}>{t("recruiter.interviews.ai.configTabs.startDelayHint")}</span>
+                  <Field
+                    label={t("recruiter.interviews.ai.configTabs.startDelayLabel")}
+                    hint={t("recruiter.interviews.ai.configTabs.startDelayHint")}
+                    error={form.formState.errors.policy?.availability?.startDelayHours?.message}
+                  >
+                    <input className={cleanInput} type="number" min={0} max={8760} step={1} disabled={busy} {...form.register("policy.availability.startDelayHours")} />
                   </Field>
-                  <Field label={t("recruiter.interviews.ai.configTabs.completionWindowLabel")} error={form.formState.errors.policy?.availability?.completionWindowHours?.message}>
-                    <input className={assessmentInput} type="number" min={1} max={8760} step={1} disabled={busy} {...form.register("policy.availability.completionWindowHours")} />
-                    <span className={assessmentMuted}>{t("recruiter.interviews.ai.configTabs.completionWindowHint")}</span>
+                  <Field
+                    label={t("recruiter.interviews.ai.configTabs.completionWindowLabel")}
+                    hint={t("recruiter.interviews.ai.configTabs.completionWindowHint")}
+                    error={form.formState.errors.policy?.availability?.completionWindowHours?.message}
+                  >
+                    <input className={cleanInput} type="number" min={1} max={8760} step={1} disabled={busy} {...form.register("policy.availability.completionWindowHours")} />
                   </Field>
                 </>
               ) : (
                 <>
                   <Field label={t("recruiter.interviews.ai.configTabs.availableFromLabel")} error={form.formState.errors.availableFrom?.message}>
-                    <input className={assessmentInput} type="datetime-local" min={minNowDateTime} disabled={busy} {...form.register("availableFrom")} />
+                    <input className={cleanInput} type="datetime-local" min={minNowDateTime} disabled={busy} {...form.register("availableFrom")} />
                     <span className={assessmentMuted}>Chọn ngày &amp; giờ từ thời điểm hiện tại trở đi</span>
                   </Field>
                   <Field label={t("recruiter.interviews.ai.configTabs.availableUntilLabel")} error={form.formState.errors.availableUntil?.message}>
-                    <input className={assessmentInput} type="datetime-local" min={availableFrom && availableFrom > minNowDateTime ? availableFrom : minNowDateTime} disabled={busy} {...form.register("availableUntil")} />
+                    <input className={cleanInput} type="datetime-local" min={availableFrom && availableFrom > minNowDateTime ? availableFrom : minNowDateTime} disabled={busy} {...form.register("availableUntil")} />
                     <span className={assessmentMuted}>Ngày &amp; giờ kết thúc phải sau thời gian bắt đầu</span>
                   </Field>
                 </>
               )}
             </div>
             {availabilityMode === "RELATIVE" && (
-              <p role="status" className={assessmentMuted}>
+              <p role="status" className="text-xs text-slate-500 dark:text-slate-400">
                 {t("recruiter.interviews.ai.configTabs.relativeSummary", {
                   when:
                     Number(startDelayHours) === 0
@@ -359,18 +390,18 @@ export function InterviewConfigurationTabs({
             )}
           </fieldset>
 
-          <div className={cn("space-y-5", !aiEnabled && "opacity-50 pointer-events-none select-none")}>
+          <div className={cn("space-y-4", !aiEnabled && "opacity-50 pointer-events-none select-none")}>
           <fieldset className={card} disabled={!aiEnabled || busy}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <legend className="px-1 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                Bước 2 · {t("recruiter.interviews.ai.configTabs.jobSkillsLegend")}
+              <legend className="px-1 text-sm font-semibold text-[#101828] dark:text-white">
+                {t("recruiter.interviews.ai.configTabs.jobSkillsLegend")}
               </legend>
               {(jobSkills ?? []).length > 0 && (
-                <div className="flex items-center gap-2 text-[11px]">
+                <div className="flex items-center gap-2 text-xs">
                   <button
                     type="button"
                     onClick={() => form.setValue("policy.selectedSkills", [...jobSkills], { shouldDirty: true })}
-                    className="font-semibold text-[var(--color-primary)] hover:underline cursor-pointer"
+                    className="font-medium text-[var(--color-primary)] hover:underline cursor-pointer"
                   >
                     Chọn tất cả
                   </button>
@@ -378,7 +409,7 @@ export function InterviewConfigurationTabs({
                   <button
                     type="button"
                     onClick={() => form.setValue("policy.selectedSkills", [], { shouldDirty: true })}
-                    className="font-semibold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:underline cursor-pointer"
+                    className="font-medium text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 hover:underline cursor-pointer"
                   >
                     Bỏ chọn
                   </button>
@@ -394,7 +425,7 @@ export function InterviewConfigurationTabs({
               {(jobSkills ?? []).map(skill => (
                 <label
                   key={skill}
-                  className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-all hover:bg-slate-50 has-[:checked]:border-[var(--color-primary)] has-[:checked]:bg-[var(--color-primary-soft)] has-[:checked]:text-[var(--color-primary-hover)] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                  className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 has-[:checked]:border-[var(--color-primary)] has-[:checked]:bg-[var(--color-primary-subtle)] has-[:checked]:text-[var(--color-primary-hover)] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
                 >
                   <input
                     type="checkbox"
@@ -413,12 +444,30 @@ export function InterviewConfigurationTabs({
           </fieldset>
 
           <fieldset className={card} disabled={!aiEnabled || busy}>
-            <legend className="px-1 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-              Bước 3 · {t("recruiter.interviews.ai.configTabs.criteriaLegend")}
-            </legend>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <legend className="px-1 text-sm font-semibold text-[#101828] dark:text-white">
+                {t("recruiter.interviews.ai.configTabs.criteriaLegend")}
+              </legend>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={cn("text-xs tabular-nums", totalWeight === 100 ? "text-slate-500" : "font-semibold text-rose-600 dark:text-rose-400")}>
+                  {t("recruiter.interviews.ai.configTabs.totalWeightLabel", { total: totalWeight })}
+                  {totalWeight !== 100 && t("recruiter.interviews.ai.configTabs.totalWeightMustEqual")}
+                </span>
+                {totalWeight !== 100 && (
+                  <button
+                    type="button"
+                    disabled={!aiEnabled || busy}
+                    onClick={rebalanceWeightsTo100}
+                    className="rounded-lg border border-[var(--color-primary)]/40 bg-[var(--color-primary-subtle)] px-2.5 py-0.5 text-xs font-medium text-[var(--color-primary-hover)] hover:bg-[var(--color-primary)]/15 cursor-pointer"
+                  >
+                    Cân bằng về 100%
+                  </button>
+                )}
+              </div>
+            </div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-medium text-slate-500">Gợi ý nhanh:</span>
+                <span className="text-xs font-medium text-slate-500">Gợi ý nhanh:</span>
                 {[
                   { label: "Cân bằng (25/25/25/25)", weights: { technicalKnowledgeWeight: 25, problemSolvingWeight: 25, reasoningWeight: 25, communicationWeight: 25 } },
                   { label: "Kỹ thuật sâu (40/30/20/10)", weights: { technicalKnowledgeWeight: 40, problemSolvingWeight: 30, reasoningWeight: 20, communicationWeight: 10 } },
@@ -432,9 +481,9 @@ export function InterviewConfigurationTabs({
                       disabled={!aiEnabled || busy}
                       onClick={() => applyCriteriaPreset(preset.weights)}
                       className={cn(
-                        "rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer",
+                        "rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
                         isActivePreset
-                          ? "border-[var(--color-primary)] bg-[var(--color-primary-soft)] text-[var(--color-primary-hover)]"
+                          ? "border-[var(--color-primary)] bg-[var(--color-primary-subtle)] text-[var(--color-primary-hover)]"
                           : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
                       )}
                     >
@@ -443,7 +492,7 @@ export function InterviewConfigurationTabs({
                   );
                 })}
               </div>
-              <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+              <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
                 <input
                   type="checkbox"
                   className="size-3.5 accent-[var(--color-primary)] rounded cursor-pointer"
@@ -454,49 +503,32 @@ export function InterviewConfigurationTabs({
                 <span>Tự động cân bằng tổng 100%</span>
               </label>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {criteria.map(criterion => (
-                <div key={criterion.key} className="space-y-1">
-                  <Field
-                    label={t("recruiter.interviews.ai.configTabs.criterionPercentLabel", { label: criterion.label })}
-                    error={!assessmentValidation.success ? assessmentValidation.error.issues.find(issue => issue.path[0] === criterion.key)?.message : undefined}
-                  >
-                    <input
-                      className={assessmentInput}
-                      type="number"
-                      min={0}
-                      max={100}
-                      step={1}
-                      disabled={busy}
-                      value={Number.isNaN(Number(commConfig[criterion.key])) ? "" : Number(commConfig[criterion.key])}
-                      aria-invalid={!assessmentValidation.success && assessmentValidation.error.issues.some(issue => issue.path[0] === criterion.key)}
-                      onChange={event => updateCriterionWeight(criterion.key, event.target.valueAsNumber)}
-                    />
-                  </Field>
-                  <p className={assessmentMuted}>{criterion.description}</p>
-                </div>
-              ))}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <p role="status" className={totalWeight === 100 ? assessmentMuted : "text-xs font-semibold text-rose-600 dark:text-rose-400"}>
-                {t("recruiter.interviews.ai.configTabs.totalWeightLabel", { total: totalWeight })}
-                {totalWeight !== 100 && t("recruiter.interviews.ai.configTabs.totalWeightMustEqual")}
-              </p>
-              {totalWeight !== 100 && (
-                <button
-                  type="button"
-                  disabled={!aiEnabled || busy}
-                  onClick={rebalanceWeightsTo100}
-                  className="rounded-lg border border-[var(--color-primary)]/40 bg-[var(--color-primary-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--color-primary-hover)] hover:bg-[var(--color-primary)]/15 cursor-pointer"
+                <Field
+                  key={criterion.key}
+                  label={t("recruiter.interviews.ai.configTabs.criterionPercentLabel", { label: criterion.label })}
+                  hint={criterion.description}
+                  error={!assessmentValidation.success ? assessmentValidation.error.issues.find(issue => issue.path[0] === criterion.key)?.message : undefined}
                 >
-                  Cân bằng về 100%
-                </button>
-              )}
+                  <input
+                    className={cleanInput}
+                    type="number"
+                    min={0}
+                    max={100}
+                    step={1}
+                    disabled={busy}
+                    value={Number.isNaN(Number(commConfig[criterion.key])) ? "" : Number(commConfig[criterion.key])}
+                    aria-invalid={!assessmentValidation.success && assessmentValidation.error.issues.some(issue => issue.path[0] === criterion.key)}
+                    onChange={event => updateCriterionWeight(criterion.key, event.target.valueAsNumber)}
+                  />
+                </Field>
+              ))}
             </div>
             <Field label={t("recruiter.interviews.ai.configTabs.assessmentFocusLabel")} error={!assessmentValidation.success ? assessmentValidation.error.issues.find(issue => issue.path[0] === "assessmentFocus")?.message : undefined}>
               <textarea
-                className={cn(assessmentInput, "min-h-24 resize-y")}
-                rows={4}
+                className={cn(cleanInput, "min-h-20 resize-y")}
+                rows={3}
                 maxLength={2000}
                 disabled={busy}
                 value={String(commConfig.assessmentFocus ?? "")}
@@ -507,19 +539,16 @@ export function InterviewConfigurationTabs({
           </fieldset>
 
           <fieldset className={card}>
-            <legend className="px-1 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-              <Scale className="size-3.5 text-[var(--color-primary)]" />
-              <span>Bước 4 · Cơ chế Chấm điểm Hybrid (Vector RAG vs LLM)</span>
+            <legend className="px-1 text-sm font-semibold text-[#101828] dark:text-white">
+              Cơ chế chấm điểm Hybrid (Vector RAG &amp; LLM)
             </legend>
-            <div className="space-y-4 rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-950/40">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
-                <span className="inline-flex items-center gap-1.5 text-indigo-700 dark:text-indigo-400">
-                  <BrainCircuit className="size-4" />
-                  Đối soát Vector RAG: {vectorWeight}%
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium tabular-nums">
+                <span className="text-slate-700 dark:text-slate-300">
+                  Đối soát Vector RAG: <strong className="font-semibold text-slate-900 dark:text-white">{vectorWeight}%</strong>
                 </span>
-                <span className="text-slate-400">|</span>
-                <span className="text-emerald-700 dark:text-emerald-400">
-                  Đánh giá Định tính LLM: {llmWeight}%
+                <span className="text-slate-700 dark:text-slate-300">
+                  Đánh giá định tính LLM: <strong className="font-semibold text-slate-900 dark:text-white">{llmWeight}%</strong>
                 </span>
               </div>
 
@@ -538,7 +567,7 @@ export function InterviewConfigurationTabs({
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Tỷ trọng Vector RAG (%)">
                   <input
-                    className={assessmentInput}
+                    className={cleanInput}
                     type="number"
                     min={0}
                     max={100}
@@ -550,7 +579,7 @@ export function InterviewConfigurationTabs({
                 </Field>
                 <Field label="Tỷ trọng LLM (%)">
                   <input
-                    className={assessmentInput}
+                    className={cleanInput}
                     type="number"
                     min={0}
                     max={100}
@@ -562,8 +591,8 @@ export function InterviewConfigurationTabs({
                 </Field>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <span className="text-[11px] font-medium text-slate-500">Mức gợi ý nhanh:</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-medium text-slate-500">Mức gợi ý nhanh:</span>
                 {[
                   { label: "Chuẩn (40 / 60)", v: 40 },
                   { label: "Cân bằng (50 / 50)", v: 50 },
@@ -576,9 +605,9 @@ export function InterviewConfigurationTabs({
                     disabled={busy}
                     onClick={() => updateHybridWeights(preset.v)}
                     className={cn(
-                      "rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer",
+                      "rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
                       vectorWeight === preset.v
-                        ? "border-[var(--color-primary)] bg-[var(--color-primary-soft)] text-[var(--color-primary-hover)]"
+                        ? "border-[var(--color-primary)] bg-[var(--color-primary-subtle)] text-[var(--color-primary-hover)]"
                         : "border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
                     )}
                   >
@@ -588,16 +617,16 @@ export function InterviewConfigurationTabs({
               </div>
 
               {vectorWeight > 0 && (
-                <div className="space-y-2 rounded-xl border border-slate-200/80 bg-white/80 p-3 dark:border-slate-800 dark:bg-slate-900/60">
+                <div className="space-y-2.5 border-l-2 border-slate-200 pl-4 py-1 dark:border-slate-700">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
                       Ngưỡng tương đồng ngữ nghĩa (Cosine Similarity)
                     </span>
-                    <span className="rounded-md bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                    <span className="font-mono text-xs font-semibold text-slate-800 tabular-nums dark:text-slate-200">
                       {similarityThreshold.toFixed(2)}
                     </span>
                   </div>
-                  <div className="grid gap-2 sm:grid-cols-3">
+                  <div className="grid gap-2.5 sm:grid-cols-3">
                     {[
                       { value: 0.55, title: "Linh hoạt (0.55)", desc: "Phù hợp phỏng vấn giọng nói (STT), chấp nhận diễn đạt tự nhiên & từ đồng nghĩa." },
                       { value: 0.65, title: "Cân bằng (0.65)", desc: "Mức mặc định khuyến nghị cho đa số vị trí tuyển dụng." },
@@ -616,14 +645,14 @@ export function InterviewConfigurationTabs({
                             })
                           }
                           className={cn(
-                            "rounded-xl border p-2.5 text-left transition-colors cursor-pointer",
+                            "rounded-xl border p-3 text-left transition-colors cursor-pointer",
                             active
-                              ? "border-[var(--color-primary)] bg-[var(--color-primary-soft)]/60 text-[var(--color-on-surface)]"
+                              ? "border-[var(--color-primary)] bg-[var(--color-primary-subtle)] text-[var(--color-on-surface)]"
                               : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
                           )}
                         >
-                          <p className="text-xs font-bold">{opt.title}</p>
-                          <p className="mt-0.5 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                          <p className="text-xs font-semibold">{opt.title}</p>
+                          <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                             {opt.desc}
                           </p>
                         </button>
@@ -634,7 +663,7 @@ export function InterviewConfigurationTabs({
               )}
 
               {showNoRagDocsWarning && (
-                <div className="flex items-start gap-2.5 rounded-xl border border-amber-200/80 bg-amber-50/70 p-3 text-[11px] leading-relaxed text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+                <div className="flex items-start gap-2.5 rounded-lg border border-amber-200/80 bg-amber-50/70 p-3 text-xs leading-relaxed text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
                   <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
                   <div>
                     <p className="font-semibold">Job và Công ty hiện chưa có tài liệu RAG nội bộ nào ở trạng thái sẵn sàng.</p>
@@ -647,11 +676,11 @@ export function InterviewConfigurationTabs({
             </div>
           </fieldset>
 
-          <details className="group rounded-xl border-2 border-slate-300 bg-slate-50/40 p-4 shadow-2xs dark:border-slate-700 dark:bg-slate-900/40">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-              <span className="flex items-center gap-1.5">
-                <ShieldCheck className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>Thước đo Chấm điểm LLM (Score Anchors &amp; Quy tắc đánh giá)</span>
+          <details className="group rounded-2xl border border-slate-200/80 bg-slate-50/40 p-5 dark:border-slate-800 dark:bg-slate-900/40">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-slate-800 dark:text-slate-200">
+              <span className="flex items-center gap-2">
+                <ShieldCheck className="size-4 text-slate-500" />
+                <span>Thước đo chấm điểm LLM (Score Anchors &amp; Quy tắc đánh giá)</span>
               </span>
               <ChevronDown className="size-4 text-slate-400 transition-transform group-open:rotate-180" aria-hidden="true" />
             </summary>
@@ -764,7 +793,8 @@ function firstValidationMessage(errors: FieldErrors<ConfigValues>): string | und
   return undefined;
 }
 
-const card = "space-y-4 rounded-xl border-2 border-slate-300 bg-slate-50/40 p-5 shadow-2xs dark:border-slate-700 dark:bg-slate-900/40";
+const cleanInput = cn(assessmentInput, "!rounded-[8px]");
+const card = "space-y-4 rounded-2xl border border-slate-200/80 bg-slate-50/40 p-5 dark:border-slate-800 dark:bg-slate-900/40";
 
 function TabButton({ active, label, icon: Icon, onClick }: { active: boolean; label: string; icon: typeof Settings2; onClick: () => void }) {
   return (
@@ -786,10 +816,22 @@ function TabButton({ active, label, icon: Icon, onClick }: { active: boolean; la
   );
 }
 
-function Field({ label, error, children }: { label: string; error?: string; children: ReactNode }) {
+function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: ReactNode }) {
   return (
-    <label className="space-y-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
-      <span className="block">{label}</span>
+    <label className="block space-y-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
+      <span className="flex items-center gap-1.5">
+        <span>{label}</span>
+        {hint && (
+          <Tooltip content={hint} side="top">
+            <span
+              className="inline-flex cursor-help items-center text-slate-400 hover:text-slate-600 transition-colors"
+              onClick={(event) => event.preventDefault()}
+            >
+              <HelpCircle className="size-3.5" aria-hidden="true" />
+            </span>
+          </Tooltip>
+        )}
+      </span>
       {children}
       <FieldError message={error} />
     </label>

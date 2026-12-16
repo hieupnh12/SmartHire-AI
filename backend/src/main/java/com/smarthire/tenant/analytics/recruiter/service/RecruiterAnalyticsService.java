@@ -60,6 +60,9 @@ public class RecruiterAnalyticsService {
     private final SkillScoringService skillScoring;
     private final ObjectMapper objectMapper;
 
+    @Autowired(required = false)
+    private com.smarthire.tenant.workflow.service.RecruitmentWorkflowService workflow;
+
     @Autowired
     public RecruiterAnalyticsService(
             RecruiterAnalyticsRepository repository,
@@ -163,9 +166,10 @@ public class RecruiterAnalyticsService {
                 repository.findStageTransitions(userId, jobId, filter.from(), filter.to()),
                 Instant.now());
 
+        List<String> stageOrder = resolvePipelineOrder(jobId);
         long previous = 0;
         List<PipelineStage> stages = new ArrayList<>();
-        for (String code : PIPELINE_ORDER) {
+        for (String code : stageOrder) {
             long current = currentCounts.getOrDefault(code, 0L);
             long reached = Math.max(current, reachedCounts.getOrDefault(code, 0L));
             BigDecimal conversion = null;
@@ -198,7 +202,8 @@ public class RecruiterAnalyticsService {
                 .toList();
 
         Map<String, StageDropOff> dropMap = new LinkedHashMap<>();
-        for (String code : DROP_OFF_STAGES) {
+        for (String code : stageOrder) {
+            if ("HIRED".equals(code)) continue;
             dropMap.put(code, new StageDropOff(code, STAGE_LABELS.get(code), 0, 0, 0, 0));
         }
         for (Object[] row : repository.findStageDropOffs(userId, jobId, filter.from(), filter.to())) {
@@ -216,6 +221,21 @@ public class RecruiterAnalyticsService {
                 stages,
                 alerts,
                 List.copyOf(dropMap.values()));
+    }
+
+    private List<String> resolvePipelineOrder(Long jobId) {
+        if (jobId == null || workflow == null) {
+            return PIPELINE_ORDER;
+        }
+        Job job = jobs.findById(jobId).orElse(null);
+        if (job == null) {
+            return PIPELINE_ORDER;
+        }
+        List<String> dynamic = workflow.workflowSteps(job).stream()
+                .map(com.smarthire.tenant.job.dto.JobModels.WorkflowStepView::status)
+                .filter(STAGE_LABELS::containsKey)
+                .toList();
+        return dynamic.isEmpty() ? PIPELINE_ORDER : dynamic;
     }
 
     public PipelineCandidatesResponse pipelineCandidates(Filter filter, String stageCode, String mode) {

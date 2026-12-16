@@ -85,21 +85,21 @@ export function AssessmentCreationPage() {
         {/* Menu điều hướng dọc bên trái (Left Sidebar) - Di chuyển mượt mà đi theo màn hình khi cuộn */}
         <aside
           className={cn(
-            "w-full md:w-44 lg:w-48 shrink-0 transition-all duration-300",
+            "w-full md:w-52 lg:w-56 shrink-0",
             "md:sticky md:top-[128px] md:self-start md:max-h-[calc(100vh-9.5rem)] md:overflow-y-auto md:scrollbar-thin",
           )}
         >
           <div
             className={cn(
-              "space-y-2.5 rounded-2xl border bg-white p-2 transition-all duration-300 dark:bg-slate-900",
+              "space-y-3 rounded-2xl border bg-white p-3 transition-colors dark:bg-slate-900",
               isScrolled
-                ? "border-slate-300/90 shadow-md shadow-slate-200/60 dark:border-slate-700 dark:shadow-black/40"
-                : "border-slate-200/80 shadow-2xs dark:border-slate-800",
+                ? "border-slate-300/90 dark:border-slate-700"
+                : "border-slate-200/80 dark:border-slate-800",
             )}
           >
             {configNavGroups.map((group) => (
               <div key={group.groupTitleKey} className="space-y-1">
-                <div className="px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#667085] dark:text-slate-400">
+                <div className="px-2.5 py-1 text-xs font-medium text-slate-500 dark:text-slate-400">
                   {t(group.groupTitleKey)}
                 </div>
                 <div className="space-y-0.5">
@@ -112,21 +112,27 @@ export function AssessmentCreationPage() {
                         type="button"
                         onClick={() => setSection(item.id)}
                         className={cn(
-                          "w-full flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-left transition-all cursor-pointer group",
+                          "relative w-full flex items-center gap-2 rounded-xl px-2.5 py-2 text-left transition-[color,background-color,transform] duration-150 active:scale-[0.98] cursor-pointer group",
                           isActive
-                            ? "bg-[var(--color-primary-soft)] text-[var(--color-primary-hover)] font-semibold shadow-2xs"
+                            ? "bg-[var(--color-primary-soft)] text-[var(--color-primary-hover)] font-medium"
                             : "text-[#475467] hover:bg-slate-50 hover:text-[#101828] dark:text-slate-400 dark:hover:bg-slate-800/50 dark:hover:text-white",
                         )}
                       >
+                        {isActive && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-[var(--color-primary)] animate-nav-panel-left"
+                          />
+                        )}
                         <Icon
                           className={cn(
                             "size-4 shrink-0 transition-colors",
                             isActive
-                              ? "text-[var(--color-primary)]"
+                              ? "text-[var(--color-primary)] animate-nav-icon-pop"
                               : "text-[#667085] group-hover:text-slate-700 dark:text-slate-500 dark:group-hover:text-slate-300",
                           )}
                         />
-                        <span className="flex-1 text-[13px] font-medium leading-tight">{t(item.titleKey)}</span>
+                        <span className="flex-1 text-sm leading-tight">{t(item.titleKey)}</span>
                         {isActive && (
                           <ChevronRight className="size-3.5 shrink-0 text-[var(--color-primary)] self-center ml-auto" />
                         )}
@@ -142,7 +148,10 @@ export function AssessmentCreationPage() {
         {/* Khung nội dung chi tiết bên phải (Main Detail Panel) */}
         <main className="flex-1 min-w-0 w-full">
           {/* Cấu hình chung & Cấu hình bài tập */}
-          <div className={cn(activeSection !== "general" && activeSection !== "exercise" && "hidden")}>
+          <div
+            key={activeSection === "exercise" ? "exercise" : "general"}
+            className={cn(activeSection !== "general" && activeSection !== "exercise" ? "hidden" : "animate-nav-panel-right")}
+          >
             <JobAssessmentConfiguration
               activeSubTab={activeSection === "exercise" ? "exercise" : "general"}
               onSubTabChange={(tab) => setSection(tab)}
@@ -152,7 +161,7 @@ export function AssessmentCreationPage() {
 
           {/* Giao đề cho ứng viên */}
           {activeSection === "assign" && (
-            <div className="space-y-4">
+            <div className="space-y-4 animate-nav-panel-right">
               <AutomaticAssessmentCandidateAssigner />
             </div>
           )}

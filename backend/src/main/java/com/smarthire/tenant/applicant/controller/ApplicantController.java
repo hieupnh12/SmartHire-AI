@@ -142,10 +142,17 @@ public class ApplicantController {
     }
 
     @PostMapping("/applications/{id}/invite-ai-interview")
-    @Operation(summary = "Recruiter invites applicant to Round 3: AI Interview after Technical Assessment",
-            description = "Moves application from ASSESSMENT to INTERVIEW and sends AI interview invitation.")
+    @Operation(summary = "Recruiter invites applicant to AI Interview",
+            description = "Moves application to INTERVIEW (when prerequisites for this job are met) and sends AI interview invitation.")
     public ApiResponse<ApplicationDetail> inviteAiInterview(@PathVariable long id) {
         return ApiResponse.ok(applicants.inviteAiInterview(id));
+    }
+
+    @PostMapping("/applications/{id}/start-workflow")
+    @Operation(summary = "Start recruitment workflow from NEW when CV screening is skipped",
+            description = "Moves a NEW application to the first active stage configured for its job.")
+    public ApiResponse<ApplicationDetail> startWorkflow(@PathVariable long id) {
+        return ApiResponse.ok(applicants.startWorkflow(id));
     }
 
     @PostMapping("/applications/{id}/reject")

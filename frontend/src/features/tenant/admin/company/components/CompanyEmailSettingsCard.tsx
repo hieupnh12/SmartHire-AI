@@ -35,7 +35,7 @@ function createEmailSettingSchema(t: TranslateFn) {
 type EmailSettingFormData = z.infer<ReturnType<typeof createEmailSettingSchema>>;
 
 const inputClass =
-  "h-10 sm:h-11 w-full rounded-lg border border-[var(--color-border-default)] bg-surface-card px-3.5 text-sm text-[var(--color-text-primary)] outline-none transition-all duration-150 focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 placeholder:text-[var(--color-text-secondary)]/50";
+  "h-10 w-full !rounded-[8px] border border-[var(--color-border-default)] bg-surface-card px-3.5 text-sm text-[var(--color-text-primary)] outline-none transition-colors duration-150 focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15 placeholder:text-[var(--color-text-secondary)]/50";
 
 export function CompanyEmailSettingsCard() {
   const t = useT();
@@ -154,32 +154,32 @@ export function CompanyEmailSettingsCard() {
   const isConfigured = Boolean(mailSetting?.configured);
 
   return (
-    <Card id="email-settings" className="space-y-6 p-6">
+    <Card id="email-settings" className="space-y-4 p-5">
       {/* ──── Header & Status ──── */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-[var(--color-border-default)] pb-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <div className="grid size-9 place-items-center rounded-lg bg-brand-primary/10 text-brand-primary">
-              <Mail className="size-5" />
-            </div>
-            <h2 className="text-lg font-bold text-[var(--color-text-primary)]">
+      <div className="flex flex-col gap-3 border-b border-[var(--color-border-default)] pb-3.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-container-low)] text-brand-primary">
+            <Mail className="size-4" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-[var(--color-text-primary)]">
               {t("tenantAdmin.companyEmail.title")}
             </h2>
+            <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
+              {t("tenantAdmin.companyEmail.subtitle")}
+            </p>
           </div>
-          <p className="text-xs sm:text-sm text-[var(--color-text-secondary)]">
-            {t("tenantAdmin.companyEmail.subtitle")}
-          </p>
         </div>
 
-        <div>
+        <div className="shrink-0">
           {isConfigured ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-              <CheckCircle2 className="size-4" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
+              <CheckCircle2 className="size-3.5" aria-hidden="true" />
               {t("tenantAdmin.companyEmail.statusConnected", { email: mailSetting?.mailUsername ?? "" })}
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-600 dark:text-amber-400">
-              <AlertCircle className="size-4" />
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
+              <AlertCircle className="size-3.5" aria-hidden="true" />
               {t("tenantAdmin.companyEmail.statusNotConfigured")}
             </span>
           )}
@@ -188,9 +188,9 @@ export function CompanyEmailSettingsCard() {
 
       {/* ──── Warning Banner if not configured ──── */}
       {!isConfigured && (
-        <div className="flex items-start gap-3 rounded-lg border border-amber-500/20 bg-amber-500/5 p-4 text-xs sm:text-sm text-amber-700 dark:text-amber-300">
-          <AlertCircle className="size-5 shrink-0 text-amber-500 mt-0.5" />
-          <div className="space-y-1 leading-relaxed">
+        <div className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-amber-800">
+          <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden="true" />
+          <div className="space-y-0.5 leading-relaxed">
             <p className="font-semibold">{t("tenantAdmin.companyEmail.warningTitle")}</p>
             <p>
               {t("tenantAdmin.companyEmail.warningBodyPrefix")}
@@ -325,12 +325,12 @@ export function CompanyEmailSettingsCard() {
         )}
 
         {/* ──── Test Connection Section ──── */}
-        <div className="rounded-lg border border-[var(--color-border-default)] bg-surface-card p-4 space-y-3">
-          <div className="flex flex-col gap-1">
-            <span className="text-xs sm:text-sm font-semibold text-[var(--color-text-primary)]">
+        <div className="rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-container-low)]/50 p-3.5 space-y-2.5">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-xs font-semibold text-[var(--color-text-primary)]">
               {t("tenantAdmin.companyEmail.testTitle")}
             </span>
-            <p className="text-xs text-[var(--color-text-secondary)]">
+            <p className="text-[11px] text-[var(--color-text-secondary)]">
               {t("tenantAdmin.companyEmail.testDesc")}
             </p>
           </div>
@@ -341,14 +341,14 @@ export function CompanyEmailSettingsCard() {
               value={testRecipient}
               onChange={(e) => setTestRecipient(e.target.value)}
               placeholder={t("tenantAdmin.companyEmail.testRecipientPlaceholder")}
-              className={`${inputClass} sm:max-w-md`}
+              className={`${inputClass} flex-1`}
             />
             <Button
               type="button"
               variant="secondary"
               onClick={handleTestConnection}
               disabled={testMutation.isPending || saveMutation.isPending}
-              className="gap-2 shrink-0"
+              className="gap-2 shrink-0 whitespace-nowrap !rounded-[8px]"
             >
               {testMutation.isPending ? (
                 <>
@@ -366,11 +366,11 @@ export function CompanyEmailSettingsCard() {
         </div>
 
         {/* ──── Submit Action ──── */}
-        <div className="flex justify-end pt-2">
+        <div className="flex justify-end border-t border-[var(--color-border-default)] pt-3.5">
           <Button
             type="submit"
             disabled={saveMutation.isPending || testMutation.isPending}
-            className="min-w-[140px] gap-2"
+            className="min-w-[140px] gap-2 !rounded-[8px]"
           >
             {saveMutation.isPending ? (
               <>

@@ -2,13 +2,21 @@ package com.smarthire.tenant.job;
 
 import com.smarthire.common.exception.BusinessException;
 import com.smarthire.domain.enums.JobStatus;
+import com.smarthire.domain.enums.RecruitmentStageCode;
 import com.smarthire.domain.tenant.entity.Job;
+import com.smarthire.domain.tenant.entity.JobSkill;
+import com.smarthire.domain.tenant.entity.RecruitmentStage;
 import com.smarthire.domain.tenant.entity.User;
 import com.smarthire.domain.tenant.repository.ApplicationRepository;
 import com.smarthire.domain.tenant.repository.JobRepository;
 import com.smarthire.domain.tenant.repository.JobSkillRepository;
 import com.smarthire.domain.tenant.repository.JobScreeningConfigRepository;
+import com.smarthire.domain.tenant.repository.JobTestRepository;
 import com.smarthire.domain.tenant.repository.RecruitmentStageRepository;
+import com.smarthire.tenant.job.dto.JobModels.StageItem;
+import com.smarthire.tenant.job.dto.JobModels.StagesRequest;
+import com.smarthire.tenant.workflow.service.StageCatalogRules;
+import java.time.Instant;
 import com.smarthire.tenant.company.service.CompanyDirectoryService;
 import com.smarthire.tenant.cv.service.CvAccess;
 import com.smarthire.tenant.cv.service.CvSkillAnalysisService;
@@ -68,6 +76,8 @@ class JobServiceTest {
     org.springframework.amqp.rabbit.core.RabbitTemplate rabbitTemplate;
     @Mock
     com.smarthire.tenant.applicant.service.ApplicationClosureService closures;
+    @Mock
+    JobTestRepository jobTests;
 
     JobService service;
     User recruiter;
@@ -77,6 +87,7 @@ class JobServiceTest {
     void setUp() {
         service = new JobService(jobs, jobSkills, stages, applications, access, jobAccess, taxonomy, new JobMapper(),
                 assignments, screening, screeningConfigs, closeScreening, companyDirectory, rabbitTemplate, closures);
+        service.setJobTests(jobTests);
         recruiter = new User();
         recruiter.setId(10L);
         recruiter.setEmail("recruiter@se36.local");
@@ -194,5 +205,67 @@ class JobServiceTest {
                     assertThat(be.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
                     assertThat(be.getCode()).isEqualTo("INVALID_JOB_SCOPE");
                 });
+    }
+
+    @Test
+    void replaceStagesRejectsOnceJobWasPublishedEvenIfDraft() {
+        draft.setPublishedAt(Instant.now());
+        when(jobs.findWithOwnerById(8L)).thenReturn(Optional.of(draft));
+
+        assertThatThrownBy(() -> service.replaceStages(8L, new StagesRequest(StageCatalogRules.defaultCatalog())))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(be.getCode()).isEqualTo("JOB_STAGES_LOCKED");
+                });
+    }
+
+    @Test
+    void publishBlocksWhenAssessmentStageActiveWithoutConfig() {
+        when(jobs.findWithOwnerById(8L)).thenReturn(Optional.of(draft));
+        when(jobSkills.findByJob_IdOrderByIdAsc(8L)).thenReturn(List.of(new JobSkill()));
+        when(stages.findByJob_IdOrderBySortOrderAsc(8L)).thenReturn(stageRows(true, true));
+        when(jobTests.findByJob_IdOrderByIdDesc(8L)).thenReturn(List.of());
+
+        assertThatThrownBy(() -> service.publish(8L))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+                    assertThat(be.getCode()).isEqualTo("ASSESSMENT_NOT_CONFIGURED");
+                });
+    }
+
+    @Test
+    void publishSucceedsWhenAssessmentDisabledAndLocksWorkflowAfterPublish() {
+        when(jobs.findWithOwnerById(8L)).thenReturn(Optional.of(draft));
+        when(jobSkills.findByJob_IdOrderByIdAsc(8L)).thenReturn(List.of(new JobSkill()));
+        when(stages.findByJob_IdOrderBySortOrderAsc(8L)).thenReturn(stageRows(false, true));
+        when(jobSkills.findViewRowsByJobId(8L)).thenReturn(List.<Object[]>of(new Object[] {1L, "Java", "backend", true, java.math.BigDecimal.ONE, null}));
+        when(screeningConfigs.findById(8L)).thenReturn(Optional.empty());
+
+        var detail = service.publish(8L);
+
+        assertThat(detail.status()).isEqualTo("PUBLISHED");
+        assertThat(detail.canEditRecruitmentWorkflow()).isFalse();
+        assertThat(detail.workflowLockReason()).isEqualTo("JOB_PUBLISHED");
+        assertThat(detail.publishReadiness().hasBlockers()).isFalse();
+        assertThat(detail.publishReadiness().hasWarnings()).isTrue();
+    }
+
+    private List<RecruitmentStage> stageRows(boolean assessmentActive, boolean interviewActive) {
+        return StageCatalogRules.defaultCatalog().stream().map(item -> {
+            RecruitmentStage row = new RecruitmentStage();
+            row.setId((long) item.sortOrder());
+            row.setJob(draft);
+            row.setStageCode(item.stageCode());
+            row.setSortOrder(item.sortOrder());
+            boolean active = item.active();
+            if (RecruitmentStageCode.ASSESSMENT.name().equals(item.stageCode())) active = assessmentActive;
+            if (RecruitmentStageCode.INTERVIEW.name().equals(item.stageCode())) active = interviewActive;
+            row.setActive(active);
+            return row;
+        }).toList();
     }
 }

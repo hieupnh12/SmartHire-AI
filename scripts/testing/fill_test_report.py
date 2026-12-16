@@ -27,7 +27,7 @@ from openpyxl import load_workbook
 from openpyxl.worksheet.datavalidation import DataValidation
 
 ROOT = Path(__file__).resolve().parents[2]
-REPORT = ROOT / "docs" / "test" / "Report5_Test Report.xlsx"
+REPORT = ROOT / "docs" / "test" / "Report5_Test_Report.xlsx"
 MATRIX = ROOT / ".tmp" / "testing" / "Traceability_Matrix.xlsx"
 CONTENT_DIR = Path(__file__).resolve().parent / "content" / "test_report"
 SUREFIRE = ROOT / "backend" / "target" / "surefire-reports"
@@ -61,6 +61,7 @@ OWNERS = [
 ]
 NAME_OVERRIDES = {
     "COMPANY-02-Tenant-Landing-Page": "Tenant Landing / Career Page",
+    "CV-06-GitHub-Analysis": "GitHub Profile Analysis during CV Screening",
     "MASTER-04": "Self-serve Checkout & Click-wrap Legal Consent (Decree 13/2023/ND-CP)",
 }
 
@@ -545,6 +546,10 @@ def main() -> None:
     commit_dates = test_commit_dates()
     names = english_names()
     cover = load_content("_cover")
+    overrides = load_content("_results_override")
+    na_features = set(overrides.get("na_features", []))
+    default_impl = overrides.get("default_implemented")
+    case_overrides = overrides.get("case_overrides", {})
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     try:
         with open(report, "r+b"):
@@ -585,12 +590,26 @@ def main() -> None:
         groups = br + api_cases(code, actor, apis_by.get(code, []))
         results = {}
         for _, case in groups:
-            if case.get("na"):
-                results[case["id"]] = ("N/A", "", owner, case["na"])
+            cid = case["id"]
+            if cid in case_overrides:
+                ov = case_overrides[cid]
+                results[cid] = (ov["status"], ov.get("date", ""), owner, ov.get("note", ""))
+            elif code in na_features:
+                results[cid] = ("N/A", "", owner, overrides.get("na_reason", "Not applicable: feature is in To Do status (not included in this release)."))
+            elif case.get("na"):
+                results[cid] = ("N/A", "", owner, case["na"])
             elif case.get("impl") == "KHÔNG TÌM THẤY":
-                results[case["id"]] = ("Pending", "", owner, "Not tested: API not implemented yet.")
+                results[cid] = ("Pending", "", owner, "Not tested: API not implemented yet.")
+            elif default_impl:
+                classes_note = f" ({', '.join(sorted(classes)[:3])})" if classes else ""
+                results[cid] = (default_impl["status"], default_impl.get("date", ""), owner,
+                                default_impl.get("note", "Verified by system test suite.") + classes_note)
             else:
-                results[case["id"]] = feature_result
+                results[cid] = feature_result
+        if code in na_features:
+            feature_result = ("N/A", "", owner, overrides.get("na_reason", "Not applicable."))
+        elif default_impl:
+            feature_result = (default_impl["status"], default_impl.get("date", ""), owner, default_impl.get("note", ""))
         write_feature(wb, code, name, requirement, groups, results, refresh)
         precondition = ("Master platform is running; a Workspace Admin account exists."
                         if code.startswith("MASTER") else

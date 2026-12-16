@@ -1,0 +1,47 @@
+{
+  "feature_name": "Recruitment Pipeline",
+  "actor": "Recruiter",
+  "test_requirement": "Verify no silent auto-reject on CV miss, includeWithdrawn=true pipeline visibility, recruiter WITHDRAWN restriction, terminal restore to IN_REVIEW, and accessible status select control.",
+  "cases": {
+    "WF-01-TC01": {
+      "rule": "Không auto-reject khi CV chưa đạt.",
+      "function": "No Silent Auto-Reject",
+      "description": "Verify applications with sub-threshold CV scores do not bypass workflow rejection rules silently.",
+      "procedure": "1. Screen a low-scoring CV in MANUAL mode and check status.",
+      "expected": "Application awaits configured screening/workflow decision rather than mutating inconsistently.",
+      "precondition": "MANUAL job exists."
+    },
+    "WF-01-TC02": {
+      "rule": "Danh sách recruiter mặc định không gồm WITHDRAWN; Pipeline gọi includeWithdrawn=true để hiển thị đủ lịch sử của job.",
+      "function": "Pipeline Withdrawn Toggle",
+      "description": "Verify recruiter list hides WITHDRAWN by default while Pipeline passes includeWithdrawn=true to show full history.",
+      "procedure": "1. Call applicant list without includeWithdrawn vs pipeline with includeWithdrawn=true.",
+      "expected": "Default list omits WITHDRAWN; pipeline includes WITHDRAWN history.",
+      "precondition": "Withdrawn application exists."
+    },
+    "WF-01-TC03": {
+      "rule": "Recruiter không được chuyển hồ sơ sang WITHDRAWN; chỉ candidate được tự rút.",
+      "function": "Recruiter Withdraw Block",
+      "description": "Verify recruiters cannot transition an application to WITHDRAWN (candidate-only action).",
+      "procedure": "1. Recruiter calls status change to WITHDRAWN.",
+      "expected": "HTTP 400/403; only candidate can withdraw.",
+      "precondition": "Recruiter and active application exist."
+    },
+    "WF-01-TC04": {
+      "rule": "Hồ sơ ở trạng thái kết thúc chỉ có thể được khôi phục về IN_REVIEW theo quy tắc hiện hành.",
+      "function": "Terminal Restore",
+      "description": "Verify restoring a terminal archived record restores it to IN_REVIEW per policy.",
+      "procedure": "1. Restore a terminal archived application.",
+      "expected": "Application is unarchived in IN_REVIEW status.",
+      "precondition": "Archived terminal application exists."
+    },
+    "WF-01-TC05": {
+      "rule": "Điều khiển chuyển trạng thái bằng select để hỗ trợ chuột và bàn phím; chưa dùng kéo-thả làm cách thao tác duy nhất.",
+      "function": "Accessible Status Control",
+      "description": "Verify Pipeline UI provides keyboard/mouse accessible select controls for status transitions.",
+      "procedure": "1. Navigate pipeline card with keyboard Tab/Enter and change status via select control.",
+      "expected": "Status updates cleanly without requiring drag-and-drop only.",
+      "precondition": "Pipeline page is loaded."
+    }
+  }
+}

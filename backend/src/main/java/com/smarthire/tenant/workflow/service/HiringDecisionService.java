@@ -50,6 +50,8 @@ public class HiringDecisionService {
     private com.smarthire.tenant.notification.email.TenantEmailRenderer emailRenderer;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.smarthire.multitenancy.service.TenantPublicUrlService publicUrls;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private RecruitmentWorkflowService workflow;
 
     public HiringDecisionService(ApplicationRepository applications, HiringDecisionRepository decisions,
             UserRepository users, ApplicantService applicants, CvAccess access, NotificationRepository notifications,
@@ -79,8 +81,11 @@ public class HiringDecisionService {
         }
         switch (type) {
             case HIRE -> {
-                if (!HIRE_FROM.contains(application.getStatus())) {
-                    throw new BusinessException("Candidate must reach the human interview round before an offer",
+                boolean allowed = workflow != null
+                        ? workflow.canExtendOffer(application)
+                        : HIRE_FROM.contains(application.getStatus());
+                if (!allowed) {
+                    throw new BusinessException("Ứng viên cần hoàn thành các vòng đánh giá trước khi gửi Offer",
                             HttpStatus.CONFLICT, "DECISION_NOT_ALLOWED");
                 }
                 if (application.getStatus() != ApplicationStatus.OFFER) {

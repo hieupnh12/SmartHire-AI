@@ -1,3 +1,5 @@
+import type { WorkflowStepView } from "./job";
+
 export type ApplicationStatus =
   | "NEW"
   | "IN_REVIEW"
@@ -42,6 +44,7 @@ export type ApplicationSummary = {
   jobEmploymentType: string | null;
   /** Server rule: only before the CV round has a pass/fail outcome. */
   withdrawable: boolean;
+  workflowSteps?: WorkflowStepView[];
 };
 
 export type CvRef = {
@@ -75,6 +78,7 @@ export type ApplicationDetail = ApplicationSummary & {
   cvScreeningStatus?: "PENDING" | "PASSED" | "FAILED" | null;
   screeningMode?: "AUTO" | "MANUAL" | null;
   withdrawReason?: string | null;
+  canOffer?: boolean;
 };
 
 export type CvEvaluationView = {

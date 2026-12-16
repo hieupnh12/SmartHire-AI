@@ -1,0 +1,71 @@
+{
+  "feature_name": "AI Interview Scoring",
+  "actor": "System",
+  "test_requirement": "Verify pass threshold evaluation, 70/30 Technical Knowledge Q&A + Mini Assessment weighting, verbatim evidence verification, rubric_json secrecy, multi-attempt latest score retention, invalid AI output recovery, assessment stage gate, and system-managed scoring lock.",
+  "cases": {
+    "INT-04-TC01": {
+      "rule": "Ví dụ: ngưỡng 70, điểm 78 → PASSED.",
+      "function": "Threshold Decision",
+      "description": "Verify interview with score 78 against passing threshold 70 transitions to PASSED.",
+      "procedure": "1. Complete and score an AI interview achieving 78 with job threshold 70.",
+      "expected": "Interview status becomes PASSED.",
+      "precondition": "Job threshold is 70."
+    },
+    "INT-04-TC02": {
+      "rule": "Ví dụ Technical Knowledge: hỏi–đáp 80, Mini Assessment 100, tỷ lệ 70/30 → 80 × 0,7 + 100 × 0,3 = 86.",
+      "function": "70/30 Technical Weighting",
+      "description": "Verify Technical Knowledge combines Q&A (70%) and Mini Assessment (30%) accurately (80*0.7 + 100*0.3 = 86).",
+      "procedure": "1. Score a Technical Knowledge process with Q&A=80 and Mini Assessment=100.",
+      "expected": "Process score equals 86.00.",
+      "precondition": "Technical Knowledge V2 session exists."
+    },
+    "INT-04-TC03": {
+      "rule": "Ví dụ đáp án mẫu 3 ý: ý 1 được 90 có trích dẫn đúng, ý 2 AI cho 80 nhưng trích dẫn không có trong câu trả lời, ý 3 bị bỏ sót → (90 + 0 + 0) / 3 = 30.",
+      "function": "Verbatim Citation Guard",
+      "description": "Verify rubric point scoring drops non-verbatim fabricated AI quotes to 0 ((90+0+0)/3 = 30).",
+      "procedure": "1. Mock AI returning 3 rubric scores where item 2 quote is absent from candidate answer and item 3 is missed.",
+      "expected": "Item 2 is zeroed out; total score computes as 30.",
+      "precondition": "Rubric-based question exists."
+    },
+    "INT-04-TC04": {
+      "rule": "Đáp án mẫu chỉ nằm ở backend (rubric_json), không trả cho candidate.",
+      "function": "Rubric Privacy",
+      "description": "Verify ideal answers in rubric_json remain on backend and are never exposed to candidates.",
+      "procedure": "1. Inspect candidate interview GET/result responses.",
+      "expected": "rubric_json ideal answers are never serialized in candidate payloads.",
+      "precondition": "Scored interview exists."
+    },
+    "INT-04-TC05": {
+      "rule": "Kết quả dùng lần hoàn thành gần nhất; các lần trước vẫn được giữ để xem lịch sử.",
+      "function": "Attempt History",
+      "description": "Verify latest completed attempt supplies active result while previous attempts remain queryable in history.",
+      "procedure": "1. Complete attempt 1 (FAILED) and attempt 2 (PASSED).\n2. Fetch attempt history.",
+      "expected": "Current outcome reflects attempt 2 while attempt 1 stays preserved in history.",
+      "precondition": "Multiple attempts exist."
+    },
+    "INT-04-TC06": {
+      "rule": "Kết quả AI không hợp lệ (thiếu câu, điểm ngoài 0–100, văn bản rỗng) → phiên ERROR, không lưu điểm nào; recruiter retry bằng POST /api/v1/ai-interviews/{id}/score trên cùng phiên.",
+      "function": "Invalid Score Recovery",
+      "description": "Verify out-of-range scores, missing questions, or blank feedback transition session to ERROR without saving partial scores and allow POST .../score retry.",
+      "procedure": "1. Return invalid score=120 from AI.\n2. Call POST /api/v1/ai-interviews/{id}/score with valid mock AI.",
+      "expected": "Step 1 marks ERROR without saving scores.\nStep 2 retries on the same session and completes scoring.",
+      "precondition": "Completed un-scored interview exists."
+    },
+    "INT-04-TC07": {
+      "rule": "Assessment chỉ bắt đầu được khi phiên AI Interview PASSED và application ở ASSESSMENT (SubmissionService); không cần tạo assignment riêng.",
+      "function": "Assessment Stage Gate",
+      "description": "Verify candidate can start official Assessment only when AI Interview PASSED and application status is ASSESSMENT.",
+      "procedure": "1. Attempt to start official assessment before AI Interview passes or while application != ASSESSMENT.",
+      "expected": "Blocked until AI Interview is PASSED and application enters ASSESSMENT.",
+      "precondition": "Job has AI Interview and Assessment stages."
+    },
+    "INT-04-TC08": {
+      "rule": "Điểm/feedback do hệ thống tính, recruiter không sửa tay (AI_FEEDBACK_SYSTEM_MANAGED).",
+      "function": "System-Managed Lock",
+      "description": "Verify recruiter cannot manually override AI-computed interview scores/feedback (AI_FEEDBACK_SYSTEM_MANAGED).",
+      "procedure": "1. Attempt manual score/feedback override on AI interview.",
+      "expected": "Rejected with AI_FEEDBACK_SYSTEM_MANAGED.",
+      "precondition": "Scored AI interview exists."
+    }
+  }
+}

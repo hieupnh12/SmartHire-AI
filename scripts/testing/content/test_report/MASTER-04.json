@@ -1,0 +1,31 @@
+{
+  "feature_name": "Self-serve Checkout & Click-wrap Legal Consent (Decree 13/2023/ND-CP)",
+  "actor": "Guest / Tenant Admin",
+  "test_requirement": "Verify mandatory click-wrap acceptance of Terms of Service and Privacy Policy 2025, append-only consent audit logs, and server-side IP/timestamp recording.",
+  "cases": {
+    "MASTER-04-TC01": {
+      "rule": "Không cho phép gửi đơn hàng nếu khách hàng chưa tích chọn đồng ý cả hai văn bản TERMS_OF_SERVICE và PRIVACY_POLICY_2025 (các bản ghi lịch sử trước 2026-11-11 có thể mang PRIVACY_POLICY_ND13).",
+      "function": "Legal Consent",
+      "description": "Verify checkout rejects orders unless both TERMS_OF_SERVICE and PRIVACY_POLICY_2025 are accepted.",
+      "procedure": "1. Submit POST /api/v1/public/checkout with only TERMS_OF_SERVICE accepted.\n2. Submit with both TERMS_OF_SERVICE and PRIVACY_POLICY_2025 accepted.",
+      "expected": "Step 1: HTTP 400 validation error.\nStep 2: Order and consent logs are created.",
+      "precondition": "Public checkout endpoint and an active plan exist."
+    },
+    "MASTER-04-TC02": {
+      "rule": "Bảng master_consent_logs là nhật ký kiểm toán bất biến (Append-only): chỉ ghi thêm, không sửa, không xoá. Khoá ngoại fk_mcl_tenant và fk_mcl_invoice sử dụng ON DELETE SET NULL để đảm bảo bằng chứng pháp lý vẫn được lưu giữ ngay cả khi Tenant bị xoá sau này.",
+      "function": "Audit Log Integrity",
+      "description": "Verify master_consent_logs is append-only and preserves consent evidence if tenant/invoice is later deleted.",
+      "procedure": "1. Complete a checkout to write master_consent_logs.\n2. Soft-delete or release the temporary tenant and query master_consent_logs.",
+      "expected": "No update/delete API exists for consent logs; fk_mcl_tenant/fk_mcl_invoice preserve the audit row with ON DELETE SET NULL.",
+      "precondition": "A checkout consent record exists in Master DB."
+    },
+    "MASTER-04-TC03": {
+      "rule": "Địa chỉ IP và thời điểm đồng thuận (created_at, terms_accepted_at) luôn do Backend ghi nhận từ môi trường Server, không tin cậy timestamp gửi từ phía Client.",
+      "function": "Server-side Evidence",
+      "description": "Verify client IP and acceptance timestamps are captured server-side regardless of client-supplied values.",
+      "procedure": "1. Submit checkout payload with forged client timestamp fields.\n2. Inspect master_consent_logs.created_at, terms_accepted_at, and ip_address.",
+      "expected": "Backend records server UTC timestamp and request remote/forwarded IP, ignoring any client-supplied timestamp.",
+      "precondition": "Public checkout endpoint is accessible."
+    }
+  }
+}
