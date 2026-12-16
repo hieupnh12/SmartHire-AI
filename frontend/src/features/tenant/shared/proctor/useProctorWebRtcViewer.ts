@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { aiInterviewApi } from "@/api/tenant/aiInterviewApi";
+import { assessmentApi } from "@/api/tenant/assessmentApi";
 import { PROCTOR_ICE_CONFIG } from "./proctorIceConfig";
 
 export type ProctorViewerStatus = "waiting" | "connecting" | "connected" | "disconnected" | "error";
 
-export function useProctorWebRtcViewer(interviewId: number, enabled: boolean) {
+export function useProctorWebRtcViewer(
+  entityId: number,
+  enabled: boolean,
+  mode: "ai-interview" | "assessment" = "ai-interview",
+) {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [status, setStatus] = useState<ProctorViewerStatus>("waiting");
   const [error, setError] = useState<string | null>(null);
@@ -13,7 +18,7 @@ export function useProctorWebRtcViewer(interviewId: number, enabled: boolean) {
   const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
-    if (!enabled || !interviewId) {
+    if (!enabled || !entityId) {
       setStream(null);
       setStatus("disconnected");
       return;
@@ -22,8 +27,12 @@ export function useProctorWebRtcViewer(interviewId: number, enabled: boolean) {
     let cancelled = false;
     let reconnectTimer: number | undefined;
     let pingTimer: number | undefined;
+    let pendingIce: RTCIceCandidateInit[] = [];
+    let remoteDescSet = false;
 
     const cleanupPeer = () => {
+      pendingIce = [];
+      remoteDescSet = false;
       if (pcRef.current) {
         pcRef.current.close();
         pcRef.current = null;
@@ -31,11 +40,26 @@ export function useProctorWebRtcViewer(interviewId: number, enabled: boolean) {
       setStream(null);
     };
 
+    const flushIce = async (pc: RTCPeerConnection) => {
+      const queued = pendingIce;
+      pendingIce = [];
+      for (const candidate of queued) {
+        try {
+          await pc.addIceCandidate(new RTCIceCandidate(candidate));
+        } catch {
+          // Ignore stale ICE
+        }
+      }
+    };
+
     const connect = async () => {
       if (cancelled) return;
       try {
         setError(null);
-        const { token } = await aiInterviewApi.proctorViewerToken(interviewId);
+        const { token } =
+          mode === "assessment"
+            ? await assessmentApi.proctorViewerToken(entityId)
+            : await aiInterviewApi.proctorViewerToken(entityId);
         if (cancelled) return;
 
         const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -84,6 +108,15 @@ export function useProctorWebRtcViewer(interviewId: number, enabled: boolean) {
               if (remoteStream) {
                 setStream(remoteStream);
                 setStatus("connected");
+              } else if (trackEvent.track) {
+                setStream((prev) => {
+                  const next = prev ? new MediaStream(prev.getTracks()) : new MediaStream();
+                  if (!next.getTracks().some((t) => t.id === trackEvent.track.id)) {
+                    next.addTrack(trackEvent.track);
+                  }
+                  return next;
+                });
+                setStatus("connected");
               }
             };
 
@@ -97,12 +130,16 @@ export function useProctorWebRtcViewer(interviewId: number, enabled: boolean) {
               if (cancelled) return;
               if (pc.connectionState === "connected") {
                 setStatus("connected");
-              } else if (pc.connectionState === "failed" || pc.connectionState === "disconnected") {
+              } else if (pc.connectionState === "failed" || pc.connectionState === "closed") {
                 setStatus("waiting");
+              } else if (pc.connectionState === "disconnected") {
+                setStatus("connecting");
               }
             };
 
             await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+            remoteDescSet = true;
+            await flushIce(pc);
             const answer = await pc.createAnswer();
             await pc.setLocalDescription(answer);
             if (ws.readyState === WebSocket.OPEN) {
@@ -112,6 +149,10 @@ export function useProctorWebRtcViewer(interviewId: number, enabled: boolean) {
           }
 
           if (msg.type === "ice-candidate" && msg.candidate && pcRef.current) {
+            if (!remoteDescSet) {
+              pendingIce.push(msg.candidate);
+              return;
+            }
             try {
               await pcRef.current.addIceCandidate(new RTCIceCandidate(msg.candidate));
             } catch {
@@ -155,7 +196,7 @@ export function useProctorWebRtcViewer(interviewId: number, enabled: boolean) {
       }
       cleanupPeer();
     };
-  }, [interviewId, enabled]);
+  }, [entityId, enabled, mode]);
 
   const sendNote = useCallback((message: string): boolean => {
     const trimmed = message.trim();

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
 import {
+  AlertCircle,
   AlertTriangle,
   ArrowLeft,
   Bot,
@@ -505,6 +506,17 @@ export function AiInterviewDetailPage() {
         <div className="min-w-0 space-y-5">
           {activeSection === "overview" && (
             <div className="space-y-5">
+              {interview.proctorTerminated && (
+                <div className="rounded-2xl border border-rose-300 bg-rose-50 p-4 text-rose-900 shadow-2xs">
+                  <div className="flex items-center gap-2 text-sm font-bold">
+                    <AlertCircle className="size-5 shrink-0 text-rose-600" aria-hidden="true" />
+                    <span>Phiên phỏng vấn đã bị chấm dứt do vi phạm quy chế giám sát (Anti-Cheating)</span>
+                  </div>
+                  <p className="mt-1.5 text-xs leading-relaxed text-rose-800">
+                    Lý do: <strong>{interview.proctorTerminationReason || interview.errorMessage || "Ứng viên vi phạm quy chế giám sát hoặc bị Giám sát viên chấm dứt"}</strong>. Chi tiết các sự kiện vi phạm được ghi nhận ở mục Nhật ký phiên.
+                  </p>
+                </div>
+              )}
               {interview.screenRecordingUrl && (
                 <ScreenRecordingPlayer
                   url={interview.screenRecordingUrl}

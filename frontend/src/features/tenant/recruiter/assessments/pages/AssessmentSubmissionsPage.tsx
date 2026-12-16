@@ -1,5 +1,5 @@
 import { AssessmentJobReportPanel } from "../components/AssessmentJobReportPanel";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -15,6 +15,7 @@ import {
   RefreshCw,
   Rows3,
   Search,
+  Send,
   ShieldAlert,
   SlidersHorizontal,
   Users,
@@ -26,6 +27,7 @@ import type { SubmissionStatus, SubmissionSummary } from "@/api/types/assessment
 import { AssessmentError } from "@/components/ux/assessmentUi";
 import { AssessmentSubNav } from "../components/AssessmentSubNav";
 import { TableSkeleton } from "@/components/ux/Skeleton";
+import { useProctorWebRtcViewer } from "@/features/tenant/shared/proctor/useProctorWebRtcViewer";
 import { formatDate as fmtLocaleDate, formatDateTime as fmtLocaleDateTime, formatTime as fmtLocaleTime, useLocale, useT, type Locale, type TranslateFn } from "@/i18n";
 import { getApiErrorMessage } from "@/lib/axios";
 import { queryKeys } from "@/lib/query-keys";
@@ -183,6 +185,7 @@ export function AssessmentSubmissionsPage() {
   const [pageSize, setPageSize] = useState(requestedSize);
   const [jumpVal, setJumpVal] = useState("");
   const [isTableTransitioning, setIsTableTransitioning] = useState(false);
+  const [watchingSubmissionId, setWatchingSubmissionId] = useState<number | null>(null);
 
   useEffect(() => {
     const p = Math.max(1, parseInt(params.get("page") || "1", 10) || 1);
@@ -204,6 +207,10 @@ export function AssessmentSubmissionsPage() {
     refetchInterval: REFRESH_MS,
   });
   const items = submissions.data ?? [];
+  const watchingRow = useMemo(
+    () => (watchingSubmissionId != null ? items.find((item) => item.id === watchingSubmissionId) ?? null : null),
+    [items, watchingSubmissionId],
+  );
 
   const reportQuery = useQuery({
     queryKey: [...queryKeys.assessments.all(), "job-report", job.id],
@@ -564,6 +571,7 @@ export function AssessmentSubmissionsPage() {
                       density={density}
                       onPrefetch={() => prefetchSubmission(row.id)}
                       onReview={() => navigate(`/recruiter/jobs/${job.id}/assessments/submissions/${row.id}`)}
+                      onWatchCamera={(id) => setWatchingSubmissionId(id)}
                       onApproveProctor={handleApproveProctor}
                       onTerminateProctor={handleTerminateProctor}
                     />
@@ -747,6 +755,15 @@ export function AssessmentSubmissionsPage() {
           </>
         )}
       </div>
+
+      {watchingRow && (
+        <AssessmentProctorCameraModal
+          row={watchingRow}
+          onClose={() => setWatchingSubmissionId(null)}
+          onApproveProctor={handleApproveProctor}
+          onTerminateProctor={handleTerminateProctor}
+        />
+      )}
     </section>
   );
 }
@@ -758,6 +775,7 @@ function SubmissionRow({
   density,
   onPrefetch,
   onReview,
+  onWatchCamera,
   onApproveProctor,
   onTerminateProctor,
 }: {
@@ -767,6 +785,7 @@ function SubmissionRow({
   density: "compact" | "normal";
   onPrefetch?: () => void;
   onReview: () => void;
+  onWatchCamera?: (id: number) => void;
   onApproveProctor?: (id: number) => void;
   onTerminateProctor?: (id: number) => void;
 }) {
@@ -1036,18 +1055,14 @@ function SubmissionRow({
         {(row.strictProctorEnabled || row.proctorCandidateReady || row.proctorApproved) &&
           !row.submittedAt &&
           row.status !== "EXPIRED" && (
-            <a
-              href={
-                row.proctorMeetUrl ||
-                `https://meet.jit.si/smarthire-proctor-test-${row.testId}#config.prejoinPageEnabled=false&config.disableDeepLinking=true`
-              }
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-1.5 text-xs font-semibold hover:bg-indigo-100 transition-all cursor-pointer mr-1.5"
-              title="Mở phòng Meet giám sát góc máy 45° của ứng viên"
+            <button
+              type="button"
+              onClick={() => onWatchCamera?.(row.id)}
+              className="inline-flex items-center gap-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-1.5 text-xs font-semibold hover:bg-indigo-100 active:scale-95 transition-all cursor-pointer mr-1.5"
+              title="Xem trực tiếp camera điện thoại góc 45° của ứng viên"
             >
-              <Video className="size-3.5" /> Mở Meet
-            </a>
+              <Video className="size-3.5" /> Xem Camera
+            </button>
           )}
         {row.proctorCandidateReady && !row.proctorApproved && (
           <button
@@ -1056,7 +1071,7 @@ function SubmissionRow({
             className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 active:scale-95 transition-all cursor-pointer mr-1.5"
             title="Xác nhận góc máy đạt chuẩn và cho phép ứng viên bắt đầu"
           >
-            <CheckCircle2 className="size-3.5" /> Duyệt Meet
+            <CheckCircle2 className="size-3.5" /> Duyệt góc máy
           </button>
         )}
         {inProgress && (
@@ -1117,5 +1132,168 @@ function SubmissionRow({
         )}
       </td>
     </tr>
+  );
+}
+
+function AssessmentProctorCameraModal({
+  row,
+  onClose,
+  onApproveProctor,
+  onTerminateProctor,
+}: {
+  row: SubmissionSummary;
+  onClose: () => void;
+  onApproveProctor: (id: number) => void;
+  onTerminateProctor: (id: number) => void;
+}) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [noteText, setNoteText] = useState("");
+  const { stream, status, error, sendNote } = useProctorWebRtcViewer(row.id, true, "assessment");
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (stream) {
+      video.srcObject = stream;
+      void video.play().catch(() => undefined);
+    } else {
+      video.srcObject = null;
+    }
+  }, [stream]);
+
+  const handleSendNote = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!noteText.trim()) return;
+    if (sendNote(noteText)) {
+      toast.success("Đã gửi nhắc nhở lên màn hình điện thoại ứng viên.");
+      setNoteText("");
+    } else {
+      toast.warning("Chưa kết nối tới điện thoại ứng viên để gửi nhắc nhở.");
+    }
+  };
+
+  const statusBadge =
+    status === "connected"
+      ? { label: "Đang phát trực tiếp", cls: "bg-emerald-500/20 text-emerald-300 border-emerald-500/40" }
+      : status === "connecting"
+        ? { label: "Đang kết nối...", cls: "bg-sky-500/20 text-sky-300 border-sky-500/40" }
+        : status === "error"
+          ? { label: "Lỗi kết nối", cls: "bg-rose-500/20 text-rose-300 border-rose-500/40" }
+          : { label: "Đang chờ điện thoại ứng viên...", cls: "bg-amber-500/20 text-amber-300 border-amber-500/40" };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Camera giám sát trực tiếp"
+    >
+      <div className="w-full max-w-3xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+        {/* Header */}
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <Video className="size-4 text-indigo-600 shrink-0" />
+              <h3 className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
+                Camera giám sát 45° — {row.candidateName || `Ứng viên #${row.candidateId}`}
+              </h3>
+            </div>
+            <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+              {row.testTitle} · Phiên #{row.id}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-200 cursor-pointer"
+            aria-label="Đóng"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+
+        {/* Video viewport */}
+        <div className="relative aspect-video w-full bg-slate-950 flex items-center justify-center">
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            className={cn("h-full w-full object-contain", !stream && "hidden")}
+          />
+          {!stream && (
+            <div className="flex flex-col items-center gap-2 px-6 text-center text-slate-300">
+              <Loader2 className={cn("size-7 text-indigo-400", status !== "error" && "animate-spin")} />
+              <p className="text-sm font-medium">
+                {error || "Đang chờ ứng viên quét mã QR và bật camera trên điện thoại..."}
+              </p>
+              <p className="text-xs text-slate-400">
+                Hình ảnh sẽ tự động hiển thị ngay khi ứng viên mở trang camera trên điện thoại.
+              </p>
+            </div>
+          )}
+
+          {/* Status overlay pill */}
+          <div className="absolute left-3 top-3 flex items-center gap-2">
+            <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold backdrop-blur-md", statusBadge.cls)}>
+              <span className={cn("size-2 rounded-full", status === "connected" ? "bg-emerald-400 animate-pulse" : "bg-current")} />
+              {statusBadge.label}
+            </span>
+            {row.proctorApproved && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/20 px-2.5 py-1 text-xs font-semibold text-emerald-200 backdrop-blur-md">
+                <CheckCircle2 className="size-3.5" /> Đã duyệt góc máy
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Footer: Quick proctor note + actions */}
+        <div className="flex flex-col gap-3 border-t border-slate-200 bg-slate-50/70 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900/60">
+          <form onSubmit={handleSendNote} className="flex flex-1 items-center gap-2">
+            <input
+              type="text"
+              value={noteText}
+              onChange={(e) => setNoteText(e.target.value)}
+              placeholder="Gửi nhắc nhở lên điện thoại ứng viên (vd: Điều chỉnh góc máy thấy rõ bàn phím)..."
+              className="h-9 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-800 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            />
+            <button
+              type="submit"
+              disabled={!noteText.trim()}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40 cursor-pointer"
+            >
+              <Send className="size-3.5" /> Gửi
+            </button>
+          </form>
+
+          <div className="flex items-center justify-end gap-2 shrink-0">
+            {row.proctorCandidateReady && !row.proctorApproved && (
+              <button
+                type="button"
+                onClick={() => onApproveProctor(row.id)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer"
+              >
+                <CheckCircle2 className="size-3.5" /> Duyệt góc máy
+              </button>
+            )}
+            {row.status === "IN_PROGRESS" && (
+              <button
+                type="button"
+                onClick={() => onTerminateProctor(row.id)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
+              >
+                <ShieldAlert className="size-3.5" /> Dừng thi
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
+            >
+              Đóng
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }

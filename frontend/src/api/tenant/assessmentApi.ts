@@ -38,6 +38,8 @@ export const assessmentApi = {
   available: (applicationId: number) => api.get<ApiResponse<AvailableAssessment[]>>(`/applications/${applicationId}/list_available_assessments`).then(r => r.data.data),
   start: (id: number, applicationId: number) => api.post<ApiResponse<Submission>>(`/assessments/${id}/start_submission`, { applicationId }).then(r => r.data.data),
   prepare: (id: number, applicationId: number) => api.post<ApiResponse<Submission>>(`/assessments/${id}/prepare_submission`, { applicationId }).then(r => r.data.data),
+  proctorCameraToken: (id: number) => api.get<ApiResponse<{ submissionId: number; token: string }>>(`/submissions/${id}/proctor/camera-token`).then(r => r.data.data),
+  proctorViewerToken: (id: number) => api.get<ApiResponse<{ submissionId: number; token: string }>>(`/submissions/${id}/proctor/viewer-token`).then(r => r.data.data),
   proctorReady: (id: number) => api.post<ApiResponse<Submission>>(`/submissions/${id}/proctor/ready`).then(r => r.data.data),
   approveProctor: (id: number) => api.post<ApiResponse<Submission>>(`/submissions/${id}/proctor/approve`).then(r => r.data.data),
   unapproveProctor: (id: number) => api.post<ApiResponse<Submission>>(`/submissions/${id}/proctor/unapprove`).then(r => r.data.data),

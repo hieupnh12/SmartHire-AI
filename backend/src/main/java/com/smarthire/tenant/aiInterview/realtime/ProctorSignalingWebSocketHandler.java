@@ -147,12 +147,22 @@ public class ProctorSignalingWebSocketHandler extends TextWebSocketHandler {
 
     /** Immediately broadcasts a proctor termination event to all active room listeners, viewers, and phone camera. */
     public void notifyTerminated(String tenantId, long interviewId, String reason) {
+        broadcastRoomEvent(tenantId, interviewId, "proctor-terminated", reason);
+    }
+
+    /** Broadcasts interview completion so the phone camera and viewers stop streaming automatically. */
+    public void notifyCompleted(String tenantId, long interviewId) {
+        broadcastRoomEvent(tenantId, interviewId, "proctor-completed", null);
+    }
+
+    private void broadcastRoomEvent(String tenantId, long interviewId, String type, String reason) {
         if (tenantId == null || tenantId.isBlank()) return;
         Room room = rooms.get(tenantId + ":" + interviewId);
         if (room == null) return;
-        ObjectNode node = mapper.createObjectNode()
-                .put("type", "proctor-terminated")
-                .put("reason", reason != null ? reason : "");
+        ObjectNode node = mapper.createObjectNode().put("type", type);
+        if (reason != null) {
+            node.put("reason", reason);
+        }
         for (WebSocketSession listener : room.roomListeners.values()) {
             sendJson(listener, node);
         }
