@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/uiStore";
 import { useNotifications } from "@/hooks/useNotifications";
 import { Skeleton } from "@/components/ux/Skeleton";
+import { ThemeAtmosphericOverlay } from "@/features/theme-fx/ThemeAtmosphericOverlay";
 
 type NavItem = {
   to: string;
@@ -793,6 +794,10 @@ export function RoleShell({ brandKey, basePath, links }: RoleShellProps) {
         <main id="main-content" className={cn("mx-auto", isRecruiterDashboard ? "w-full max-w-none p-0" : isRecruiterJobForm ? "w-full max-w-[1440px] px-4 py-4 sm:px-5 sm:py-5 lg:px-6 xl:h-[calc(100dvh-4rem)] xl:overflow-hidden" : isRecruiterBoard ? "flex h-[calc(100dvh-7.5rem)] w-full min-w-0 max-w-full flex-col overflow-hidden px-4 sm:px-6 lg:px-10" : "max-w-[1440px] px-4 pt-3 pb-8 sm:px-6 sm:pt-3.5 sm:pb-10 lg:px-10")}>
           <Outlet />
         </main>
+        <ThemeAtmosphericOverlay
+          theme={customLanding?.theme ?? cachedTheme}
+          workspace={isCandidateWorkspace ? "career" : "internal"}
+        />
       </div>
     </NavArcContext.Provider>
   );
