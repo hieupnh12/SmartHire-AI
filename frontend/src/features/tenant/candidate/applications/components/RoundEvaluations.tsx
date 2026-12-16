@@ -119,17 +119,18 @@ function AssessmentAttempt({ row }: { row: AssessmentEvaluationView }) {
     staleTime: 60_000,
   });
 
-  const evaluatedAnswers = (submission?.answers ?? [])
-    .map((ans) => {
-      const q = (submission?.questions ?? []).find((question) => question.id === ans.questionId);
-      return { answer: ans, question: q };
-    })
-    .filter(
-      (item) =>
-        item.answer.evaluation || item.answer.score !== undefined || item.answer.suggestedScore !== undefined
-    );
-
   const finished = row.score != null;
+  const evaluatedAnswers = !finished
+    ? []
+    : (submission?.answers ?? [])
+        .map((ans) => {
+          const q = (submission?.questions ?? []).find((question) => question.id === ans.questionId);
+          return { answer: ans, question: q };
+        })
+        .filter(
+          (item) =>
+            item.answer.evaluation || item.answer.score !== undefined || item.answer.suggestedScore !== undefined,
+        );
   const testStatusKey = `candidate.core.applications.evaluation.testStatus.${row.status}`;
   const testStatusLabel = t(testStatusKey);
 
@@ -166,7 +167,7 @@ function AssessmentAttempt({ row }: { row: AssessmentEvaluationView }) {
           </div>
 
           <div className="space-y-2">
-            {evaluatedAnswers.map(({ answer, question }) => {
+            {evaluatedAnswers.map(({ answer, question }, idx) => {
               const evalData = (answer.evaluation ?? {}) as Record<string, any>;
               const codeReview = (evalData.code_review ?? evalData) as Record<string, any>;
               const isCoding = question?.questionType === "CODING";
@@ -178,6 +179,8 @@ function AssessmentAttempt({ row }: { row: AssessmentEvaluationView }) {
               const cleanCode = codeReview.clean_code;
               const hardcodeFlag = evalData.hardcode_suspected || codeReview.hardcode_suspected;
               const criteria = Array.isArray(evalData.criteria_results) ? evalData.criteria_results : [];
+              const qIndex = (submission?.questions ?? []).findIndex((q) => q.id === answer.questionId);
+              const order = qIndex >= 0 ? qIndex + 1 : idx + 1;
               const typeLabel = isCoding
                 ? t("candidate.core.applications.evaluation.assessment.typeCoding")
                 : isEssay
@@ -192,7 +195,7 @@ function AssessmentAttempt({ row }: { row: AssessmentEvaluationView }) {
                   <div className="flex items-start justify-between gap-2">
                     <span className="inline-flex items-center gap-1 rounded bg-[var(--color-surface-container)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--color-on-surface-variant)]">
                       {t("candidate.core.applications.evaluation.assessment.questionLabel", {
-                        order: question?.questionOrder ?? 1,
+                        order,
                         type: typeLabel,
                       })}
                     </span>
