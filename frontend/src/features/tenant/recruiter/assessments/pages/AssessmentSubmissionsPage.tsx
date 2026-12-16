@@ -1251,12 +1251,12 @@ function AssessmentProctorCameraModal({
         </div>
 
         {/* Video viewport */}
-        <div className="relative aspect-video w-full bg-slate-950 flex items-center justify-center">
+        <div className="relative aspect-video w-full overflow-hidden bg-slate-950 flex items-center justify-center">
           <video
             ref={videoRef}
             autoPlay
             playsInline
-            className={cn("h-full w-full object-contain", !stream && "hidden")}
+            className={cn("absolute inset-0 h-full w-full object-contain", !stream && "hidden")}
           />
           {!stream && (
             <div className="flex flex-col items-center gap-2 px-6 text-center text-slate-300">
