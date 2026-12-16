@@ -357,13 +357,13 @@ function ProctorGridTile({
         </div>
       </div>
 
-      <div className="relative aspect-video w-full bg-slate-950 flex items-center justify-center">
+      <div className="relative aspect-video w-full overflow-hidden bg-slate-950 flex items-center justify-center">
         <video
           ref={videoRef}
           autoPlay
           playsInline
           muted
-          className={cn("h-full w-full object-contain", !stream && "hidden")}
+          className={cn("absolute inset-0 h-full w-full object-contain", !stream && "hidden")}
         />
         {!stream && (
           <div className="flex flex-col items-center gap-1.5 px-4 text-center text-slate-300">
@@ -484,12 +484,12 @@ function ProctorExpandedModal({
           </button>
         </div>
 
-        <div className="relative aspect-video w-full bg-slate-950 flex items-center justify-center">
+        <div className="relative aspect-video w-full overflow-hidden bg-slate-950 flex items-center justify-center">
           <video
             ref={videoRef}
             autoPlay
             playsInline
-            className={cn("h-full w-full object-contain", !stream && "hidden")}
+            className={cn("absolute inset-0 h-full w-full object-contain", !stream && "hidden")}
           />
           {!stream && (
             <div className="flex flex-col items-center gap-2 px-6 text-center text-slate-300">
