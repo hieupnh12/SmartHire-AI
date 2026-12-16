@@ -53,8 +53,10 @@ export function AssessmentProctorGate({ busy, label, test, applicationId, onRead
   const preparingRef = useRef(false);
 
   const isStrictMode = !!test?.strictProctorEnabled;
-  const isApproved = !isStrictMode || !!test?.proctorApproved;
-  const isCandidateReady = !!test?.proctorCandidateReady;
+  const finishedStatuses = ["SUBMITTED", "COMPLETED", "GRADED", "FAILED", "EXPIRED"];
+  const isFinishedPrev = Boolean(test?.submissionStatus && finishedStatuses.includes(test.submissionStatus));
+  const isApproved = !isStrictMode || (!isFinishedPrev && !!test?.proctorApproved);
+  const isCandidateReady = !isFinishedPrev && !!test?.proctorCandidateReady;
 
   useEffect(() => {
     if (test?.submissionId && test.submissionId !== resolvedSubId) {

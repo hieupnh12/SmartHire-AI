@@ -167,6 +167,8 @@ export type SubmissionGradingDetail = {
   screenRecordingUrl?: string | null;
   screenRecordingDurationSeconds?: number | null;
   screenRecordingUploadedAt?: string | null;
+  autoGradingEnabled?: boolean;
+  resultEmailStatus?: "PENDING" | "SENT" | "FAILED" | null;
 };
 
 export type AssessmentJobReport = {

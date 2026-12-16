@@ -78,12 +78,17 @@ public class SubmissionGradingDetailService {
                         .map(answer -> new SubmissionGradingDetailResponse.CustomRunRow(answer.getQuestion().getId(),
                                 answer.getQuestion().getQuestionText(), answer.getCustomRunCount())).toList(),
                 risk.score(), risk.level(), risk.counts());
+        String resultEmailStatus = emails
+                .findFirstByPurposeAndReferenceKeyOrderByIdDesc("ASSESSMENT_RESULT", "assessment-result:" + submission.getId())
+                .map(email -> email.getStatus().name())
+                .orElse(null);
         return new SubmissionGradingDetailResponse(submission.getId(), submission.getTest().getTitle(), candidate.getFullName(), candidate.getEmail(),
                 submission.getStatus(), submission.getScore(), paper.stream().mapToInt(question -> question.getPoints()).sum(), submission.getTest().getPassingScore(), canEmail,
                 new SubmissionGradingDetailResponse.ObjectiveSummary((int) objectiveAnswers.stream().filter(answer -> Boolean.TRUE.equals(answer.getCorrect())).count(), objective.size(),
                     objectiveAnswers.stream().map(answer -> answer.getScore() == null ? BigDecimal.ZERO : answer.getScore()).reduce(BigDecimal.ZERO, BigDecimal::add),
                     objective.stream().mapToInt(question -> question.getPoints()).sum()), grading.reviews(submission.getId()), integrity,
-                submission.getScreenRecordingUrl(), submission.getScreenRecordingDurationSeconds(), submission.getScreenRecordingUploadedAt());
+                submission.getScreenRecordingUrl(), submission.getScreenRecordingDurationSeconds(), submission.getScreenRecordingUploadedAt(),
+                submission.getTest().isAutoGradingEnabled(), resultEmailStatus);
     }
 
     @Transactional

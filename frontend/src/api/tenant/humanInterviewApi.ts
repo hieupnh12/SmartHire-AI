@@ -38,10 +38,10 @@ export const humanInterviewApi = {
     formData.append("file", file, file instanceof File ? file.name : `recording_${id}.webm`);
     formData.append("source", source);
     return api.post<ApiResponse<HumanInterview>>(`/interviews/${id}/recording`, formData, {
-      headers: { "Content-Type": "multipart/form-data" },
+      timeout: 300_000,
     }).then(r => r.data.data);
   },
-  attachRecordingLink: (id: number, body: { recordingUrl: string; recordingType?: string; source?: string }) =>
+  attachRecordingLink: (id: number, body: { recordingUrl: string; recordingType?: string; recordingSize?: number; source?: string }) =>
     api.post<ApiResponse<HumanInterview>>(`/interviews/${id}/recording-link`, body).then(r => r.data.data),
   removeRecording: (id: number) =>
     api.delete<ApiResponse<HumanInterview>>(`/interviews/${id}/recording`).then(r => r.data.data),

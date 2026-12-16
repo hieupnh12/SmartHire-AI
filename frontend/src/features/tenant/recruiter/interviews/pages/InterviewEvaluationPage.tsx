@@ -36,6 +36,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { humanInterviewApi } from "@/api/tenant/humanInterviewApi";
+import { uploadBlobToCloudinary } from "@/lib/screenRecording";
 import type { VideoChapter } from "@/api/types/humanInterview";
 import { applicantApi } from "@/api/tenant/applicantApi";
 import { useAuthStore } from "@/features/tenant/auth/stores/authStore";
@@ -305,11 +306,24 @@ export function InterviewEvaluationPage() {
   }, [interview?.configuration?.provider]);
   const [externalNotes, setExternalNotes] = useState("");
 
-  // Ingestion Mutations
+  // Ingestion Mutations (prefer direct signed Cloudinary upload, fallback to backend multipart)
   const uploadRecordingMutation = useMutation({
-    mutationFn: (file: File) => humanInterviewApi.uploadRecording(interviewId, file, filePlatformSource),
+    mutationFn: async (file: File) => {
+      try {
+        const signed = await humanInterviewApi.recordingUploadSignature(interviewId);
+        const uploaded = await uploadBlobToCloudinary(signed, file, file.name);
+        return await humanInterviewApi.attachRecordingLink(interviewId, {
+          recordingUrl: uploaded.videoUrl,
+          recordingType: file.type || "video/mp4",
+          recordingSize: file.size,
+          source: filePlatformSource,
+        });
+      } catch {
+        return await humanInterviewApi.uploadRecording(interviewId, file, filePlatformSource);
+      }
+    },
     onSuccess: async () => {
-      toast.success("Đã tải lên và lưu bản ghi phỏng vấn thành công!");
+      toast.success("Đã tải lên và ưu tiên bản ghi phỏng vấn mới nhất!");
       await client.invalidateQueries({ queryKey: ["human-interviews", "detail", interviewId] });
       await client.invalidateQueries({ queryKey: ["human-interviews"] });
       setUploadModalOpen(false);
@@ -907,6 +921,7 @@ export function InterviewEvaluationPage() {
                   </div>
                 ) : (
                   <video
+                    key={`${conf?.recordedAt ?? ""}-${effectiveVideoUrl}`}
                     ref={videoRef}
                     src={effectiveVideoUrl}
                     onTimeUpdate={handleTimeUpdate}
