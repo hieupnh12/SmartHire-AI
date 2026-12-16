@@ -10,13 +10,23 @@ public record SubmissionGradingDetailResponse(long id, String testTitle, String 
         TestSubmissionStatus status, BigDecimal score, int totalPoints, BigDecimal passingScore,
         boolean emailAvailable, ObjectiveSummary objective, List<AssessmentGradingService.Review> reviews,
         Integrity integrity,
-        String screenRecordingUrl, Integer screenRecordingDurationSeconds, Instant screenRecordingUploadedAt) {
+        String screenRecordingUrl, Integer screenRecordingDurationSeconds, Instant screenRecordingUploadedAt,
+        boolean autoGradingEnabled, String resultEmailStatus) {
     public SubmissionGradingDetailResponse(long id, String testTitle, String candidateName, String candidateEmail,
             TestSubmissionStatus status, BigDecimal score, int totalPoints, BigDecimal passingScore,
             boolean emailAvailable, ObjectiveSummary objective, List<AssessmentGradingService.Review> reviews,
             Integrity integrity) {
         this(id, testTitle, candidateName, candidateEmail, status, score, totalPoints, passingScore,
-                emailAvailable, objective, reviews, integrity, null, null, null);
+                emailAvailable, objective, reviews, integrity, null, null, null, false, null);
+    }
+    public SubmissionGradingDetailResponse(long id, String testTitle, String candidateName, String candidateEmail,
+            TestSubmissionStatus status, BigDecimal score, int totalPoints, BigDecimal passingScore,
+            boolean emailAvailable, ObjectiveSummary objective, List<AssessmentGradingService.Review> reviews,
+            Integrity integrity,
+            String screenRecordingUrl, Integer screenRecordingDurationSeconds, Instant screenRecordingUploadedAt) {
+        this(id, testTitle, candidateName, candidateEmail, status, score, totalPoints, passingScore,
+                emailAvailable, objective, reviews, integrity, screenRecordingUrl, screenRecordingDurationSeconds,
+                screenRecordingUploadedAt, false, null);
     }
     public record ObjectiveSummary(int correctCount, int questionCount, BigDecimal score, int totalPoints) {}
     public record Integrity(int proctorEventCount, List<ProctorRow> proctorEvents, List<CustomRunRow> customRuns,
