@@ -8,7 +8,7 @@ import { toast } from "@/stores/toastStore";
 import { formatDateTime, useLocale, useT, type TranslateFn } from "@/i18n";
 import { getApiErrorMessage } from "@/lib/axios";
 import { useUiStore } from "@/stores/uiStore";
-import type { AiAnswer, AiQuestion } from "@/api/types/aiInterview";
+import type { AiAnswer, AiInterviewReport, AiQuestion } from "@/api/types/aiInterview";
 import { candidateInterviewApi, type CandidateInterview } from "../api/candidateInterviewApi";
 import { useCandidateInterviewScope } from "../hooks/useCandidateInterviews";
 import { formatRemaining, useCountdown } from "../hooks/useCountdown";
@@ -592,14 +592,18 @@ export function AiInterviewRoom({ id }: { id: number }) {
           {inProgress && !data.conversational && <InterviewerCard question={questions[index]} done={done} total={questions.length} />}
           {!data.conversational && <InterviewRoadmap steps={data.roadmap} questions={questions} current={inProgress ? index : null} openedAt={openedAt}
             durationMinutes={data.durationMinutes} onSelect={inProgress && !dirty && !timeUp ? setSelected : undefined} />}
-          <section className={`${card} space-y-2`} aria-labelledby="interview-rules">
-            <h2 id="interview-rules" className="flex items-center gap-2 font-semibold">
-              <Info className="size-5 text-brand-primary" aria-hidden="true" />{t("candidate.assess.interviews.room.rulesHeading")}
-            </h2>
-            <ul className="list-disc space-y-1 pl-5 text-sm text-[var(--color-on-surface-variant)]">
-              {getInterviewRules(t).map(rule => <li key={rule}>{rule}</li>)}
-            </ul>
-          </section>
+          {data.completedAt ? (
+            <CompletedSessionSidebar data={data} />
+          ) : (
+            <section className={`${card} space-y-2`} aria-labelledby="interview-rules">
+              <h2 id="interview-rules" className="flex items-center gap-2 font-semibold">
+                <Info className="size-5 text-brand-primary" aria-hidden="true" />{t("candidate.assess.interviews.room.rulesHeading")}
+              </h2>
+              <ul className="list-disc space-y-1 pl-5 text-sm text-[var(--color-on-surface-variant)]">
+                {getInterviewRules(t).map(rule => <li key={rule}>{rule}</li>)}
+              </ul>
+            </section>
+          )}
         </aside>
       </div>
     </>
@@ -773,6 +777,22 @@ function InvitationCard({ data, busy, onReady, onStartDirect }: {
   </section>;
 }
 
+function parseInterviewReport(raw?: string | null): AiInterviewReport | null {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as AiInterviewReport;
+  } catch {
+    return null;
+  }
+}
+
+const CRITERIA_LABELS: Record<string, string> = {
+  TECHNICAL_KNOWLEDGE: "Kiến thức chuyên môn",
+  PROBLEM_SOLVING: "Giải quyết vấn đề",
+  REASONING: "Tư duy logic",
+  COMMUNICATION: "Kỹ năng giao tiếp",
+};
+
 function ResultCard({ data }: { data: CandidateInterview }) {
   const t = useT();
   const locale = useLocale();
@@ -781,92 +801,89 @@ function ResultCard({ data }: { data: CandidateInterview }) {
   const isPassed = data.status === "PASSED";
   const isFailed = data.status === "FAILED";
   const isScoring = data.status === "SCORING" || (!finished && !failedScoring);
+  const report = parseInterviewReport(data.reportJson);
+  const criteriaEntries = Object.entries(report?.communicationCriteria ?? {});
+  const passingThreshold = data.passingScore ?? 70;
+  const numericScore = data.overallScore != null ? Math.min(Math.max(Number(data.overallScore), 0), 100) : null;
 
   return (
     <section
-      className={`${card} space-y-5 border ${
-        failedScoring
-          ? "border-amber-200/70 bg-[#fffdfa]"
-          : isPassed
-          ? "border-emerald-200/70 bg-[#fafffd]"
-          : isFailed
-          ? "border-rose-200/70 bg-[#fffbfb]"
-          : "border-blue-200/70 bg-[#fbfdff]"
-      }`}
+      className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-xs space-y-6"
       aria-live="polite"
     >
       {data.proctorTerminated && (
-        <div className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-rose-900">
-          <div className="flex items-center gap-2 font-bold text-sm">
-            <AlertCircle className="size-5 text-rose-600 shrink-0" />
-            <span>Phiên phỏng vấn đã bị Giám sát viên (HR/Admin) chấm dứt do phát hiện gian lận</span>
+        <div className="rounded-xl border border-rose-200 bg-rose-50/80 p-4 text-rose-900">
+          <div className="flex items-center gap-2 font-semibold text-sm">
+            <AlertCircle className="size-4 text-rose-600 shrink-0" />
+            <span>Phiên phỏng vấn đã bị Giám sát viên chấm dứt</span>
           </div>
           <p className="mt-1.5 text-xs text-rose-800 leading-relaxed">
-            Lý do ghi nhận: <strong>{data.proctorTerminationReason || data.errorMessage || "Ứng viên vi phạm quy chế giám sát hoặc chạm thiết bị"}</strong>. Toàn bộ transcript và log vi phạm đã được ghi lại trong hồ sơ ứng tuyển.
+            Lý do ghi nhận: <strong>{data.proctorTerminationReason || data.errorMessage || "Vi phạm quy chế giám sát"}</strong>. Toàn bộ transcript và nhật ký giám sát đã được lưu trong hồ sơ ứng tuyển.
           </p>
         </div>
       )}
 
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span
-              className={`flex size-8 items-center justify-center rounded-lg ${
-                failedScoring
-                  ? "bg-amber-100 text-amber-700"
-                  : isPassed
-                  ? "bg-emerald-100 text-emerald-700"
-                  : isFailed
-                  ? "bg-rose-100 text-rose-700"
-                  : "bg-blue-100 text-blue-700"
-              }`}
-            >
-              {failedScoring ? (
-                <AlertTriangle className="size-4" aria-hidden="true" />
-              ) : isPassed ? (
-                <CheckCircle2 className="size-4" aria-hidden="true" />
-              ) : isFailed ? (
-                <AlertCircle className="size-4" aria-hidden="true" />
-              ) : (
-                <Clock className="size-4" aria-hidden="true" />
-              )}
-            </span>
-            <h2 className="text-base font-bold text-slate-900 sm:text-lg">
+      {/* Header */}
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-5">
+        <div className="flex items-start gap-3">
+          <span
+            className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${
+              failedScoring
+                ? "bg-amber-50 text-amber-700"
+                : isPassed
+                ? "bg-emerald-50 text-emerald-700"
+                : isFailed
+                ? "bg-rose-50 text-rose-700"
+                : "bg-slate-100 text-slate-600"
+            }`}
+          >
+            {failedScoring ? (
+              <AlertTriangle className="size-4" aria-hidden="true" />
+            ) : isPassed ? (
+              <CheckCircle2 className="size-4" aria-hidden="true" />
+            ) : isFailed ? (
+              <AlertCircle className="size-4" aria-hidden="true" />
+            ) : (
+              <Clock className="size-4" aria-hidden="true" />
+            )}
+          </span>
+          <div>
+            <h2 className="text-lg font-semibold text-slate-900 leading-snug">
               {finished
                 ? t("candidate.assess.interviews.room.resultTitleFinished")
                 : failedScoring
                   ? t("candidate.assess.interviews.room.resultTitleFailedScoring")
                   : t("candidate.assess.interviews.room.resultTitleSubmitted")}
             </h2>
+            <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
+              {t("candidate.assess.interviews.room.submittedAtLabel")}{" "}
+              <span className="font-medium text-slate-700">{formatDateTime(data.completedAt!, undefined, locale)}</span>
+            </p>
           </div>
-          <p className="mt-1 text-xs text-slate-500">
-            {t("candidate.assess.interviews.room.submittedAtLabel")}{" "}
-            <strong>{formatDateTime(data.completedAt!, undefined, locale)}</strong>
-          </p>
         </div>
 
         <div>
           {failedScoring && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800 border border-amber-200/70">
-              <AlertTriangle className="size-3 text-amber-600" />
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 border border-amber-200/80">
+              <AlertTriangle className="size-3.5 text-amber-600" />
               {t("candidate.assess.interviews.room.badgeFailedScoring")}
             </span>
           )}
           {isScoring && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 border border-blue-200 animate-pulse">
-              <RefreshCw className="size-3 text-blue-600 animate-spin" />
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 border border-slate-200">
+              <RefreshCw className="size-3.5 text-slate-500 animate-spin" />
               {t("candidate.assess.interviews.room.badgeScoring")}
             </span>
           )}
           {isPassed && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 border border-emerald-200">
-              <CheckCircle2 className="size-3 text-emerald-600" />
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-800 border border-emerald-200">
+              <CheckCircle2 className="size-3.5 text-emerald-600" />
               {t("candidate.assess.interviews.room.badgePassed")}
             </span>
           )}
           {isFailed && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-800 border border-rose-200">
-              <AlertCircle className="size-3 text-rose-600" />
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1 text-xs font-medium text-rose-800 border border-rose-200">
+              <AlertCircle className="size-3.5 text-rose-600" />
               {t("candidate.assess.interviews.room.badgeFailed")}
             </span>
           )}
@@ -874,51 +891,146 @@ function ResultCard({ data }: { data: CandidateInterview }) {
       </div>
 
       {failedScoring && (
-        <div className="rounded-xl border border-amber-200/70 bg-amber-50/40 p-4 text-sm text-slate-700 leading-relaxed shadow-xs">
-          <p className="font-semibold flex items-center gap-2 text-amber-900 mb-1.5 text-sm">
+        <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-4 text-sm text-slate-700 leading-relaxed">
+          <p className="font-medium flex items-center gap-2 text-amber-900 mb-1 text-sm">
             <ShieldCheck className="size-4 text-amber-600" />
             {t("candidate.assess.interviews.room.failedScoringBoxTitle")}
           </p>
           <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
             {t("candidate.assess.interviews.room.failedScoringBoxDescPrefix")}{" "}
-            <strong className="text-slate-800 font-semibold">{t("candidate.assess.interviews.room.failedScoringBoxDescHighlight")}</strong>
+            <strong className="text-slate-800 font-medium">{t("candidate.assess.interviews.room.failedScoringBoxDescHighlight")}</strong>
           </p>
         </div>
       )}
 
       {isScoring && (
-        <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-4 text-sm text-blue-950 leading-relaxed">
-          <p className="text-xs sm:text-sm text-blue-900/90">
+        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-sm text-slate-700 leading-relaxed">
+          <p className="text-xs sm:text-sm text-slate-600">
             {t("candidate.assess.interviews.room.scoringBoxDesc")}
           </p>
         </div>
       )}
 
-      {data.overallScore != null && (
-        <div className="rounded-2xl border border-[var(--color-border-default)] bg-white p-4 sm:p-5 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-4">
+      {/* Score & Passing Threshold Comparison */}
+      {numericScore != null && (
+        <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-5 space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-[var(--color-on-surface-variant)]">{t("candidate.assess.interviews.room.overallScoreLabel")}</p>
-              <div className="mt-1 flex items-baseline gap-2">
-                <span className="text-3xl sm:text-4xl font-extrabold text-[var(--color-primary)]">{data.overallScore}</span>
-                <span className="text-sm font-semibold text-[var(--color-on-surface-variant)]">{t("candidate.assess.interviews.room.pointsDenominator")}</span>
+              <p className="text-xs font-medium text-slate-500">
+                {t("candidate.assess.interviews.room.overallScoreLabel")}
+              </p>
+              <div className="mt-1 flex items-baseline gap-1.5 tabular-nums">
+                <span className="text-3xl sm:text-4xl font-semibold tracking-tight text-slate-900">
+                  {data.overallScore}
+                </span>
+                <span className="text-sm font-medium text-slate-500">/100 điểm</span>
               </div>
             </div>
-            <div className="text-right">
-              <span className="text-xs text-[var(--color-on-surface-variant)] block">{t("candidate.assess.interviews.room.passingThresholdLabel")}</span>
-              <span className="text-base font-bold text-[var(--color-on-surface)]">{data.passingScore ?? 70}/100</span>
+
+            <div className="text-right tabular-nums">
+              <span className="text-xs text-slate-500 block">
+                {t("candidate.assess.interviews.room.passingThresholdLabel")}
+              </span>
+              <span className="mt-0.5 inline-block text-sm font-semibold text-slate-800">
+                {passingThreshold}/100 điểm
+              </span>
+            </div>
+          </div>
+
+          {/* Progress bar with passing threshold marker */}
+          <div className="space-y-1.5">
+            <div className="relative h-2.5 w-full rounded-full bg-slate-200/80">
+              <div
+                className={`h-full rounded-full transition-[width] duration-300 ${
+                  isPassed ? "bg-emerald-600" : isFailed ? "bg-rose-500" : "bg-[var(--color-primary)]"
+                }`}
+                style={{ width: `${numericScore}%` }}
+              />
+              <div
+                className="absolute top-1/2 -translate-y-1/2 h-4 w-0.5 bg-slate-700"
+                style={{ left: `${Math.min(Math.max(passingThreshold, 0), 100)}%` }}
+                title={`Mức đạt: ${passingThreshold}/100`}
+              />
+            </div>
+            <div className="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+              <span>0</span>
+              <span>Ngưỡng đạt: {passingThreshold}</span>
+              <span>100</span>
             </div>
           </div>
         </div>
       )}
 
+      {/* AI Evaluation Summary & Criteria Breakdown */}
+      {report && (report.summary || criteriaEntries.length > 0 || report.strengths || report.weaknesses) && (
+        <div className="space-y-5 pt-1">
+          {report.summary && (
+            <div className="space-y-1.5">
+              <h3 className="text-sm font-semibold text-slate-900">Nhận xét tổng quan</h3>
+              <p className="text-sm leading-relaxed text-slate-600 whitespace-pre-wrap">
+                {report.summary}
+              </p>
+            </div>
+          )}
+
+          {criteriaEntries.length > 0 && (
+            <div className="space-y-3">
+              <h3 className="text-sm font-semibold text-slate-900">Điểm theo tiêu chí đánh giá</h3>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {criteriaEntries.map(([key, score]) => {
+                  const val = Math.min(Math.max(Number(score) || 0, 0), 100);
+                  return (
+                    <div key={key} className="rounded-xl border border-slate-200/80 bg-white p-3.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-medium text-slate-700">
+                          {CRITERIA_LABELS[key] ?? key}
+                        </span>
+                        <span className="font-semibold text-slate-900 tabular-nums">{val}/100</span>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+                        <div
+                          className="h-full rounded-full bg-[var(--color-primary)]"
+                          style={{ width: `${val}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {(report.strengths || report.weaknesses) && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {report.strengths && (
+                <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/30 p-4 space-y-1.5">
+                  <h4 className="text-xs font-semibold text-emerald-900">Điểm nổi bật</h4>
+                  <p className="text-xs leading-relaxed text-slate-700 whitespace-pre-wrap">
+                    {report.strengths}
+                  </p>
+                </div>
+              )}
+              {report.weaknesses && (
+                <div className="rounded-xl border border-slate-200/90 bg-slate-50/60 p-4 space-y-1.5">
+                  <h4 className="text-xs font-semibold text-slate-900">Điểm cần cải thiện</h4>
+                  <p className="text-xs leading-relaxed text-slate-600 whitespace-pre-wrap">
+                    {report.weaknesses}
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Footer Actions */}
       {data.status === "PASSED" && (
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
           <p className="text-sm text-emerald-800 font-medium">
             {t("candidate.assess.interviews.room.passedCongrats")}
           </p>
           <Link
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-md hover:bg-emerald-700 transition-colors"
+            className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-[var(--color-primary)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--color-primary-hover)] transition-colors"
             to="/interview-schedules"
           >
             <span>{t("candidate.assess.interviews.room.goToAssessments")}</span>
@@ -928,12 +1040,69 @@ function ResultCard({ data }: { data: CandidateInterview }) {
       )}
 
       {data.status === "FAILED" && (
-        <div className="pt-2">
-          <p className="text-sm text-[var(--color-on-surface-variant)]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+          <p className="text-sm text-slate-600">
             {t("candidate.assess.interviews.room.failedNoRetry")}
           </p>
+          <Link
+            className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+            to="/interviews"
+          >
+            <span>Quay lại danh sách phỏng vấn</span>
+          </Link>
         </div>
       )}
+    </section>
+  );
+}
+
+function CompletedSessionSidebar({ data }: { data: CandidateInterview }) {
+  const locale = useLocale();
+  return (
+    <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs space-y-4">
+      <h2 className="text-sm font-semibold text-slate-900">Thông tin phiên phỏng vấn</h2>
+      <dl className="space-y-3 text-xs">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-2.5">
+          <dt className="text-slate-500">Vị trí ứng tuyển</dt>
+          <dd className="font-medium text-slate-900 text-right">{data.jobTitle || "—"}</dd>
+        </div>
+        <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-2.5">
+          <dt className="text-slate-500">Hình thức</dt>
+          <dd className="font-medium text-slate-900 text-right">
+            {data.conversational ? "Hội thoại AI" : "Hỏi đáp cấu trúc"}
+          </dd>
+        </div>
+        {data.startedAt && (
+          <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-2.5">
+            <dt className="text-slate-500">Bắt đầu lúc</dt>
+            <dd className="font-medium text-slate-900 text-right tabular-nums">
+              {formatDateTime(data.startedAt, undefined, locale)}
+            </dd>
+          </div>
+        )}
+        {data.completedAt && (
+          <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-2.5">
+            <dt className="text-slate-500">Hoàn thành lúc</dt>
+            <dd className="font-medium text-slate-900 text-right tabular-nums">
+              {formatDateTime(data.completedAt, undefined, locale)}
+            </dd>
+          </div>
+        )}
+        <div className="flex items-start justify-between gap-3">
+          <dt className="text-slate-500">Thời lượng quy định</dt>
+          <dd className="font-medium text-slate-900 text-right tabular-nums">
+            {data.durationMinutes ?? 30} phút
+          </dd>
+        </div>
+      </dl>
+
+      <div className="rounded-xl bg-slate-50 p-3.5 text-xs text-slate-600 leading-relaxed">
+        {data.status === "PASSED"
+          ? "Hồ sơ của bạn đã đạt yêu cầu vòng phỏng vấn AI. Vui lòng theo dõi email hoặc mục Lịch phỏng vấn để nhận lịch vòng tiếp theo."
+          : data.status === "FAILED"
+            ? "Kết quả phiên phỏng vấn đã được ghi nhận vào hồ sơ ứng tuyển. Bạn có thể xem lại nhận xét chi tiết ở khung bên trái."
+            : "Hệ thống đang hoàn tất chấm điểm và tổng hợp nhận xét chi tiết cho phiên phỏng vấn của bạn."}
+      </div>
     </section>
   );
 }
