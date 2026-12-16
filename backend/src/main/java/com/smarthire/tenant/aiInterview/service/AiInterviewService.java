@@ -473,6 +473,7 @@ public class AiInterviewService {
         interview.setStatus(AiInterviewStatus.SCORING);
         if (InterviewPolicies.isConversation(interview)) conversation.end(interview);
         activity.record(interview, "SUBMITTED", "Answers submitted; evaluation queued");
+        notifyProctorCompleted(interview.getId());
     }
 
     private void requireActiveApplication(AiInterview interview) {
@@ -1076,6 +1077,12 @@ public class AiInterviewService {
         if (proctorSignaling == null) return;
         String tenantId = com.smarthire.multitenancy.context.TenantContext.getCurrentTenant();
         proctorSignaling.notifyTerminated(tenantId, id, reason);
+    }
+
+    private void notifyProctorCompleted(long id) {
+        if (proctorSignaling == null) return;
+        String tenantId = com.smarthire.multitenancy.context.TenantContext.getCurrentTenant();
+        proctorSignaling.notifyCompleted(tenantId, id);
     }
 
     @Transactional(readOnly = true)

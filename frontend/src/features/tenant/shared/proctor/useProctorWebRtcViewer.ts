@@ -22,13 +22,29 @@ export function useProctorWebRtcViewer(interviewId: number, enabled: boolean) {
     let cancelled = false;
     let reconnectTimer: number | undefined;
     let pingTimer: number | undefined;
+    let pendingIce: RTCIceCandidateInit[] = [];
+    let remoteDescSet = false;
 
     const cleanupPeer = () => {
+      pendingIce = [];
+      remoteDescSet = false;
       if (pcRef.current) {
         pcRef.current.close();
         pcRef.current = null;
       }
       setStream(null);
+    };
+
+    const flushIce = async (pc: RTCPeerConnection) => {
+      const queued = pendingIce;
+      pendingIce = [];
+      for (const candidate of queued) {
+        try {
+          await pc.addIceCandidate(new RTCIceCandidate(candidate));
+        } catch {
+          // Ignore stale ICE
+        }
+      }
     };
 
     const connect = async () => {
@@ -84,6 +100,15 @@ export function useProctorWebRtcViewer(interviewId: number, enabled: boolean) {
               if (remoteStream) {
                 setStream(remoteStream);
                 setStatus("connected");
+              } else if (trackEvent.track) {
+                setStream((prev) => {
+                  const next = prev ? new MediaStream(prev.getTracks()) : new MediaStream();
+                  if (!next.getTracks().some((t) => t.id === trackEvent.track.id)) {
+                    next.addTrack(trackEvent.track);
+                  }
+                  return next;
+                });
+                setStatus("connected");
               }
             };
 
@@ -97,12 +122,16 @@ export function useProctorWebRtcViewer(interviewId: number, enabled: boolean) {
               if (cancelled) return;
               if (pc.connectionState === "connected") {
                 setStatus("connected");
-              } else if (pc.connectionState === "failed" || pc.connectionState === "disconnected") {
+              } else if (pc.connectionState === "failed" || pc.connectionState === "closed") {
                 setStatus("waiting");
+              } else if (pc.connectionState === "disconnected") {
+                setStatus("connecting");
               }
             };
 
             await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+            remoteDescSet = true;
+            await flushIce(pc);
             const answer = await pc.createAnswer();
             await pc.setLocalDescription(answer);
             if (ws.readyState === WebSocket.OPEN) {
@@ -112,6 +141,10 @@ export function useProctorWebRtcViewer(interviewId: number, enabled: boolean) {
           }
 
           if (msg.type === "ice-candidate" && msg.candidate && pcRef.current) {
+            if (!remoteDescSet) {
+              pendingIce.push(msg.candidate);
+              return;
+            }
             try {
               await pcRef.current.addIceCandidate(new RTCIceCandidate(msg.candidate));
             } catch {
