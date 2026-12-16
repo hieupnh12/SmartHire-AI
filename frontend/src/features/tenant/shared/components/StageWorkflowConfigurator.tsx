@@ -152,7 +152,7 @@ export function StageWorkflowConfigurator({
               key={stage.stageCode}
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-card)] px-3 py-1.5 font-medium",
-                !stage.active && "opacity-45 line-through",
+                !stage.active && "opacity-45",
               )}
             >
               <span className="font-bold text-brand-primary">{index + 1}.</span>

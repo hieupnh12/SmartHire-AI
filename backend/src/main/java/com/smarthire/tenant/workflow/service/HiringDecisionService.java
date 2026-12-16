@@ -89,6 +89,16 @@ public class HiringDecisionService {
                             HttpStatus.CONFLICT, "DECISION_NOT_ALLOWED");
                 }
                 if (application.getStatus() != ApplicationStatus.OFFER) {
+                    var job = application.getJob();
+                    if (job != null && job.getHeadcount() != null && job.getHeadcount() > 0) {
+                        long hired = applications.countByJob_IdAndStatusAndArchivedAtIsNull(job.getId(), ApplicationStatus.HIRED);
+                        if (hired >= job.getHeadcount()) {
+                            throw new BusinessException(
+                                    "Vị trí này đã tuyển đủ số lượng yêu cầu (" + hired + "/" + job.getHeadcount() + "), không thể gửi thêm Offer",
+                                    HttpStatus.CONFLICT,
+                                    "JOB_HEADCOUNT_FILLED");
+                        }
+                    }
                     applicants.changeStatus(applicationId, ApplicationStatus.OFFER.name(),
                             reason == null ? "Hiring decision: offer extended" : reason);
                 }
