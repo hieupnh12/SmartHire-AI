@@ -72,7 +72,7 @@ public class AssessmentGradingService {
 
     @Transactional
     public void suggest(long id, String type) {
-        Submission submission = submissions.findLockedById(id).orElse(null);
+        Submission submission = submissions.findById(id).or(() -> submissions.findLockedById(id)).orElse(null);
         if (submission == null) return;
         if (submission.getStatus() == TestSubmissionStatus.IN_PROGRESS || submission.getStatus() == TestSubmissionStatus.NOT_STARTED) return;
         if (isProctorTerminated(submission)) {
@@ -254,17 +254,24 @@ public class AssessmentGradingService {
         int passedAll = 0; int hiddenPassed = 0;
         BigDecimal acceptedWeight = BigDecimal.ZERO;
         boolean hasHidden = problem.getTestCases().stream().anyMatch(test -> !test.isSample());
+        boolean judgeUnavailable = false;
         for (var test : problem.getTestCases()) {
             JsonNode run = null;
-            try {
-                run = judge.run(problem, answer.getLanguage(), answer.getAnswerText(), test.getInputData(), test.getExpectedOutput());
-            } catch (Exception ex) {
-                if (localRunner != null) {
-                    run = localRunner.run(problem, answer.getLanguage(), answer.getAnswerText(), test.getInputData(), test.getExpectedOutput());
+            if (!judgeUnavailable) {
+                try {
+                    run = judge.run(problem, answer.getLanguage(), answer.getAnswerText(), test.getInputData(), test.getExpectedOutput());
+                } catch (Exception ex) {
+                    judgeUnavailable = true;
+                    log.warn("Judge0 failed for submission {} question {}, falling back to localRunner for remaining test cases: {}",
+                            answer.getSubmission() != null ? answer.getSubmission().getId() : null,
+                            question.getId(), ex.getMessage());
                 }
             }
             int status = run == null ? 0 : run.path("status").path("id").asInt();
-            if ((status < 3 || status == 13 || status == 14) && localRunner != null) {
+            if ((judgeUnavailable || status < 3 || status == 13 || status == 14) && localRunner != null) {
+                if (status < 3 || status == 13 || status == 14) {
+                    judgeUnavailable = true;
+                }
                 run = localRunner.run(problem, answer.getLanguage(), answer.getAnswerText(), test.getInputData(), test.getExpectedOutput());
                 status = run == null ? 0 : run.path("status").path("id").asInt();
             }
@@ -351,7 +358,7 @@ public class AssessmentGradingService {
     }
     @Transactional(readOnly = true)
     public List<Review> reviews(long id) {
-        staff(id);
+        staffRead(id);
         return answers.findBySubmission_IdOrderByQuestion_QuestionOrderAscQuestion_IdAsc(id).stream()
                 .filter(a -> !SubmissionService.isObjective(a.getQuestion()))
                 .map(a -> new Review(a.getQuestion().getId(), a.getQuestion().getQuestionText(), a.getQuestion().getQuestionType(),
@@ -495,6 +502,14 @@ public class AssessmentGradingService {
         if (!access.staff()) throw new BusinessException("Staff access required", HttpStatus.FORBIDDEN, "ASSESSMENT_FORBIDDEN");
         access.actor();
         var submission = submissions.findLockedById(id).orElseThrow(() -> new BusinessException("Submission not found", HttpStatus.NOT_FOUND, "ASSESSMENT_NOT_FOUND"));
+        access.requireJob(submission.getTest().getJob()); return submission;
+    }
+
+    private Submission staffRead(long id) {
+        if (!access.staff()) throw new BusinessException("Staff access required", HttpStatus.FORBIDDEN, "ASSESSMENT_FORBIDDEN");
+        access.actor();
+        var submission = submissions.findById(id).or(() -> submissions.findLockedById(id))
+                .orElseThrow(() -> new BusinessException("Submission not found", HttpStatus.NOT_FOUND, "ASSESSMENT_NOT_FOUND"));
         access.requireJob(submission.getTest().getJob()); return submission;
     }
     private BusinessException invalid(String message) { return new BusinessException(message, HttpStatus.BAD_REQUEST, "INVALID_GRADE"); }

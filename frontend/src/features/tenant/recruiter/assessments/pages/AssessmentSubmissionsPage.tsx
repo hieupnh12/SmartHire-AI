@@ -585,7 +585,7 @@ export function AssessmentSubmissionsPage() {
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {liveProctorRows.map((row) => (
                 <AssessmentProctorGridTile
                   key={row.id}
@@ -1309,12 +1309,12 @@ function AssessmentProctorCameraModal({
         </div>
 
         {/* Video viewport */}
-        <div className="relative aspect-video w-full bg-slate-950 flex items-center justify-center">
+        <div className="relative aspect-video w-full overflow-hidden bg-slate-950 flex items-center justify-center">
           <video
             ref={videoRef}
             autoPlay
             playsInline
-            className={cn("h-full w-full object-contain", !stream && "hidden")}
+            className={cn("absolute inset-0 h-full w-full object-contain", !stream && "hidden")}
           />
           {!stream && (
             <div className="flex flex-col items-center gap-2 px-6 text-center text-slate-300">
@@ -1472,14 +1472,14 @@ function AssessmentProctorGridTile({
         </div>
       </div>
 
-      {/* Live Video (muted in grid to prevent audio echo across multiple tiles) */}
-      <div className="relative aspect-video w-full bg-slate-950 flex items-center justify-center">
+      {/* Live Video (strictly locked to 16:9 landscape frame even for portrait phone streams) */}
+      <div className="relative aspect-video w-full overflow-hidden bg-slate-950 flex items-center justify-center">
         <video
           ref={videoRef}
           autoPlay
           playsInline
           muted
-          className={cn("h-full w-full object-contain", !stream && "hidden")}
+          className={cn("absolute inset-0 h-full w-full object-contain", !stream && "hidden")}
         />
         {!stream && (
           <div className="flex flex-col items-center gap-1.5 px-4 text-center text-slate-300">
