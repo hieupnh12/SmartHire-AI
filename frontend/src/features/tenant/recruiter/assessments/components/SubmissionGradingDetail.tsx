@@ -552,8 +552,8 @@ export function SubmissionGradingDetail({
               title={t("recruiter.assessments.grading.retryAiTooltip")}
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 hover:text-[var(--color-primary)] disabled:opacity-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 transition-all cursor-pointer"
             >
-              <RefreshCw className={cn("size-3.5", (retry.isPending || isAiProcessing) && "animate-spin text-[var(--color-primary)]")} />
-              {isAiProcessing ? "AI đang chấm..." : t("recruiter.assessments.grading.retryAiBtn")}
+              <RefreshCw className={cn("size-3.5", retry.isPending && "animate-spin text-[var(--color-primary)]")} />
+              {retry.isPending ? "Đang chấm AI..." : t("recruiter.assessments.grading.retryAiBtn")}
             </button>
 
             {/* Auto-grading mode indicator vs Manual Send Result button */}

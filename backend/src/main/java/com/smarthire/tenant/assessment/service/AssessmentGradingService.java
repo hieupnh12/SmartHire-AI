@@ -71,16 +71,25 @@ public class AssessmentGradingService {
             String language, JsonNode rubric, JsonNode evaluation, BigDecimal suggestedScore, BigDecimal score, Instant reviewedAt) {}
 
     @Transactional
+    public void suggestAll(long id) {
+        suggestInternal(id, null);
+    }
+
+    @Transactional
     public void suggest(long id, String type) {
+        suggestInternal(id, type);
+    }
+
+    private void suggestInternal(long id, String typeFilter) {
         Submission submission = submissions.findById(id).or(() -> submissions.findLockedById(id)).orElse(null);
         if (submission == null) return;
         if (submission.getStatus() == TestSubmissionStatus.IN_PROGRESS || submission.getStatus() == TestSubmissionStatus.NOT_STARTED) return;
         if (isProctorTerminated(submission)) {
-            log.info("Submission {} was terminated by proctor. Skipping grading task for type {}.", id, type);
+            log.info("Submission {} was terminated by proctor. Skipping grading task for type {}.", id, typeFilter);
             return;
         }
         if (submission.getStatus().isFinished()) {
-            log.info("Submission {} is already graded/completed. Skipping duplicate task for type {}.", id, type);
+            log.info("Submission {} is already graded/completed. Skipping duplicate task for type {}.", id, typeFilter);
             return;
         }
 
@@ -90,20 +99,28 @@ public class AssessmentGradingService {
         }
 
         try {
-            for (Answer answer : answers.findBySubmission_IdOrderByQuestion_QuestionOrderAscQuestion_IdAsc(id)) {
-                if (!type.equals(answer.getQuestion().getQuestionType()) || answer.getReviewedAt() != null || answer.getSuggestedScore() != null) continue;
+            var allAnswers = answers.findBySubmission_IdOrderByQuestion_QuestionOrderAscQuestion_IdAsc(id);
+            for (Answer answer : allAnswers) {
+                String qType = answer.getQuestion().getQuestionType();
+                if (!"ESSAY".equals(qType) && !"CODING".equals(qType)) continue;
+                if (typeFilter != null && !typeFilter.equals(qType)) continue;
+                if (answer.getReviewedAt() != null || answer.getSuggestedScore() != null) continue;
                 try {
                     if (answer.getAnswerText() == null || answer.getAnswerText().isBlank()) {
                         answer.setSuggestedScore(BigDecimal.ZERO);
                         answer.setEvaluationJson(json.createObjectNode().put("status", "READY").put("general_comment", "Chưa nộp câu trả lời"));
-                    } else if ("ESSAY".equals(type)) essay(answer);
-                    else code(answer);
+                    } else if ("ESSAY".equals(qType)) {
+                        essay(answer);
+                    } else {
+                        code(answer);
+                    }
                 } catch (RuntimeException failure) {
-                    log.error("Error evaluating answer {} for submission {}: {}", answer.getId(), id, failure.getMessage(), failure);
+                    log.error("Error evaluating answer {} ({}) for submission {}: {}", answer.getId(), qType, id, failure.getMessage(), failure);
                     answer.setEvaluationJson(json.createObjectNode().put("status", "ERROR")
                             .put("general_comment", "Chấm điểm tự động tạm thời chưa khả dụng. Vui lòng thử lại hoặc chấm thủ công."));
                 }
             }
+            answers.saveAll(allAnswers);
             boolean isDemo = AssessmentDemoSeedService.isDemoPaper(submission.getTest());
             if (!isDemo && requiresProctorReview(submission)) {
                 log.info("Submission {} has {} proctor violation(s) under strict proctoring; holding for HR manual review.",
@@ -140,7 +157,7 @@ public class AssessmentGradingService {
                 submissions.save(submission);
             }
         } catch (Exception ex) {
-            log.error("Fatal error during asynchronous grading for submission {} and type {}: {}", id, type, ex.getMessage(), ex);
+            log.error("Fatal error during asynchronous grading for submission {} and type {}: {}", id, typeFilter, ex.getMessage(), ex);
             try {
                 submission.setStatus(TestSubmissionStatus.FAILED);
                 submissions.save(submission);
@@ -386,9 +403,22 @@ public class AssessmentGradingService {
     }
     @Transactional
     public void retry(long id) {
-        Submission submission = staff(id);
+        Submission submission = staffRead(id);
         if (submission.getStatus() == TestSubmissionStatus.IN_PROGRESS || submission.getStatus() == TestSubmissionStatus.NOT_STARTED) throw invalid("Submit before grading");
-        events.publishEvent(new AssessmentGradeEvent(id, com.smarthire.multitenancy.context.TenantContext.getCurrentTenant()));
+        if (submission.getStatus() == TestSubmissionStatus.FAILED && !isProctorTerminated(submission)) {
+            submission.setStatus(TestSubmissionStatus.SUBMITTED);
+            submissions.save(submission);
+        }
+        var existing = answers.findBySubmission_IdOrderByQuestion_QuestionOrderAscQuestion_IdAsc(id);
+        for (Answer answer : existing) {
+            if (answer.getSuggestedScore() == null && answer.getEvaluationJson() != null
+                    && "ERROR".equals(answer.getEvaluationJson().path("status").asText())) {
+                answer.setEvaluationJson(null);
+            }
+        }
+        answers.saveAll(existing);
+        // Run directly so clicking "Retry AI Grading" immediately produces suggestions without RabbitMQ delay/drop.
+        suggestInternal(id, null);
     }
     @Transactional
     public boolean autoGradeSubmission(long id) {
