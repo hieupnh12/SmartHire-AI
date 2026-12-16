@@ -29,6 +29,7 @@ public class ProctorSignalingWebSocketHandler extends TextWebSocketHandler {
     private static final class Room {
         volatile WebSocketSession candidateSession;
         final Map<String, WebSocketSession> viewers = new ConcurrentHashMap<>();
+        final Map<String, WebSocketSession> roomListeners = new ConcurrentHashMap<>();
     }
 
     private final Map<String, Room> rooms = new ConcurrentHashMap<>();
@@ -58,6 +59,10 @@ public class ProctorSignalingWebSocketHandler extends TextWebSocketHandler {
                 sendJson(entry.getValue(), msg("candidate-joined", null));
                 sendJson(session, msg("viewer-joined", entry.getKey()));
             }
+        } else if (id.role() == Role.CANDIDATE_ROOM) {
+            String listenerId = UUID.randomUUID().toString();
+            session.getAttributes().put("listenerId", listenerId);
+            room.roomListeners.put(listenerId, session);
         } else {
             String viewerId = UUID.randomUUID().toString();
             session.getAttributes().put("viewerId", viewerId);
@@ -82,6 +87,9 @@ public class ProctorSignalingWebSocketHandler extends TextWebSocketHandler {
             String type = payload.path("type").asText("");
             if ("ping".equals(type)) {
                 sendJson(session, msg("pong", null));
+                return;
+            }
+            if (id.role() == Role.CANDIDATE_ROOM) {
                 return;
             }
             if (id.role() == Role.CANDIDATE) {
@@ -117,6 +125,11 @@ public class ProctorSignalingWebSocketHandler extends TextWebSocketHandler {
                     sendJson(viewer, msg("candidate-left", null));
                 }
             }
+        } else if (id.role() == Role.CANDIDATE_ROOM) {
+            String listenerId = (String) session.getAttributes().get("listenerId");
+            if (listenerId != null) {
+                room.roomListeners.remove(listenerId);
+            }
         } else {
             String viewerId = (String) session.getAttributes().get("viewerId");
             if (viewerId != null) {
@@ -127,8 +140,27 @@ public class ProctorSignalingWebSocketHandler extends TextWebSocketHandler {
                 }
             }
         }
-        if (room.candidateSession == null && room.viewers.isEmpty()) {
+        if (room.candidateSession == null && room.viewers.isEmpty() && room.roomListeners.isEmpty()) {
             rooms.remove(id.roomKey(), room);
+        }
+    }
+
+    /** Immediately broadcasts a proctor termination event to all active room listeners, viewers, and phone camera. */
+    public void notifyTerminated(String tenantId, long interviewId, String reason) {
+        if (tenantId == null || tenantId.isBlank()) return;
+        Room room = rooms.get(tenantId + ":" + interviewId);
+        if (room == null) return;
+        ObjectNode node = mapper.createObjectNode()
+                .put("type", "proctor-terminated")
+                .put("reason", reason != null ? reason : "");
+        for (WebSocketSession listener : room.roomListeners.values()) {
+            sendJson(listener, node);
+        }
+        for (WebSocketSession viewer : room.viewers.values()) {
+            sendJson(viewer, node);
+        }
+        if (room.candidateSession != null) {
+            sendJson(room.candidateSession, node);
         }
     }
 

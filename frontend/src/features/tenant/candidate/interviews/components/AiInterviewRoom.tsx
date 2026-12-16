@@ -158,6 +158,61 @@ export function AiInterviewRoom({ id }: { id: number }) {
   // The backend submits saved answers once the deadline passes; reload to show the submitted state.
   const refetchSession = session.refetch;
   useEffect(() => { if (timeUp) void refetchSession(); }, [timeUp, refetchSession]);
+
+  // Listen for immediate HR proctor termination over WebSocket so candidate is locked out without 15s polling delay.
+  useEffect(() => {
+    if (!PROCTORING_ENABLED || !inProgress) return;
+    let cancelled = false;
+    let ws: WebSocket | null = null;
+    let pingTimer: number | undefined;
+    let reconnectTimer: number | undefined;
+
+    const connect = async () => {
+      if (cancelled) return;
+      try {
+        const { token } = await candidateInterviewApi.proctorRoomToken(id);
+        if (cancelled) return;
+        const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+        ws = new WebSocket(`${protocol}//${window.location.host}/ws/proctor?token=${encodeURIComponent(token)}`);
+        ws.onopen = () => {
+          pingTimer = window.setInterval(() => {
+            if (ws?.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ type: "ping" }));
+            }
+          }, 25_000);
+        };
+        ws.onmessage = (event) => {
+          try {
+            const msg = JSON.parse(event.data) as { type?: string; reason?: string };
+            if (msg.type === "proctor-terminated") {
+              toast.error(msg.reason || "Phiên phỏng vấn đã bị Giám sát viên chấm dứt.");
+              void refetchSession();
+            }
+          } catch {
+            // Ignore malformed message
+          }
+        };
+        ws.onclose = () => {
+          if (pingTimer) window.clearInterval(pingTimer);
+          if (!cancelled) {
+            reconnectTimer = window.setTimeout(() => void connect(), 3000);
+          }
+        };
+      } catch {
+        if (!cancelled) {
+          reconnectTimer = window.setTimeout(() => void connect(), 5000);
+        }
+      }
+    };
+
+    void connect();
+    return () => {
+      cancelled = true;
+      if (pingTimer) window.clearInterval(pingTimer);
+      if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      if (ws) ws.close();
+    };
+  }, [id, inProgress, refetchSession]);
   const busy = start.isPending || complete.isPending || retry.isPending;
   const error = start.error ?? complete.error ?? retry.error;
   const questions = data?.questions ?? [];

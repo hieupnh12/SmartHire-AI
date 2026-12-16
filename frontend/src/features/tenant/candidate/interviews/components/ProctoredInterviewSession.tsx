@@ -23,7 +23,7 @@ export function ProctoringStart({ busy, label, onReady }: StartProps) {
   const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
-  const enableCamera = false;
+  const enableCamera = true;
   const prepared = useRef<ProctorSession | null>(null);
   const mounted = useRef(true);
   const preparingRef = useRef(false);
@@ -261,11 +261,11 @@ export function ProctoredInterviewGuard({
       if (blocked) block(event, "BLOCKED_SHORTCUT", t("candidate.assess.interviews.proctor.blockedShortcut", { key: event.key }));
     };
 
-    // Zero-Touch Mode: block mouse clicks except allowed in-room controls
+    // Zero-Touch Mode: block all mouse clicks except explicitly allowed proctor controls
     const pointerdown = (event: MouseEvent) => {
       if (!zeroTouchMode) return;
       const target = event.target as HTMLElement | null;
-      if (target?.closest('button, a, input, textarea, select, [role="button"], [data-proctor-allowed="true"]')) return;
+      if (target?.closest('[data-proctor-allowed="true"]')) return;
       block(event, "MOUSE_TOUCH", "Cảnh báo vi phạm: Bạn đã chạm vào chuột! Chế độ phỏng vấn cấm chạm vào thiết bị.");
     };
 
