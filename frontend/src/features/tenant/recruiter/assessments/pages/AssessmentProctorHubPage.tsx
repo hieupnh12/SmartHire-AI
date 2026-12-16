@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -13,8 +13,6 @@ import {
   Send,
   ShieldAlert,
   ShieldCheck,
-  Video,
-  X,
 } from "lucide-react";
 import { assessmentApi } from "@/api/tenant/assessmentApi";
 import type { SubmissionSummary } from "@/api/types/assessment";
@@ -27,6 +25,11 @@ import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { toast } from "@/stores/toastStore";
 import { useUiStore } from "@/stores/uiStore";
+import {
+  AssessmentProctorCameraModal,
+  ProctorCameraVideo,
+  proctorStatusBadge,
+} from "../components/AssessmentProctorCameraModal";
 
 type HubFilter = "ALL" | "PENDING_APPROVAL" | "IN_PROGRESS";
 
@@ -237,7 +240,7 @@ export function AssessmentProctorHubPage() {
 
       {/* Expanded Camera Modal */}
       {expandedRow && (
-        <ProctorExpandedModal
+        <AssessmentProctorCameraModal
           row={expandedRow}
           onClose={() => setExpandedId(null)}
           onApproveProctor={(id) => approveProctor.mutate(id)}
@@ -265,7 +268,6 @@ function ProctorGridTile({
   onApproveProctor: (id: number) => void;
   onTerminateProctor: (id: number) => void;
 }) {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
   const [noteText, setNoteText] = useState("");
   const { stream, status, error, sendNote } = useProctorWebRtcViewer(row.id, true, "assessment");
   const queryClient = useQueryClient();
@@ -275,17 +277,6 @@ function ProctorGridTile({
       void queryClient.invalidateQueries({ queryKey: queryKeys.assessments.all() });
     }
   }, [status, queryClient]);
-
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    if (stream) {
-      video.srcObject = stream;
-      void video.play().catch(() => undefined);
-    } else {
-      video.srcObject = null;
-    }
-  }, [stream]);
 
   const handleSendNote = (e: React.FormEvent) => {
     e.preventDefault();
@@ -298,14 +289,7 @@ function ProctorGridTile({
     }
   };
 
-  const statusMeta =
-    status === "connected"
-      ? { label: "Trực tiếp", cls: "bg-emerald-500/20 text-emerald-200 border-emerald-500/40" }
-      : status === "connecting"
-        ? { label: "Đang nối...", cls: "bg-sky-500/20 text-sky-200 border-sky-500/40" }
-        : status === "error"
-          ? { label: "Lỗi kết nối", cls: "bg-rose-500/20 text-rose-200 border-rose-500/40" }
-          : { label: "Chờ điện thoại", cls: "bg-amber-500/20 text-amber-200 border-amber-500/40" };
+  const statusMeta = proctorStatusBadge(status, true);
 
   return (
     <div
@@ -357,22 +341,8 @@ function ProctorGridTile({
         </div>
       </div>
 
-      <div className="relative aspect-video w-full overflow-hidden bg-slate-950 flex items-center justify-center">
-        <video
-          ref={videoRef}
-          autoPlay
-          playsInline
-          muted
-          className={cn("absolute inset-0 h-full w-full object-contain", !stream && "hidden")}
-        />
-        {!stream && (
-          <div className="flex flex-col items-center gap-1.5 px-4 text-center text-slate-300">
-            <Loader2 className={cn("size-5 text-indigo-400", status !== "error" && "animate-spin")} />
-            <p className="text-[11px] leading-snug text-slate-300">
-              {error || "Đang chờ ứng viên mở camera điện thoại..."}
-            </p>
-          </div>
-        )}
+      <div className="relative">
+        <ProctorCameraVideo stream={stream} status={status} error={error} compact muted />
         <div className="absolute left-2 top-2 flex flex-wrap items-center gap-1">
           <span className={cn("inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold backdrop-blur-md", statusMeta.cls)}>
             <span className={cn("size-1.5 rounded-full", status === "connected" ? "bg-emerald-400 animate-pulse" : "bg-current")} />
@@ -428,108 +398,3 @@ function ProctorGridTile({
     </div>
   );
 }
-
-function ProctorExpandedModal({
-  row,
-  onClose,
-  onApproveProctor,
-  onTerminateProctor,
-}: {
-  row: SubmissionSummary;
-  onClose: () => void;
-  onApproveProctor: (id: number) => void;
-  onTerminateProctor: (id: number) => void;
-}) {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const { stream, status, error } = useProctorWebRtcViewer(row.id, true, "assessment");
-
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    if (stream) {
-      video.srcObject = stream;
-      void video.play().catch(() => undefined);
-    } else {
-      video.srcObject = null;
-    }
-  }, [stream]);
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Camera giám sát trực tiếp"
-    >
-      <div className="w-full max-w-3xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <Video className="size-4 text-indigo-600 shrink-0" />
-              <h3 className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
-                Camera giám sát 45° — {row.candidateName || `Ứng viên #${row.candidateId}`}
-              </h3>
-            </div>
-            <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
-              {row.testTitle} · Phiên #{row.id}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-200 cursor-pointer"
-            aria-label="Đóng"
-          >
-            <X className="size-4" />
-          </button>
-        </div>
-
-        <div className="relative aspect-video w-full overflow-hidden bg-slate-950 flex items-center justify-center">
-          <video
-            ref={videoRef}
-            autoPlay
-            playsInline
-            className={cn("absolute inset-0 h-full w-full object-contain", !stream && "hidden")}
-          />
-          {!stream && (
-            <div className="flex flex-col items-center gap-2 px-6 text-center text-slate-300">
-              <Loader2 className={cn("size-7 text-indigo-400", status !== "error" && "animate-spin")} />
-              <p className="text-sm font-medium">
-                {error || "Đang chờ ứng viên quét mã QR và bật camera trên điện thoại..."}
-              </p>
-            </div>
-          )}
-        </div>
-
-        <div className="flex items-center justify-end gap-2 border-t border-slate-200 bg-slate-50/70 px-5 py-3 dark:border-slate-800 dark:bg-slate-900/60">
-          {row.proctorCandidateReady && !row.proctorApproved && (
-            <button
-              type="button"
-              onClick={() => onApproveProctor(row.id)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer"
-            >
-              <CheckCircle2 className="size-3.5" /> Duyệt góc máy
-            </button>
-          )}
-          {row.status === "IN_PROGRESS" && (
-            <button
-              type="button"
-              onClick={() => onTerminateProctor(row.id)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
-            >
-              <ShieldAlert className="size-3.5" /> Dừng thi
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
-          >
-            Đóng
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-

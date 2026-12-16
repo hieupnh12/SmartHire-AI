@@ -48,7 +48,9 @@ export function AssessmentJobReportPanel({ jobId }: { jobId: number }) {
 
   const totalProctorEvents = attempts.reduce((acc, a) => acc + (a.proctorEventCount ?? 0), 0);
   const totalSubmissions = attempts.length;
-  const submittedCount = attempts.filter((a) => a.status === "SUBMITTED" || a.status === "GRADED").length;
+  const submittedCount = attempts.filter(
+    (a) => a.status === "SUBMITTED" || a.status === "GRADED" || a.status === "COMPLETED",
+  ).length;
   const inProgressCount = attempts.filter((a) => a.status === "IN_PROGRESS" || a.status === "NOT_STARTED").length;
   const expiredCount = attempts.filter((a) => a.status === "EXPIRED").length;
 
