@@ -64,7 +64,7 @@ function getPaginationItems(current: number, total: number): (number | "ellipsis
 const tabs: { id: StatusTab; labelKey: string; match: (status: SubmissionStatus, violated: boolean) => boolean }[] = [
   { id: "ALL", labelKey: "recruiter.assessments.submissions.tabs.all", match: () => true },
   { id: "IN_PROGRESS", labelKey: "recruiter.assessments.submissions.tabs.inProgress", match: (status) => status === "IN_PROGRESS" || status === "NOT_STARTED" },
-  { id: "DONE", labelKey: "recruiter.assessments.submissions.tabs.done", match: (status) => status === "SUBMITTED" || status === "GRADED" },
+  { id: "DONE", labelKey: "recruiter.assessments.submissions.tabs.done", match: (status) => status === "SUBMITTED" || status === "GRADED" || status === "COMPLETED" || status === "GRADING" || status === "PENDING" },
   { id: "EXPIRED", labelKey: "recruiter.assessments.submissions.tabs.expired", match: (status) => status === "EXPIRED" },
   { id: "VIOLATED", labelKey: "recruiter.assessments.submissions.tabs.violated", match: (_status, violated) => violated },
 ];
@@ -113,15 +113,39 @@ function initials(name: string | null | undefined) {
   return `${parts[0][0] ?? ""}${parts[parts.length - 1][0] ?? ""}`.toUpperCase();
 }
 
+const FINISHED_SUBMISSION_STATUSES = new Set<SubmissionStatus>([
+  "SUBMITTED",
+  "PENDING",
+  "GRADING",
+  "COMPLETED",
+  "GRADED",
+  "FAILED",
+  "EXPIRED",
+]);
+
+function isProctorSessionFinished(row: SubmissionSummary) {
+  return Boolean(row.submittedAt) || FINISHED_SUBMISSION_STATUSES.has(row.status) || Boolean(row.proctorTerminatedReason);
+}
+
+function canWatchProctorCamera(row: SubmissionSummary) {
+  return (
+    !isProctorSessionFinished(row) &&
+    (row.proctorCandidateReady || row.proctorApproved || row.status === "IN_PROGRESS")
+  );
+}
+
 function statusMeta(status: SubmissionStatus, t: TranslateFn) {
   switch (status) {
     case "GRADED":
+    case "COMPLETED":
       return {
         label: t("recruiter.assessments.submissions.status.GRADED"),
         badge: "bg-emerald-50 text-emerald-700 border border-emerald-200/70 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/40",
         dot: "bg-emerald-500",
       };
     case "SUBMITTED":
+    case "PENDING":
+    case "GRADING":
       return {
         label: t("recruiter.assessments.submissions.status.SUBMITTED"),
         badge: "bg-[var(--color-primary-soft)] text-[var(--color-primary-hover)] border border-[var(--color-primary)]/20",
@@ -142,6 +166,12 @@ function statusMeta(status: SubmissionStatus, t: TranslateFn) {
     case "EXPIRED":
       return {
         label: t("recruiter.assessments.submissions.status.EXPIRED"),
+        badge: "bg-rose-50 text-rose-700 border border-rose-200/70 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/40",
+        dot: "bg-rose-500",
+      };
+    case "FAILED":
+      return {
+        label: t("recruiter.assessments.submissions.status.CANCELLED"),
         badge: "bg-rose-50 text-rose-700 border border-rose-200/70 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/40",
         dot: "bg-rose-500",
       };
@@ -213,13 +243,7 @@ export function AssessmentSubmissionsPage() {
     [items, watchingSubmissionId],
   );
   const liveProctorRows = useMemo(
-    () =>
-      items.filter(
-        (row) =>
-          (row.strictProctorEnabled || row.proctorCandidateReady || row.proctorApproved) &&
-          !row.submittedAt &&
-          row.status !== "EXPIRED",
-      ),
+    () => items.filter(canWatchProctorCamera),
     [items],
   );
 
@@ -833,7 +857,10 @@ function SubmissionRow({
   const isProctorTerminated = Boolean(row.proctorTerminatedReason);
   const isPendingGrading =
     !isProctorTerminated && (row.status === "SUBMITTED" || (!inProgress && !isNotStarted && row.score == null));
-  const canReview = ["SUBMITTED", "GRADED", "EXPIRED"].includes(row.status) || isProctorTerminated;
+  const canReview =
+    ["SUBMITTED", "GRADED", "COMPLETED", "EXPIRED", "FAILED", "GRADING", "PENDING"].includes(row.status) ||
+    isProctorTerminated ||
+    row.submittedAt != null;
   const durationText = computeDuration(row.startedAt, row.submittedAt, t);
   const sameDay = isSameDay(row.startedAt, row.submittedAt);
 
@@ -935,7 +962,7 @@ function SubmissionRow({
       <td className={cn("whitespace-nowrap px-4", padY)}>
         <div className="flex flex-col gap-1 items-start">
           <StatusBadge status={row.status} />
-          {row.proctorCandidateReady && !row.proctorApproved && (
+          {!isProctorSessionFinished(row) && row.proctorCandidateReady && !row.proctorApproved && (
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 text-[10px] font-bold border border-amber-300 animate-pulse">
               Chờ duyệt Meet
             </span>
@@ -1089,9 +1116,7 @@ function SubmissionRow({
         )}
       >
         {/* Quick Proctor Approval / Emergency Action Buttons */}
-        {(row.strictProctorEnabled || row.proctorCandidateReady || row.proctorApproved) &&
-          !row.submittedAt &&
-          row.status !== "EXPIRED" && (
+        {canWatchProctorCamera(row) && (
             <button
               type="button"
               onClick={() => onWatchCamera?.(row.id)}
@@ -1102,7 +1127,7 @@ function SubmissionRow({
               <Video className="size-4" />
             </button>
           )}
-        {row.proctorCandidateReady && !row.proctorApproved && (
+        {!isProctorSessionFinished(row) && row.proctorCandidateReady && !row.proctorApproved && (
           <button
             type="button"
             onClick={() => onApproveProctor?.(row.id)}
@@ -1186,7 +1211,15 @@ function AssessmentProctorCameraModal({
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [noteText, setNoteText] = useState("");
-  const { stream, status, error, sendNote } = useProctorWebRtcViewer(row.id, true, "assessment");
+  const isFinished = isProctorSessionFinished(row);
+  const { stream, status, error, sendNote } = useProctorWebRtcViewer(row.id, !isFinished, "assessment");
+
+  useEffect(() => {
+    if (isFinished || status === "disconnected") {
+      toast.info("Phiên làm bài đã kết thúc — đã đóng kết nối camera giám sát.");
+      onClose();
+    }
+  }, [isFinished, status, onClose]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -1304,7 +1337,7 @@ function AssessmentProctorCameraModal({
           </form>
 
           <div className="flex items-center justify-end gap-2 shrink-0">
-            {row.proctorCandidateReady && !row.proctorApproved && (
+            {!isProctorSessionFinished(row) && row.proctorCandidateReady && !row.proctorApproved && (
               <button
                 type="button"
                 onClick={() => onApproveProctor(row.id)}

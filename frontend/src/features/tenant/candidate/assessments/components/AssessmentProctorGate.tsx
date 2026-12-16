@@ -161,7 +161,7 @@ export function AssessmentProctorGate({ busy, label, test, applicationId, onRead
     let handedOff: ProctorSession | null = null;
     try {
       if (!prepared.current) {
-        const devices = await prepareProctorDevices(true, "monitor");
+        const devices = await prepareProctorDevices(true, "monitor", false, true);
         if (!mounted.current) {
           stopProctorSession(devices);
           return;
