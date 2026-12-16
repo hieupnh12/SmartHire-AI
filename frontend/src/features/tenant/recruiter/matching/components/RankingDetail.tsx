@@ -8,6 +8,8 @@ import {
   CalendarDays,
   Code2,
   FileText,
+  Gavel,
+  Send,
 } from "lucide-react";
 import { matchingApi } from "@/api/tenant/matchingApi";
 import { applicantApi } from "@/api/tenant/applicantApi";
@@ -27,8 +29,9 @@ import { CandidateAiInterviewTab } from "./detail/CandidateAiInterviewTab";
 import { CandidateAssessmentTab } from "./detail/CandidateAssessmentTab";
 import { CandidateSchedulingTab } from "./detail/CandidateSchedulingTab";
 import { CandidateOverviewTab } from "./detail/CandidateOverviewTab";
+import { HiringDecisionPanel } from "@/features/tenant/recruiter/applicants/components/HiringDecisionPanel";
 
-export type DetailTab = "ai_interview" | "assessment" | "schedule" | "overview";
+export type DetailTab = "ai_interview" | "assessment" | "schedule" | "overview" | "offer";
 
 function roundPassed(passed: boolean | null | undefined, status?: string) {
   return passed === true || status === "PASSED";
@@ -76,7 +79,7 @@ export function RankingCandidateDetailView({
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get("tab") as DetailTab | null;
   const [activeTab, setActiveTab] = useState<DetailTab>(() => {
-    if (tabParam && ["ai_interview", "assessment", "schedule", "overview"].includes(tabParam)) {
+    if (tabParam && ["ai_interview", "assessment", "schedule", "overview", "offer"].includes(tabParam)) {
       return tabParam;
     }
     return "ai_interview";
@@ -85,7 +88,7 @@ export function RankingCandidateDetailView({
   const [scheduling, setScheduling] = useState(false);
 
   useEffect(() => {
-    if (tabParam && ["ai_interview", "assessment", "schedule", "overview"].includes(tabParam)) {
+    if (tabParam && ["ai_interview", "assessment", "schedule", "overview", "offer"].includes(tabParam)) {
       setActiveTab(tabParam);
       setVisitedTabs((prev) => new Set(prev).add(tabParam));
     }
@@ -144,16 +147,27 @@ export function RankingCandidateDetailView({
     staleTime: 5 * 60 * 1000,
   });
 
-  const rounds = application.data?.data.rounds;
-  const workflowSteps = application.data?.data.workflowSteps ?? [];
+  const appDetail = application.data?.data;
+  const rounds = appDetail?.rounds;
+  const workflowSteps = appDetail?.workflowSteps ?? [];
   const hasStage = (code: string) =>
     preview || workflowSteps.length === 0 || workflowSteps.some((s) => s.stageCode === code);
   const aiEnabled = hasStage("INTERVIEW");
   const assessmentEnabled = hasStage("ASSESSMENT");
   const humanEnabled = hasStage("HUMAN_INTERVIEW");
+  const showOfferTab =
+    !preview &&
+    Boolean(appDetail) &&
+    !appDetail?.archived &&
+    (Boolean(appDetail?.canOffer) || appDetail?.status === "OFFER" || appDetail?.status === "HIRED");
+  const canSendOfferNow =
+    showOfferTab &&
+    Boolean(appDetail?.canOffer) &&
+    appDetail?.status !== "OFFER" &&
+    appDetail?.status !== "HIRED";
   const eligible = preview
     ? true
-    : canScheduleLiveInterview(rounds, application.data?.data.cvScreeningStatus, workflowSteps);
+    : canScheduleLiveInterview(rounds, appDetail?.cvScreeningStatus, workflowSteps);
 
   const scheduledInterview = preview
     ? true
@@ -240,6 +254,24 @@ export function RankingCandidateDetailView({
       activeBg: "bg-[var(--color-primary-subtle)]",
       activeBorder: "border-[var(--color-primary)]/25",
     },
+    ...(showOfferTab
+      ? [
+          {
+            key: "offer" as const,
+            label: "Quyết định & Offer",
+            icon: Gavel,
+            badge:
+              appDetail?.status === "HIRED"
+                ? "Đã tuyển"
+                : appDetail?.status === "OFFER"
+                  ? "Đã gửi Offer"
+                  : "Sẵn sàng",
+            activeText: "text-[var(--color-primary-hover)]",
+            activeBg: "bg-[var(--color-primary-subtle)]",
+            activeBorder: "border-[var(--color-primary)]/25",
+          },
+        ]
+      : []),
   ];
 
   useEffect(() => {
@@ -247,7 +279,7 @@ export function RankingCandidateDetailView({
       setActiveTab(tabs[0].key);
       setVisitedTabs((prev) => new Set(prev).add(tabs[0].key));
     }
-  }, [activeTab, aiEnabled, assessmentEnabled, humanEnabled]);
+  }, [activeTab, aiEnabled, assessmentEnabled, humanEnabled, showOfferTab]);
 
   return (
     <div className="flex w-full flex-col gap-4 text-slate-900 dark:text-slate-100">
@@ -306,15 +338,27 @@ export function RankingCandidateDetailView({
             </div>
           </div>
 
-          {eligible && (
-            <div className="flex items-center gap-2">
-              <Link
-                to={`/recruiter/jobs/${jobId}/interviews/new?applicationId=${row.applicationId}`}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-primary px-3.5 text-xs font-semibold text-white hover:bg-brand-primary-hover transition-colors cursor-pointer"
-              >
-                <CalendarDays className="size-3.5" />
-                <span>{t("recruiter.screening.rankingDetail.scheduleBtn")}</span>
-              </Link>
+          {(eligible || canSendOfferNow) && (
+            <div className="flex flex-wrap items-center gap-2">
+              {canSendOfferNow && (
+                <button
+                  type="button"
+                  onClick={() => handleTabChange("offer")}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors cursor-pointer"
+                >
+                  <Send className="size-3.5" />
+                  <span>Gửi Offer</span>
+                </button>
+              )}
+              {eligible && (
+                <Link
+                  to={`/recruiter/jobs/${jobId}/interviews/new?applicationId=${row.applicationId}`}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-primary px-3.5 text-xs font-semibold text-white hover:bg-brand-primary-hover transition-colors cursor-pointer"
+                >
+                  <CalendarDays className="size-3.5" />
+                  <span>{t("recruiter.screening.rankingDetail.scheduleBtn")}</span>
+                </Link>
+              )}
             </div>
           )}
         </div>
@@ -424,6 +468,18 @@ export function RankingCandidateDetailView({
               />
             )}
           </div>
+          {showOfferTab && appDetail && (
+            <div className={activeTab === "offer" ? "block animate-nav-tab-enter" : "hidden"}>
+              {visitedTabs.has("offer") && (
+                <HiringDecisionPanel
+                  detail={appDetail}
+                  onChanged={() => {
+                    void application.refetch();
+                  }}
+                />
+              )}
+            </div>
+          )}
         </main>
       </div>
 

@@ -223,6 +223,7 @@ public class ApplicantService {
             throw new BusinessException("Job is not open for applications", HttpStatus.BAD_REQUEST,
                     "JOB_NOT_PUBLISHED");
         }
+        requireHeadcountAvailable(job);
         Candidate actor = lockCandidate(access.candidateActor());
         var existing = applications.findByJob_IdAndCandidate_Id(jobId, actor.getId());
         if (existing.isPresent()) {
@@ -563,7 +564,9 @@ public class ApplicantService {
             throw new BusinessException("Application has no open offer", HttpStatus.CONFLICT, "APPLICATION_NO_OFFER");
         }
         if (accept) {
+            requireHeadcountAvailable(application.getJob());
             record(application, ApplicationStatus.HIRED, noteOr(reason, "Candidate accepted the offer"));
+            autoCloseJobIfHeadcountFilled(application);
         } else {
             application.setWithdrawnAt(Instant.now());
             application.setWithdrawReason(blankToValue(reason, "Declined offer"));
@@ -912,6 +915,36 @@ public class ApplicantService {
                                     + ". Mỗi ứng viên chỉ được tham gia một vị trí tại một thời điểm";
                     throw new BusinessException(message, HttpStatus.CONFLICT, "APPLICATION_ACTIVE_EXISTS");
                 });
+    }
+
+    private void requireHeadcountAvailable(Job job) {
+        if (job == null || job.getId() == null || job.getHeadcount() == null || job.getHeadcount() <= 0) {
+            return;
+        }
+        long hired = applications.countByJob_IdAndStatusAndArchivedAtIsNull(job.getId(), ApplicationStatus.HIRED);
+        if (hired >= job.getHeadcount()) {
+            throw new BusinessException(
+                    "Vị trí này đã tuyển đủ số lượng yêu cầu (" + hired + "/" + job.getHeadcount() + ")",
+                    HttpStatus.CONFLICT,
+                    "JOB_HEADCOUNT_FILLED");
+        }
+    }
+
+    private void autoCloseJobIfHeadcountFilled(Application application) {
+        Job job = application.getJob();
+        if (job == null || job.getId() == null || job.getHeadcount() == null || job.getHeadcount() <= 0) {
+            return;
+        }
+        long hired = applications.countByJob_IdAndStatusAndArchivedAtIsNull(job.getId(), ApplicationStatus.HIRED);
+        if (hired >= job.getHeadcount() && job.getStatus() != com.smarthire.domain.enums.JobStatus.CLOSED) {
+            job.setStatus(com.smarthire.domain.enums.JobStatus.CLOSED);
+            job.setClosedAt(Instant.now());
+            jobs.save(job);
+            notifyStaff(application, "STAFF_JOB_HEADCOUNT_FILLED",
+                    "Đã tuyển đủ chỉ tiêu — tin tuyển dụng đã tự động đóng",
+                    "Vị trí " + job.getTitle() + " đã tuyển đủ " + hired + "/" + job.getHeadcount()
+                            + " ứng viên và được hệ thống tự động đóng.");
+        }
     }
 
     private static void requireNotClosed(Application application) {
