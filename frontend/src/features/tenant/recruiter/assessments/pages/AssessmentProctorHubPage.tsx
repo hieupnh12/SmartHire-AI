@@ -98,11 +98,12 @@ export function AssessmentProctorHubPage() {
 
   const liveRows = useMemo(() => {
     const rows = submissions.data ?? [];
+    const finishedStatuses = new Set(["SUBMITTED", "PENDING", "GRADING", "COMPLETED", "GRADED", "FAILED", "EXPIRED"]);
     return rows.filter(
       (r) =>
-        (r.strictProctorEnabled || r.proctorCandidateReady || r.proctorApproved) &&
+        (r.proctorCandidateReady || r.proctorApproved || r.status === "IN_PROGRESS") &&
         !r.submittedAt &&
-        r.status !== "EXPIRED" &&
+        !finishedStatuses.has(r.status) &&
         !r.proctorTerminatedReason,
     );
   }, [submissions.data]);
@@ -267,6 +268,13 @@ function ProctorGridTile({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [noteText, setNoteText] = useState("");
   const { stream, status, error, sendNote } = useProctorWebRtcViewer(row.id, true, "assessment");
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    if (status === "disconnected") {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.assessments.all() });
+    }
+  }, [status, queryClient]);
 
   useEffect(() => {
     const video = videoRef.current;
