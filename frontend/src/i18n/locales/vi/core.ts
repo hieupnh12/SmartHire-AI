@@ -75,6 +75,7 @@ export const coreVi = {
     system: "Hệ thống",
     mailConfig: "Cấu hình Gmail",
     aiConfig: "Cấu hình AI",
+    themeConfig: "Cấu hình Giao diện",
     overview: "Tổng quan",
     companyVerification: "Xác thực",
     rolesPermissions: "Phân quyền",

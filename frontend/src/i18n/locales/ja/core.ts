@@ -75,6 +75,7 @@ export const coreJa = {
     system: "システム",
     mailConfig: "Gmail設定",
     aiConfig: "AI設定",
+    themeConfig: "テーマ・演出設定",
     overview: "概要",
     companyVerification: "企業認証",
     rolesPermissions: "権限管理",

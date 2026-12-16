@@ -75,6 +75,7 @@ export const coreEn = {
     system: "System",
     mailConfig: "Gmail Configuration",
     aiConfig: "AI Configuration",
+    themeConfig: "Theme & Effects",
     overview: "Overview",
     companyVerification: "Verification",
     rolesPermissions: "Permissions",
