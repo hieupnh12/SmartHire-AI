@@ -934,7 +934,7 @@ export const recruiterInterviewsVi = {
       subQuotaLead: "Workspace đã sử dụng hết 100% hạn mức thời lượng Phỏng vấn AI Voice trong tháng (",
       subQuotaHours: "{used}/{max} giờ",
       subQuotaEnd: "). Vui lòng nâng cấp gói dịch vụ để tiếp tục tạo phiên phỏng vấn mới.",
-      quotaTitle: "Hạn mức thời lượng AI Voice · Gói {plan}",
+      quotaTitle: "Hạn mức thời lượng AI Voice · {plan}",
       quotaNotIncluded: "Gói dịch vụ không bao gồm AI Voice",
       quotaUnlimited: "Hạn mức phỏng vấn AI không giới hạn",
       quotaUsed: "Đã sử dụng {used} / {max} giờ",

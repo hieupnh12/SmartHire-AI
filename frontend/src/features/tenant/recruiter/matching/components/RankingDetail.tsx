@@ -34,11 +34,18 @@ function roundPassed(passed: boolean | null | undefined, status?: string) {
   return passed === true || status === "PASSED";
 }
 
-function canScheduleLiveInterview(rounds?: ScreeningRoundsView | null, cvScreeningStatus?: string | null) {
+function canScheduleLiveInterview(
+  rounds?: ScreeningRoundsView | null,
+  cvScreeningStatus?: string | null,
+  workflowSteps?: Array<{ stageCode: string }> | null,
+) {
+  const hasStage = (code: string) =>
+    !workflowSteps || workflowSteps.length === 0 || workflowSteps.some((s) => s.stageCode === code);
+  if (!hasStage("HUMAN_INTERVIEW")) return false;
   if (!rounds) return cvScreeningStatus === "PASSED";
   const cvOk = roundPassed(rounds.cv.passed, rounds.cv.status) || cvScreeningStatus === "PASSED";
-  const aiOk = roundPassed(rounds.aiInterview.passed, rounds.aiInterview.status);
-  const assessmentOk = roundPassed(rounds.assessment.passed, rounds.assessment.status);
+  const aiOk = !hasStage("INTERVIEW") || roundPassed(rounds.aiInterview.passed, rounds.aiInterview.status);
+  const assessmentOk = !hasStage("ASSESSMENT") || roundPassed(rounds.assessment.passed, rounds.assessment.status);
   return cvOk && aiOk && assessmentOk;
 }
 
@@ -138,7 +145,15 @@ export function RankingCandidateDetailView({
   });
 
   const rounds = application.data?.data.rounds;
-  const eligible = preview ? true : canScheduleLiveInterview(rounds, application.data?.data.cvScreeningStatus);
+  const workflowSteps = application.data?.data.workflowSteps ?? [];
+  const hasStage = (code: string) =>
+    preview || workflowSteps.length === 0 || workflowSteps.some((s) => s.stageCode === code);
+  const aiEnabled = hasStage("INTERVIEW");
+  const assessmentEnabled = hasStage("ASSESSMENT");
+  const humanEnabled = hasStage("HUMAN_INTERVIEW");
+  const eligible = preview
+    ? true
+    : canScheduleLiveInterview(rounds, application.data?.data.cvScreeningStatus, workflowSteps);
 
   const scheduledInterview = preview
     ? true
@@ -161,47 +176,59 @@ export function RankingCandidateDetailView({
   const skillsScore = row.result.components.find((c) => c.key === "skills")?.score ?? null;
 
   const tabs = [
-    {
-      key: "ai_interview" as const,
-      label: t("recruiter.screening.rankingDetail.tabs.aiInterview"),
-      icon: Bot,
-      badge:
-        aiScore != null
-          ? t("recruiter.screening.common.pointsShort", { score: scoreText(aiScore, locale) })
-          : effectiveInterviewId
-            ? t("recruiter.screening.rankingDetail.tabs.done")
-            : t("recruiter.screening.rankingDetail.tabs.notDone"),
-      activeText: "text-[var(--color-primary-hover)]",
-      activeBg: "bg-[var(--color-primary-subtle)]",
-      activeBorder: "border-[var(--color-primary)]/25",
-    },
-    {
-      key: "assessment" as const,
-      label: t("recruiter.screening.rankingDetail.tabs.assessment"),
-      icon: Code2,
-      badge:
-        assessmentScore != null
-          ? t("recruiter.screening.common.pointsShort", { score: scoreText(assessmentScore, locale) })
-          : effectiveSubmissionId
-            ? t("recruiter.screening.rankingDetail.tabs.submitted")
-            : t("recruiter.screening.rankingDetail.tabs.notDone"),
-      activeText: "text-[var(--color-primary-hover)]",
-      activeBg: "bg-[var(--color-primary-subtle)]",
-      activeBorder: "border-[var(--color-primary)]/25",
-    },
-    {
-      key: "schedule" as const,
-      label: t("recruiter.screening.rankingDetail.tabs.schedule"),
-      icon: CalendarDays,
-      badge: scheduledInterview
-        ? t("recruiter.screening.rankingDetail.tabs.scheduled")
-        : eligible
-          ? t("recruiter.screening.rankingDetail.tabs.eligible")
-          : t("recruiter.screening.rankingDetail.tabs.notScheduled"),
-      activeText: "text-[var(--color-primary-hover)]",
-      activeBg: "bg-[var(--color-primary-subtle)]",
-      activeBorder: "border-[var(--color-primary)]/25",
-    },
+    ...(aiEnabled
+      ? [
+          {
+            key: "ai_interview" as const,
+            label: t("recruiter.screening.rankingDetail.tabs.aiInterview"),
+            icon: Bot,
+            badge:
+              aiScore != null
+                ? t("recruiter.screening.common.pointsShort", { score: scoreText(aiScore, locale) })
+                : effectiveInterviewId
+                  ? t("recruiter.screening.rankingDetail.tabs.done")
+                  : t("recruiter.screening.rankingDetail.tabs.notDone"),
+            activeText: "text-[var(--color-primary-hover)]",
+            activeBg: "bg-[var(--color-primary-subtle)]",
+            activeBorder: "border-[var(--color-primary)]/25",
+          },
+        ]
+      : []),
+    ...(assessmentEnabled
+      ? [
+          {
+            key: "assessment" as const,
+            label: t("recruiter.screening.rankingDetail.tabs.assessment"),
+            icon: Code2,
+            badge:
+              assessmentScore != null
+                ? t("recruiter.screening.common.pointsShort", { score: scoreText(assessmentScore, locale) })
+                : effectiveSubmissionId
+                  ? t("recruiter.screening.rankingDetail.tabs.submitted")
+                  : t("recruiter.screening.rankingDetail.tabs.notDone"),
+            activeText: "text-[var(--color-primary-hover)]",
+            activeBg: "bg-[var(--color-primary-subtle)]",
+            activeBorder: "border-[var(--color-primary)]/25",
+          },
+        ]
+      : []),
+    ...(humanEnabled
+      ? [
+          {
+            key: "schedule" as const,
+            label: t("recruiter.screening.rankingDetail.tabs.schedule"),
+            icon: CalendarDays,
+            badge: scheduledInterview
+              ? t("recruiter.screening.rankingDetail.tabs.scheduled")
+              : eligible
+                ? t("recruiter.screening.rankingDetail.tabs.eligible")
+                : t("recruiter.screening.rankingDetail.tabs.notScheduled"),
+            activeText: "text-[var(--color-primary-hover)]",
+            activeBg: "bg-[var(--color-primary-subtle)]",
+            activeBorder: "border-[var(--color-primary)]/25",
+          },
+        ]
+      : []),
     {
       key: "overview" as const,
       label: t("recruiter.screening.rankingDetail.tabs.overview"),
@@ -214,6 +241,13 @@ export function RankingCandidateDetailView({
       activeBorder: "border-[var(--color-primary)]/25",
     },
   ];
+
+  useEffect(() => {
+    if (!tabs.some((tab) => tab.key === activeTab) && tabs.length > 0) {
+      setActiveTab(tabs[0].key);
+      setVisitedTabs((prev) => new Set(prev).add(tabs[0].key));
+    }
+  }, [activeTab, aiEnabled, assessmentEnabled, humanEnabled]);
 
   return (
     <div className="flex w-full flex-col gap-4 text-slate-900 dark:text-slate-100">
