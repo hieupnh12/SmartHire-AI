@@ -69,7 +69,9 @@ export function AssessmentProctorGate({ busy, label, test, applicationId, onRead
       setLoadingCameraLink(true);
       setCameraLinkError(null);
       try {
-        let subId = test.submissionId ?? resolvedSubId;
+        const finishedStatuses = ["SUBMITTED", "COMPLETED", "GRADED", "FAILED", "EXPIRED"];
+        const isFinishedPrev = Boolean(test.submissionStatus && finishedStatuses.includes(test.submissionStatus));
+        let subId = isFinishedPrev ? null : (test.submissionId ?? resolvedSubId);
         if (!subId) {
           const sub = await assessmentApi.prepare(test.id, applicationId);
           subId = sub.id;
