@@ -60,9 +60,9 @@ export const recruiterOpsVi = {
     doctorate: "Tiến sĩ",
   },
   applicationStatuses: {
-    NEW: "Đã apply",
+    NEW: "Đã ứng tuyển",
     IN_REVIEW: "Sàng lọc CV",
-    ASSESSMENT: "Technical test",
+    ASSESSMENT: "Bài kiểm tra kỹ thuật",
     INTERVIEW: "Phỏng vấn AI",
     HUMAN_INTERVIEW: "Phỏng vấn trực tiếp",
     OFFER: "Đề nghị",
