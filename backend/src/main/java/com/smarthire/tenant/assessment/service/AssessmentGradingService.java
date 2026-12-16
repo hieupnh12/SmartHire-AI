@@ -395,7 +395,8 @@ public class AssessmentGradingService {
         if (all.stream().allMatch(a -> a.getScore() != null)) {
             submission.setScore(all.stream().map(Answer::getScore).reduce(BigDecimal.ZERO, BigDecimal::add));
             if (submission.getStatus() != TestSubmissionStatus.EXPIRED) submission.setStatus(TestSubmissionStatus.GRADED);
-            if (submission.getTest().isAutoGradingEnabled()) {
+            if (submission.getTest().isAutoGradingEnabled()
+                    || submission.getApplication().getStatus() == ApplicationStatus.FAILED) {
                 var applicantService = applicants == null ? null : applicants.getIfAvailable();
                 if (applicantService != null) applicantService.settleAfterAssessment(submission.getApplication().getId());
             }
