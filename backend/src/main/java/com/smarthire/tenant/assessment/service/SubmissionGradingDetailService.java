@@ -56,9 +56,20 @@ public class SubmissionGradingDetailService {
         return submission;
     }
 
-    @Transactional
+    private Submission completedRead(long id) {
+        if (!access.staff()) throw new BusinessException("Staff access required", HttpStatus.FORBIDDEN, "ASSESSMENT_FORBIDDEN");
+        access.actor();
+        var submission = submissions.findById(id).or(() -> submissions.findLockedById(id))
+                .orElseThrow(() -> new BusinessException("Submission not found", HttpStatus.NOT_FOUND, "ASSESSMENT_NOT_FOUND"));
+        access.requireJob(submission.getTest().getJob());
+        if (submission.getStatus() == TestSubmissionStatus.NOT_STARTED || submission.getStatus() == TestSubmissionStatus.IN_PROGRESS)
+            throw conflict("Submit before reviewing", "SUBMISSION_NOT_SUBMITTED");
+        return submission;
+    }
+
+    @Transactional(readOnly = true)
     public SubmissionGradingDetailResponse detail(long id) {
-        return response(completed(id));
+        return response(completedRead(id));
     }
 
     private SubmissionGradingDetailResponse response(Submission submission) {

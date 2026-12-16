@@ -37,23 +37,18 @@ public class AssessmentGradeWorker {
         } catch (org.springframework.amqp.AmqpException unavailable) {
             log.warn("RabbitMQ unavailable when enqueuing grading for submission {}: {}. Falling back to async virtual thread.",
                     event.submissionId(), unavailable.getMessage());
-            Thread.ofVirtual().name("assessment-grade-fallback-" + event.submissionId()).start(() -> {
-                executor.execute(event.tenant(), () -> grading.suggest(event.submissionId(), "ESSAY"));
-                executor.execute(event.tenant(), () -> grading.suggest(event.submissionId(), "CODING"));
-            });
+            Thread.ofVirtual().name("assessment-grade-fallback-" + event.submissionId()).start(() ->
+                    executor.execute(event.tenant(), () -> grading.suggestAll(event.submissionId())));
         }
     }
     @RabbitListener(queues = ESSAY_QUEUE, concurrency = "3-10")
     public void essay(long id, @Header(name = "X-Tenant-ID", required = false) String tenant) {
         log.info("Received legacy essay grading task for submission {} (tenant: {})", id, tenant);
-        executor.execute(tenant, () -> grading.suggest(id, "ESSAY"));
+        executor.execute(tenant, () -> grading.suggestAll(id));
     }
     @RabbitListener(queues = "${app.rabbitmq.queues.assessment-code-grade}", concurrency = "3-10")
     public void code(long id, @Header(name = "X-Tenant-ID", required = false) String tenant) {
         log.info("Received assessment grading task (ESSAY + CODING) for submission {} (tenant: {})", id, tenant);
-        executor.execute(tenant, () -> {
-            grading.suggest(id, "ESSAY");
-            grading.suggest(id, "CODING");
-        });
+        executor.execute(tenant, () -> grading.suggestAll(id));
     }
 }
