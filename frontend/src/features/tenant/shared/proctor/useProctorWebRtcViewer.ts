@@ -25,6 +25,7 @@ export function useProctorWebRtcViewer(
     }
 
     let cancelled = false;
+    let terminalStop = false;
     let reconnectTimer: number | undefined;
     let pingTimer: number | undefined;
     let pendingIce: RTCIceCandidateInit[] = [];
@@ -82,6 +83,19 @@ export function useProctorWebRtcViewer(
           try {
             msg = JSON.parse(event.data);
           } catch {
+            return;
+          }
+
+          if (msg.type === "proctor-completed" || msg.type === "proctor-terminated") {
+            terminalStop = true;
+            if (pingTimer) window.clearInterval(pingTimer);
+            cleanupPeer();
+            setStatus("disconnected");
+            try {
+              ws.close();
+            } catch {
+              // ignore
+            }
             return;
           }
 
@@ -170,9 +184,11 @@ export function useProctorWebRtcViewer(
         ws.onclose = () => {
           if (pingTimer) window.clearInterval(pingTimer);
           cleanupPeer();
-          if (!cancelled) {
+          if (!cancelled && !terminalStop) {
             setStatus("waiting");
             reconnectTimer = window.setTimeout(() => void connect(), 3000);
+          } else if (terminalStop && !cancelled) {
+            setStatus("disconnected");
           }
         };
       } catch (err) {

@@ -34,7 +34,12 @@ public class AssessmentGradeWorker {
                 message.getMessageProperties().setHeader("X-Tenant-ID", event.tenant()); return message;
             });
         } catch (org.springframework.amqp.AmqpException unavailable) {
-            log.warn("RabbitMQ unavailable when enqueuing grading for submission {}: {}", event.submissionId(), unavailable.getMessage());
+            log.warn("RabbitMQ unavailable when enqueuing grading for submission {}: {}. Falling back to async virtual thread.",
+                    event.submissionId(), unavailable.getMessage());
+            Thread.ofVirtual().name("assessment-grade-fallback-" + event.submissionId()).start(() -> {
+                executor.execute(event.tenant(), () -> grading.suggest(event.submissionId(), "ESSAY"));
+                executor.execute(event.tenant(), () -> grading.suggest(event.submissionId(), "CODING"));
+            });
         }
     }
     @RabbitListener(queues = ESSAY_QUEUE, concurrency = "3-10")

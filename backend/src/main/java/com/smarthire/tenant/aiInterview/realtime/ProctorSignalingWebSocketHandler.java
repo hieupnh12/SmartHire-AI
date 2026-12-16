@@ -169,7 +169,7 @@ public class ProctorSignalingWebSocketHandler extends TextWebSocketHandler {
 
     private void broadcastRoomEvent(String roomKey, String type, String reason) {
         if (roomKey == null || roomKey.isBlank() || roomKey.startsWith("null:")) return;
-        Room room = rooms.get(roomKey);
+        Room room = rooms.remove(roomKey);
         if (room == null) return;
         ObjectNode node = mapper.createObjectNode().put("type", type);
         if (reason != null) {
@@ -177,12 +177,24 @@ public class ProctorSignalingWebSocketHandler extends TextWebSocketHandler {
         }
         for (WebSocketSession listener : room.roomListeners.values()) {
             sendJson(listener, node);
+            closeQuietly(listener);
         }
         for (WebSocketSession viewer : room.viewers.values()) {
             sendJson(viewer, node);
+            closeQuietly(viewer);
         }
         if (room.candidateSession != null) {
             sendJson(room.candidateSession, node);
+            closeQuietly(room.candidateSession);
+        }
+    }
+
+    private void closeQuietly(WebSocketSession session) {
+        if (session == null || !session.isOpen()) return;
+        synchronized (session) {
+            try {
+                session.close(CloseStatus.NORMAL);
+            } catch (IOException ignored) {}
         }
     }
 

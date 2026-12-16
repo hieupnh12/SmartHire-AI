@@ -61,7 +61,7 @@ public class AssessmentDemoSeedService {
             test.setAutoGradingEnabled(true);
             test = tests.save(test);
         }
-        // TEMP_DEMO_PROCTOR_TEST: enable strict proctoring on demo test for WebRTC camera testing
+        // TEMP_DEMO_PROCTOR_TEST: enable strict proctoring on demo test for WebRTC + AI grading test
         if (!test.isStrictProctorEnabled()) {
             test.setStrictProctorEnabled(true);
             test = tests.save(test);
@@ -101,7 +101,7 @@ public class AssessmentDemoSeedService {
         test.setPassingScore(new BigDecimal("50.00"));
         test.setStatus(TestStatus.PUBLISHED);
         test.setAutoGradingEnabled(true);
-        // TEMP_DEMO_PROCTOR_TEST: enable strict proctoring on demo test for WebRTC camera testing
+        // TEMP_DEMO_PROCTOR_TEST: enable strict proctoring on demo test for WebRTC + AI grading test
         test.setStrictProctorEnabled(true);
         test.setCreatedBy(job.getCreatedBy());
         test = tests.save(test);

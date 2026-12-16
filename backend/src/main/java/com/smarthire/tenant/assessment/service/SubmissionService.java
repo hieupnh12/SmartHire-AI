@@ -251,7 +251,7 @@ public class SubmissionService {
         Instant now = Instant.now();
         var totals = new java.util.HashMap<Long, Integer>();
         return submissions.findByJobId(jobId).stream()
-                // TEMP_DEMO_PROCTOR_TEST: include strict-proctored demo submissions so recruiter can view camera & approve
+                // TEMP_DEMO_PROCTOR_TEST: include strict-proctored demo submissions for WebRTC + AI grading test
                 .filter(s -> !AssessmentDemoSeedService.isDemoPaper(s.getTest()) || s.getTest().isStrictProctorEnabled())
                 .map(submission -> {
             JobTest test = submission.getTest();

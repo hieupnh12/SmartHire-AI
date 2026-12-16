@@ -234,14 +234,32 @@ export function ProctorCameraPage() {
 
         if (msg.type === "proctor-terminated") {
           terminalStop = true;
+          if (pingTimer) window.clearInterval(pingTimer);
           closeAllPeers();
-          setInfoError("Phiên phỏng vấn đã bị chấm dứt.");
+          streamRef.current?.getTracks().forEach((t) => t.stop());
+          streamRef.current = null;
+          try {
+            ws.close();
+          } catch {
+            // ignore
+          }
+          setInfoError("Phiên làm bài đã bị chấm dứt.");
+          return;
         }
 
         if (msg.type === "proctor-completed") {
           terminalStop = true;
+          if (pingTimer) window.clearInterval(pingTimer);
           closeAllPeers();
-          setInfoError("Phiên phỏng vấn đã hoàn thành. Bạn có thể đóng trang này.");
+          streamRef.current?.getTracks().forEach((t) => t.stop());
+          streamRef.current = null;
+          try {
+            ws.close();
+          } catch {
+            // ignore
+          }
+          setInfoError("Phiên làm bài đã hoàn thành. Kết nối camera đã tự động đóng.");
+          return;
         }
       };
 
