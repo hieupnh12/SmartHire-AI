@@ -1,9 +1,13 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { Sparkles, Volume2, VolumeX, EyeOff, Eye } from "lucide-react";
 import type { LandingThemeConfig } from "@/features/tenant/admin/landing/types/landing";
 import { ATMOSPHERIC_PRESET_MAP, resolveEffectiveThemeConfig } from "./themePresets";
-import { ThemeFxCanvas, triggerThemeSkillBurst } from "./ThemeFxCanvas";
+import {
+  ThemeFxCanvas,
+  triggerThemeRouteSweep,
+  triggerThemeSkillBurst,
+} from "./ThemeFxCanvas";
 import { themeSoundEngine } from "./soundEngine";
 import { useUserFxPreference } from "./useUserFxPreference";
 
@@ -35,14 +39,59 @@ export function ThemeAtmosphericOverlay({
   const isScopeAllowed = resolved.scope === "all" || workspace === "career";
   const isActive = resolved.preset !== "none" && isScopeAllowed && !isSuppressedRoute;
   const effectiveSound = isActive && resolved.soundEnabled && !pref.soundMuted && !pref.fxPaused;
+  const lastPathRef = useRef(location.pathname);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (isActive && !pref.fxPaused) {
+      document.documentElement.dataset.themePreset = resolved.preset;
+    } else {
+      delete document.documentElement.dataset.themePreset;
+    }
+    return () => {
+      delete document.documentElement.dataset.themePreset;
+    };
+  }, [isActive, pref.fxPaused, resolved.preset]);
+
+  useEffect(() => {
+    if (lastPathRef.current === location.pathname) return;
+    lastPathRef.current = location.pathname;
+    if (isActive && !pref.fxPaused && resolved.interactions) {
+      triggerThemeRouteSweep();
+    }
+  }, [location.pathname, isActive, pref.fxPaused, resolved.interactions]);
 
   useEffect(() => {
     themeSoundEngine.configure({
       preset: isActive && !pref.fxPaused ? resolved.preset : "none",
       enabled: effectiveSound,
       volumePercent: resolved.soundVolume,
+      bgmTrack: resolved.bgmTrack,
     });
-  }, [isActive, pref.fxPaused, resolved.preset, effectiveSound, resolved.soundVolume]);
+  }, [
+    isActive,
+    pref.fxPaused,
+    resolved.preset,
+    effectiveSound,
+    resolved.soundVolume,
+    resolved.bgmTrack,
+  ]);
+
+  // Auto-unlock Web Audio on the user's very first gesture anywhere on the page
+  useEffect(() => {
+    if (!effectiveSound) return;
+    const handleFirstGesture = () => {
+      themeSoundEngine.unlock();
+    };
+    window.addEventListener("pointerdown", handleFirstGesture, { passive: true });
+    window.addEventListener("keydown", handleFirstGesture, { passive: true });
+    window.addEventListener("touchstart", handleFirstGesture, { passive: true });
+    return () => {
+      window.removeEventListener("pointerdown", handleFirstGesture);
+      window.removeEventListener("keydown", handleFirstGesture);
+      window.removeEventListener("touchstart", handleFirstGesture);
+    };
+  }, [effectiveSound]);
 
   useEffect(() => {
     return () => {

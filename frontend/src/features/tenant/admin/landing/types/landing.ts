@@ -10,6 +10,15 @@ export type ThemeFxIntensity = "subtle" | "medium" | "epic";
 
 export type ThemeFxScope = "all" | "career_only";
 
+export type ThemeBgmTrack =
+  | "auto"
+  | "none"
+  | "spring_blossom"
+  | "summer_breeze"
+  | "autumn_melody"
+  | "winter_crystal"
+  | "cultivation_guzheng";
+
 export interface LandingThemeConfig {
   primaryColor: string;
   primaryHover: string;
@@ -22,6 +31,7 @@ export interface LandingThemeConfig {
   fxInteractions?: boolean;
   soundEnabled?: boolean;
   soundVolume?: number;
+  bgmTrack?: ThemeBgmTrack;
   fxScope?: ThemeFxScope;
 }
 

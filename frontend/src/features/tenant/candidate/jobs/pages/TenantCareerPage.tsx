@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getTenantIdFromWindow } from "@/lib/tenant";
 import { getLandingThemeStyle, getTenantTheme } from "@/lib/tenantTheme";
 import { ThemeAtmosphericOverlay } from "@/features/theme-fx/ThemeAtmosphericOverlay";
+import { useSyncedCachedTheme } from "@/features/theme-fx/themeSync";
 import { getCanonicalOrigin } from "@/lib/seo";
 import { buildTenantCareerSeo } from "@/lib/routeSeo";
 import { useSeo } from "@/hooks/useSeo";
@@ -633,19 +634,30 @@ export function TenantCareerPage() {
   };
   const jobsHref = buildJobsHref();
 
+  const cachedTheme = useSyncedCachedTheme(rawTenantCode);
+  const effectiveLandingTheme = useMemo(
+    () =>
+      cachedTheme
+        ? { ...customLanding?.theme, ...cachedTheme }
+        : customLanding?.theme,
+    [cachedTheme, customLanding?.theme],
+  );
   // Dynamic Theme & Palette
-  const primaryColor = customLanding?.theme?.primaryColor || theme.primary;
-  const secondaryColor = customLanding?.theme?.secondaryColor || "#505f76";
-  const isDarkHero = customLanding?.theme?.darkModeHero !== false;
+  const primaryColor = effectiveLandingTheme?.primaryColor || theme.primary;
+  const secondaryColor = effectiveLandingTheme?.secondaryColor || "#505f76";
+  const isDarkHero = effectiveLandingTheme?.darkModeHero !== false;
 
   const dynamicThemeStyle = useMemo(() => {
     return {
-      ...getLandingThemeStyle(theme, customLanding),
+      ...getLandingThemeStyle(
+        theme,
+        effectiveLandingTheme ? { theme: effectiveLandingTheme as never } : customLanding,
+      ),
       "--career-hero": isDarkHero ? primaryColor : "#ffffff",
       "--career-secondary": secondaryColor,
-      fontFamily: customLanding?.theme?.fontFamily || "inherit",
+      fontFamily: effectiveLandingTheme?.fontFamily || "inherit",
     } as React.CSSProperties;
-  }, [theme, customLanding, primaryColor, secondaryColor, isDarkHero]);
+  }, [theme, customLanding, effectiveLandingTheme, primaryColor, secondaryColor, isDarkHero]);
 
   const jobsList = publicJobs.data?.data ?? [];
 
@@ -868,7 +880,7 @@ export function TenantCareerPage() {
         slogan={customLanding?.header?.slogan}
         primaryColor={primaryColor}
       />
-      <ThemeAtmosphericOverlay theme={customLanding?.theme} workspace="career" />
+      <ThemeAtmosphericOverlay theme={effectiveLandingTheme} workspace="career" />
 
       <main id="main-content" className="relative z-10">
         {isJobDetailPage ? (
