@@ -15,15 +15,26 @@ import org.springframework.stereotype.Service;
 @Service
 public class ProctorTokenService {
 
+    public static final String SCOPE_AI_INTERVIEW = "AI_INTERVIEW";
+    public static final String SCOPE_ASSESSMENT = "ASSESSMENT";
+
     public enum Role {
         CANDIDATE,
         CANDIDATE_ROOM,
         STAFF
     }
 
-    public record ProctorIdentity(String tenantId, long interviewId, Role role, String subjectId) {
+    public record ProctorIdentity(String tenantId, long interviewId, Role role, String subjectId, String scope) {
+        public ProctorIdentity(String tenantId, long interviewId, Role role, String subjectId) {
+            this(tenantId, interviewId, role, subjectId, SCOPE_AI_INTERVIEW);
+        }
+
+        public boolean isAssessment() {
+            return SCOPE_ASSESSMENT.equalsIgnoreCase(scope);
+        }
+
         public String roomKey() {
-            return tenantId + ":" + interviewId;
+            return isAssessment() ? tenantId + ":assessment:" + interviewId : tenantId + ":" + interviewId;
         }
     }
 
@@ -35,13 +46,19 @@ public class ProctorTokenService {
     }
 
     public String createToken(String tenantId, long interviewId, Role role, String subjectId, long ttlSeconds) {
+        return createToken(tenantId, interviewId, role, subjectId, ttlSeconds, SCOPE_AI_INTERVIEW);
+    }
+
+    public String createToken(String tenantId, long interviewId, Role role, String subjectId, long ttlSeconds, String scope) {
         Instant now = Instant.now();
+        String effectiveScope = (scope == null || scope.isBlank()) ? SCOPE_AI_INTERVIEW : scope;
         return Jwts.builder()
                 .subject(subjectId != null ? subjectId : role.name())
                 .claim("typ", TOKEN_TYPE)
                 .claim("tenantId", tenantId)
                 .claim("interviewId", interviewId)
                 .claim("proctorRole", role.name())
+                .claim("proctorScope", effectiveScope)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plusSeconds(ttlSeconds)))
                 .signWith(key)
@@ -59,7 +76,11 @@ public class ProctorTokenService {
             if (tenantId == null || tenantId.isBlank() || interviewNum == null || roleStr == null) {
                 return null;
             }
-            return new ProctorIdentity(tenantId, interviewNum.longValue(), Role.valueOf(roleStr), claims.getSubject());
+            String scope = claims.get("proctorScope", String.class);
+            if (scope == null || scope.isBlank()) {
+                scope = SCOPE_AI_INTERVIEW;
+            }
+            return new ProctorIdentity(tenantId, interviewNum.longValue(), Role.valueOf(roleStr), claims.getSubject(), scope);
         } catch (JwtException | IllegalArgumentException ex) {
             return null;
         }

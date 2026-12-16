@@ -74,9 +74,23 @@ public class SubmissionController {
     }
 
     @PostMapping("/submissions/{id}/proctor/ready")
-    @Operation(summary = "Candidate signals ready with phone camera in Google Meet (candidate only)")
+    @Operation(summary = "Candidate signals ready with phone camera (candidate only)")
     public ApiResponse<SubmissionResponse> proctorReady(@PathVariable long id) {
         return ApiResponse.ok(service.signalProctorCandidateReady(id));
+    }
+
+    @GetMapping("/submissions/{id}/proctor/camera-token")
+    @Operation(summary = "Issue signed WebRTC proctor token for candidate phone camera (candidate only)")
+    public ApiResponse<java.util.Map<String, Object>> proctorCameraToken(@PathVariable long id) {
+        String token = service.issueProctorCameraToken(id);
+        return ApiResponse.ok(java.util.Map.of("submissionId", id, "token", token));
+    }
+
+    @GetMapping("/submissions/{id}/proctor/viewer-token")
+    @Operation(summary = "Issue signed WebRTC proctor token for HR live camera viewer (staff only)")
+    public ApiResponse<java.util.Map<String, Object>> proctorViewerToken(@PathVariable long id) {
+        String token = service.issueProctorViewerToken(id);
+        return ApiResponse.ok(java.util.Map.of("submissionId", id, "token", token));
     }
 
     @PostMapping("/submissions/{id}/proctor/approve")
