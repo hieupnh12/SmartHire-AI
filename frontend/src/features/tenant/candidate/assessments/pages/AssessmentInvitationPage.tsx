@@ -45,7 +45,13 @@ export function AssessmentInvitationPage() {
   });
 
   const eligible = useMemo(
-    () => (applications.data?.data ?? []).filter((a) => !a.archived && OPEN_ASSESSMENT.has(a.status)),
+    () =>
+      (applications.data?.data ?? []).filter(
+        (a) =>
+          !a.archived &&
+          OPEN_ASSESSMENT.has(a.status) &&
+          (!a.workflowSteps || a.workflowSteps.length === 0 || a.workflowSteps.some((s) => s.stageCode === "ASSESSMENT")),
+      ),
     [applications.data?.data],
   );
 

@@ -711,7 +711,11 @@ export function AiInterviewsPage() {
                 {t("recruiter.interviews.ai.sessions.subQuotaLead")}
                 <strong>
                   {t("recruiter.interviews.ai.sessions.subQuotaHours", {
-                    used: (sub.usedAiInterviewSeconds / 3600).toFixed(1),
+                    used: sub.usedAiInterviewSeconds <= 0
+                      ? "0"
+                      : sub.usedAiInterviewSeconds < 360
+                        ? Math.max(0.01, sub.usedAiInterviewSeconds / 3600).toFixed(2)
+                        : (sub.usedAiInterviewSeconds / 3600).toFixed(1),
                     max: sub.maxAiInterviewHours,
                   })}
                 </strong>
@@ -763,7 +767,11 @@ export function AiInterviewsPage() {
                       : sub.maxAiInterviewHours < 0
                         ? t("recruiter.interviews.ai.sessions.quotaUnlimited")
                         : t("recruiter.interviews.ai.sessions.quotaUsed", {
-                            used: (sub.usedAiInterviewSeconds / 3600).toFixed(1),
+                            used: sub.usedAiInterviewSeconds <= 0
+                              ? "0"
+                              : sub.usedAiInterviewSeconds < 360
+                                ? Math.max(0.01, sub.usedAiInterviewSeconds / 3600).toFixed(2)
+                                : (sub.usedAiInterviewSeconds / 3600).toFixed(1),
                             max: sub.maxAiInterviewHours,
                           })}
                   </p>
@@ -773,13 +781,19 @@ export function AiInterviewsPage() {
                 <div className="w-full sm:w-60">
                   <div className="flex justify-between text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
                     <span>{t("recruiter.interviews.ai.sessions.quotaProgressLabel")}</span>
-                    <span>{Math.round(((sub.usedAiInterviewSeconds / 3600) / sub.maxAiInterviewHours) * 100)}%</span>
+                    <span>
+                      {sub.usedAiInterviewSeconds > 0 && Math.round(((sub.usedAiInterviewSeconds / 3600) / sub.maxAiInterviewHours) * 100) === 0
+                        ? "<1%"
+                        : `${Math.min(100, Math.round(((sub.usedAiInterviewSeconds / 3600) / sub.maxAiInterviewHours) * 100))}%`}
+                    </span>
                   </div>
                   <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                     <div
                       className="h-full rounded-full bg-[var(--color-primary)] transition-all"
                       style={{
-                        width: `${Math.min(100, Math.round(((sub.usedAiInterviewSeconds / 3600) / sub.maxAiInterviewHours) * 100))}%`,
+                        width: `${sub.usedAiInterviewSeconds > 0
+                          ? Math.max(1, Math.min(100, Math.round(((sub.usedAiInterviewSeconds / 3600) / sub.maxAiInterviewHours) * 100)))
+                          : 0}%`,
                       }}
                     />
                   </div>
