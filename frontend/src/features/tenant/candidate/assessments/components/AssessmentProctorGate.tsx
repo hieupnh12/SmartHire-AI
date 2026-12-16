@@ -15,6 +15,7 @@ import type { AvailableAssessment } from "@/api/types/assessment";
 import { assessmentApi } from "@/api/tenant/assessmentApi";
 import { Button } from "@/components/ux/Button";
 import { useT } from "@/i18n";
+import { getApiErrorMessage } from "@/lib/axios";
 import { toast } from "@/stores/toastStore";
 import {
   prepareProctorDevices,
@@ -84,9 +85,11 @@ export function AssessmentProctorGate({ busy, label, test, applicationId, onRead
         if (!cancelled) {
           setCameraToken(res.token);
         }
-      } catch {
+      } catch (err) {
         if (!cancelled) {
-          setCameraLinkError("Không thể tạo mã QR camera giám sát. Vui lòng tải lại trang.");
+          setCameraLinkError(
+            getApiErrorMessage(err, "Không thể tạo mã QR camera giám sát. Vui lòng tải lại trang."),
+          );
         }
       } finally {
         if (!cancelled) {
