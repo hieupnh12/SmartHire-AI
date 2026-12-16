@@ -66,7 +66,7 @@ export function AssessmentInvitationPage() {
     enabled: resolvedApplicationId > 0 && Number.isSafeInteger(testId) && testId > 0,
     refetchInterval: (query) => {
       const currentTest = query.state.data?.find((item) => item.id === testId);
-      if (currentTest?.strictProctorEnabled && currentTest?.proctorCandidateReady && !currentTest?.proctorApproved) {
+      if (currentTest?.strictProctorEnabled && !currentTest?.proctorApproved) {
         return 3000;
       }
       return false;
