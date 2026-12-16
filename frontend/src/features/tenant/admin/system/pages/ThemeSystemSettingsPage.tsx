@@ -31,10 +31,13 @@ import { Card } from "@/components/ux/Card";
 import { PageSkeleton } from "@/components/ux/Skeleton";
 import { ThemeFxCanvas, triggerThemeSkillBurst } from "@/features/theme-fx/ThemeFxCanvas";
 import { themeSoundEngine } from "@/features/theme-fx/soundEngine";
+import { notifyThemeUpdated } from "@/features/theme-fx/themeSync";
 import {
   ATMOSPHERIC_PRESET_MAP,
   ATMOSPHERIC_PRESETS,
+  BGM_TRACKS,
   normalizeAtmosphericPreset,
+  normalizeBgmTrack,
   normalizeFxIntensity,
   normalizeFxScope,
 } from "@/features/theme-fx/themePresets";
@@ -84,6 +87,7 @@ const DEFAULT_THEME: LandingThemeConfig = {
   fxInteractions: true,
   soundEnabled: false,
   soundVolume: 25,
+  bgmTrack: "auto",
   fxScope: "all",
 };
 
@@ -107,6 +111,7 @@ export function ThemeSystemSettingsPage() {
       fxInteractions: t?.fxInteractions ?? true,
       soundEnabled: t?.soundEnabled ?? false,
       soundVolume: t?.soundVolume ?? 25,
+      bgmTrack: normalizeBgmTrack(t?.bgmTrack),
       fxScope: normalizeFxScope(t?.fxScope),
     };
   }, [landingQuery.data]);
@@ -128,11 +133,12 @@ export function ThemeSystemSettingsPage() {
       preset: draft.atmosphericPreset ?? "none",
       enabled: (draft.atmosphericPreset ?? "none") !== "none",
       volumePercent: draft.soundVolume ?? 25,
+      bgmTrack: draft.bgmTrack ?? "auto",
     });
     return () => {
       themeSoundEngine.configure({ preset: "none", enabled: false, volumePercent: 0 });
     };
-  }, [isTestingSound, draft.atmosphericPreset, draft.soundVolume]);
+  }, [isTestingSound, draft.atmosphericPreset, draft.soundVolume, draft.bgmTrack]);
 
   const saveMutation = useMutation({
     mutationFn: async (nextTheme: LandingThemeConfig) => {
@@ -148,15 +154,11 @@ export function ThemeSystemSettingsPage() {
     },
     onSuccess: (res) => {
       queryClient.setQueryData(["tenant-landing-page"], res);
-      void queryClient.invalidateQueries({ queryKey: ["public-landing", rawTenantCode] });
-      const saved = res.data?.config?.theme;
-      if (saved) {
-        try {
-          localStorage.setItem(`smarthire_theme_${rawTenantCode}`, JSON.stringify(saved));
-        } catch {
-          // ignore storage quota
-        }
+      if (res.data?.config) {
+        queryClient.setQueryData(["public-landing", rawTenantCode], res.data.config);
       }
+      void queryClient.invalidateQueries({ queryKey: ["public-landing", rawTenantCode] });
+      notifyThemeUpdated(rawTenantCode, res.data?.config?.theme);
       toast.success("Đã lưu cấu hình chủ đề giao diện và hiệu ứng.");
     },
     onError: (err) => toast.danger(getApiErrorMessage(err, "Không thể lưu cấu hình giao diện.")),
@@ -173,6 +175,12 @@ export function ThemeSystemSettingsPage() {
     setDraft((prev) => ({
       ...prev,
       atmosphericPreset: presetId,
+      soundEnabled:
+        presetId === "none"
+          ? false
+          : prev.atmosphericPreset === "none"
+            ? true
+            : prev.soundEnabled,
       ...(syncPaletteOnSelect
         ? {
             primaryColor: meta.primaryColor,
@@ -208,6 +216,7 @@ export function ThemeSystemSettingsPage() {
         preset: activePreset,
         enabled: activePreset !== "none",
         volumePercent: draft.soundVolume ?? 25,
+        bgmTrack: draft.bgmTrack ?? "auto",
       });
       themeSoundEngine.unlock();
       themeSoundEngine.playSkill(activePreset);
@@ -500,6 +509,7 @@ export function ThemeSystemSettingsPage() {
                         preset: activePreset,
                         enabled: true,
                         volumePercent: draft.soundVolume ?? 25,
+                        bgmTrack: draft.bgmTrack ?? "auto",
                       });
                       themeSoundEngine.unlock();
                       themeSoundEngine.playSkill(activePreset);
@@ -519,6 +529,37 @@ export function ThemeSystemSettingsPage() {
                     </>
                   )}
                 </Button>
+              </div>
+
+              <div className="space-y-2 border-t border-[var(--color-border-default)]/70 pt-3">
+                <span className="block text-xs font-semibold text-[var(--color-text-primary)]">
+                  Nhạc nền tích hợp (tự phát khi người dùng tương tác trang)
+                </span>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {BGM_TRACKS.map((track) => {
+                    const selected = (draft.bgmTrack ?? "auto") === track.id;
+                    return (
+                      <button
+                        key={track.id}
+                        type="button"
+                        onClick={() => setDraft((prev) => ({ ...prev, bgmTrack: track.id }))}
+                        className={cn(
+                          "rounded-lg border px-3 py-2 text-left transition-colors",
+                          selected
+                            ? "border-brand-primary bg-white ring-1 ring-[var(--color-primary-soft)]"
+                            : "border-[var(--color-border-default)] bg-white/70 hover:bg-white",
+                        )}
+                      >
+                        <div className="text-xs font-semibold text-[var(--color-text-primary)]">
+                          {track.name}
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-[var(--color-text-secondary)]">
+                          {track.desc}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 

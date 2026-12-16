@@ -1,6 +1,7 @@
 import type {
   AtmosphericThemePreset,
   LandingThemeConfig,
+  ThemeBgmTrack,
   ThemeFxIntensity,
   ThemeFxScope,
 } from "@/features/tenant/admin/landing/types/landing";
@@ -139,13 +140,96 @@ export function normalizeFxScope(value?: string | null): ThemeFxScope {
   return "all";
 }
 
+export interface BgmTrackMeta {
+  id: ThemeBgmTrack;
+  name: string;
+  desc: string;
+}
+
+export const BGM_TRACKS: BgmTrackMeta[] = [
+  {
+    id: "auto",
+    name: "Tự động theo chủ đề",
+    desc: "Phát đúng bản nhạc riêng của chủ đề đang chọn.",
+  },
+  {
+    id: "spring_blossom",
+    name: "Xuân Hoa Khúc",
+    desc: "Giai điệu ngũ cung nhẹ nhàng như đàn hạc mùa xuân.",
+  },
+  {
+    id: "summer_breeze",
+    name: "Hạ Nhật Thanh Phong",
+    desc: "Hợp âm lo-fi ấm áp và nốt kalimba trong trẻo.",
+  },
+  {
+    id: "autumn_melody",
+    name: "Thu Phong Điệu",
+    desc: "Nốt đàn dây trầm lắng mang sắc thái mùa thu.",
+  },
+  {
+    id: "winter_crystal",
+    name: "Đông Tuyết Ca",
+    desc: "Âm sắc hộp nhạc pha lê êm dịu giữa trời tuyết.",
+  },
+  {
+    id: "cultivation_guzheng",
+    name: "Kiếm Đạo Cổ Phong",
+    desc: "Tiếng cổ cầm & sáo trúc du dương phong cách tu tiên.",
+  },
+  {
+    id: "none",
+    name: "Không nhạc nền",
+    desc: "Chỉ giữ âm thanh gió/chiêu thức khi tương tác.",
+  },
+];
+
+export function normalizeBgmTrack(value?: string | null): ThemeBgmTrack {
+  if (
+    value === "none" ||
+    value === "spring_blossom" ||
+    value === "summer_breeze" ||
+    value === "autumn_melody" ||
+    value === "winter_crystal" ||
+    value === "cultivation_guzheng"
+  ) {
+    return value;
+  }
+  return "auto";
+}
+
+export function resolveBgmTrackForPreset(
+  track: ThemeBgmTrack,
+  preset: AtmosphericThemePreset,
+): Exclude<ThemeBgmTrack, "auto"> {
+  if (track !== "auto") return track;
+  switch (preset) {
+    case "spring":
+      return "spring_blossom";
+    case "summer":
+      return "summer_breeze";
+    case "autumn":
+      return "autumn_melody";
+    case "winter":
+      return "winter_crystal";
+    case "cultivation":
+      return "cultivation_guzheng";
+    default:
+      return "none";
+  }
+}
+
 export function resolveEffectiveThemeConfig(theme?: Partial<LandingThemeConfig> | null) {
+  const preset = normalizeAtmosphericPreset(theme?.atmosphericPreset);
+  const bgmTrack = normalizeBgmTrack(theme?.bgmTrack);
   return {
-    preset: normalizeAtmosphericPreset(theme?.atmosphericPreset),
+    preset,
     intensity: normalizeFxIntensity(theme?.fxIntensity),
     interactions: theme?.fxInteractions ?? true,
     soundEnabled: theme?.soundEnabled ?? false,
     soundVolume: Math.max(0, Math.min(100, theme?.soundVolume ?? 25)),
+    bgmTrack,
+    resolvedBgmTrack: resolveBgmTrackForPreset(bgmTrack, preset),
     scope: normalizeFxScope(theme?.fxScope),
   };
 }

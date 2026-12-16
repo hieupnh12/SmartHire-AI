@@ -28,6 +28,7 @@ import { useUiStore } from "@/stores/uiStore";
 import { useNotifications } from "@/hooks/useNotifications";
 import { Skeleton } from "@/components/ux/Skeleton";
 import { ThemeAtmosphericOverlay } from "@/features/theme-fx/ThemeAtmosphericOverlay";
+import { notifyThemeUpdated, useSyncedCachedTheme } from "@/features/theme-fx/themeSync";
 
 type NavItem = {
   to: string;
@@ -84,33 +85,25 @@ export function RoleShell({ brandKey, basePath, links }: RoleShellProps) {
   const useWorkspaceHeader = isCandidateWorkspace || isRecruiterWorkspace;
   const rawTenantCode = getTenantIdFromWindow() ?? "acme";
   const tenantTheme = useMemo(() => getTenantTheme(rawTenantCode), [rawTenantCode]);
-  const themeCacheKey = `smarthire_theme_${rawTenantCode}`;
-  const cachedTheme = useMemo(() => {
-    try {
-      const raw = localStorage.getItem(themeCacheKey);
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
-  }, [themeCacheKey]);
+  const cachedTheme = useSyncedCachedTheme(rawTenantCode);
   const publicLandingQuery = useQuery({
     queryKey: ["public-landing", rawTenantCode],
     queryFn: () => landingApi.getPublicLanding(),
-    staleTime: 60_000,
+    staleTime: 10_000,
     retry: false,
   });
   const customLanding = publicLandingQuery.data?.data;
   useEffect(() => {
     if (!customLanding?.theme) return;
-    try {
-      localStorage.setItem(themeCacheKey, JSON.stringify(customLanding.theme));
-    } catch {
-      // Ignore storage quota/access errors.
-    }
-  }, [customLanding?.theme, themeCacheKey]);
+    notifyThemeUpdated(rawTenantCode, customLanding.theme);
+  }, [customLanding?.theme, rawTenantCode]);
+  const effectiveTheme = useMemo(
+    () => (customLanding?.theme || cachedTheme ? { ...customLanding?.theme, ...cachedTheme } : undefined),
+    [customLanding?.theme, cachedTheme],
+  );
   const tenantThemeStyle = useMemo(
-    () => getLandingThemeStyle(tenantTheme, customLanding ?? (cachedTheme ? { theme: cachedTheme } : undefined)),
-    [tenantTheme, customLanding, cachedTheme],
+    () => getLandingThemeStyle(tenantTheme, effectiveTheme ? { theme: effectiveTheme as never } : undefined),
+    [tenantTheme, effectiveTheme],
   );
   const profileQuery = useQuery({
     queryKey: ["tenant-auth-profile", accessToken],
@@ -795,7 +788,7 @@ export function RoleShell({ brandKey, basePath, links }: RoleShellProps) {
           <Outlet />
         </main>
         <ThemeAtmosphericOverlay
-          theme={customLanding?.theme ?? cachedTheme}
+          theme={effectiveTheme ?? customLanding?.theme ?? cachedTheme}
           workspace={isCandidateWorkspace ? "career" : "internal"}
         />
       </div>
