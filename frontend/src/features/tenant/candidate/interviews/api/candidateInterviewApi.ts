@@ -5,7 +5,7 @@ import type { SaveScreenRecordingPayload, SignedVideoUpload } from "@/lib/screen
 
 export type CandidateInterview = AiInterview & { jobTitle: string | null };
 export type ProctorEvent = {
-  event: "FULLSCREEN_EXIT" | "PAGE_HIDDEN" | "WINDOW_BLUR" | "COPY_ATTEMPT" | "PASTE_ATTEMPT" | "CONTEXT_MENU" | "BLOCKED_SHORTCUT" | "CAMERA_LOST" | "MICROPHONE_LOST" | "SCREEN_SHARE_STOPPED" | "HEARTBEAT" | "DEVICE_TOUCH_ATTEMPT" | "MOUSE_TOUCH" | "KEYBOARD_TOUCH" | "PROCTOR_EARLY_EXIT";
+  event: "FULLSCREEN_EXIT" | "PAGE_HIDDEN" | "WINDOW_BLUR" | "COPY_ATTEMPT" | "PASTE_ATTEMPT" | "CONTEXT_MENU" | "BLOCKED_SHORTCUT" | "CAMERA_LOST" | "MICROPHONE_LOST" | "SCREEN_SHARE_STOPPED" | "MULTI_FACE" | "LOST_FACE" | "HEARTBEAT" | "DEVICE_TOUCH_ATTEMPT" | "MOUSE_TOUCH" | "KEYBOARD_TOUCH" | "PROCTOR_EARLY_EXIT";
   detail?: string;
   durationSeconds?: number;
 };
