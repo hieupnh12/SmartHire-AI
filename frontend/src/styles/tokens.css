@@ -200,3 +200,29 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* Atmospheric theme micro-UI polish */
+[data-theme-preset="cultivation"] button:hover,
+[data-theme-preset="cultivation"] a:hover {
+  transition: box-shadow 220ms ease, transform 180ms ease;
+}
+
+[data-theme-preset="cultivation"] .bg-brand-primary:hover {
+  box-shadow: 0 0 0 2px rgba(20, 184, 166, 0.25), 0 8px 20px -4px rgba(15, 118, 110, 0.45);
+}
+
+[data-theme-preset="spring"] .bg-brand-primary:hover {
+  box-shadow: 0 6px 18px -4px rgba(244, 63, 94, 0.35);
+}
+
+[data-theme-preset="summer"] .bg-brand-primary:hover {
+  box-shadow: 0 6px 18px -4px rgba(2, 132, 199, 0.35);
+}
+
+[data-theme-preset="autumn"] .bg-brand-primary:hover {
+  box-shadow: 0 6px 18px -4px rgba(194, 65, 12, 0.35);
+}
+
+[data-theme-preset="winter"] .bg-brand-primary:hover {
+  box-shadow: 0 0 0 2px rgba(147, 197, 253, 0.35), 0 6px 18px -4px rgba(37, 99, 235, 0.32);
+}

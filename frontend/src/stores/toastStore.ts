@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { triggerThemeSkillBurst } from "@/features/theme-fx/ThemeFxCanvas";
 
 export type ToastTone = "info" | "success" | "warning" | "danger" | "error";
 
@@ -55,8 +56,16 @@ export const useToastStore = create<ToastState>((set) => ({
 export const toast = {
   info: (title: string, description?: string, options?: ToastOptions) =>
     useToastStore.getState().push({ title, description, tone: "info", ...options }),
-  success: (title: string, description?: string, options?: ToastOptions) =>
-    useToastStore.getState().push({ title, description, tone: "success", ...options }),
+  success: (title: string, description?: string, options?: ToastOptions) => {
+    if (typeof window !== "undefined") {
+      triggerThemeSkillBurst({
+        x: window.innerWidth - 160,
+        y: 80,
+        epic: false,
+      });
+    }
+    return useToastStore.getState().push({ title, description, tone: "success", ...options });
+  },
   warning: (title: string, description?: string, options?: ToastOptions) =>
     useToastStore.getState().push({ title, description, tone: "warning", ...options }),
   danger: (title: string, description?: string, options?: ToastOptions) =>

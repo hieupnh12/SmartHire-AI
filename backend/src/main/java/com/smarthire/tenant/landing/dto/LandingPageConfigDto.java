@@ -84,6 +84,8 @@ public class LandingPageConfigDto {
         @Builder.Default
         private Integer soundVolume = 25;
         @Builder.Default
+        private String bgmTrack = "auto"; // auto, none, spring_blossom, summer_breeze, autumn_melody, winter_crystal, cultivation_guzheng
+        @Builder.Default
         private String fxScope = "all"; // all, career_only
     }
 

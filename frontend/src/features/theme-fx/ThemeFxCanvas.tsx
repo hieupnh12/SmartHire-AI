@@ -3,6 +3,7 @@ import type { AtmosphericThemePreset, ThemeFxIntensity } from "@/features/tenant
 import { themeSoundEngine } from "./soundEngine";
 
 export const THEME_FX_BURST_EVENT = "smarthire:theme-fx-burst";
+export const THEME_ROUTE_SWEEP_EVENT = "smarthire:theme-route-sweep";
 
 export interface ThemeFxBurstDetail {
   x?: number;
@@ -13,6 +14,11 @@ export interface ThemeFxBurstDetail {
 export function triggerThemeSkillBurst(detail: ThemeFxBurstDetail = {}) {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new CustomEvent<ThemeFxBurstDetail>(THEME_FX_BURST_EVENT, { detail }));
+}
+
+export function triggerThemeRouteSweep() {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(THEME_ROUTE_SWEEP_EVENT));
 }
 
 interface ThemeFxCanvasProps {
@@ -410,6 +416,17 @@ export function ThemeFxCanvas({
     let globalWind = 0;
     let targetWind = 0;
     let scrollInertia = 0;
+    let sweepLife = 0;
+    const sweepMaxLife = 24;
+    const holdState = {
+      active: false,
+      x: 0,
+      y: 0,
+      startedAt: 0,
+      charge: 0,
+    };
+    const currentHour = new Date().getHours();
+    const isEvening = currentHour >= 18 || currentHour < 6;
 
     const factor = INTENSITY_FACTOR[intensity];
     const isContainer = scope === "container";
@@ -814,6 +831,42 @@ export function ThemeFxCanvas({
       }
     };
 
+    const onRouteSweep = () => {
+      if (isContainer) return;
+      sweepLife = 1;
+      if (preset === "autumn") {
+        targetWind = 4.2;
+      }
+    };
+
+    const onMouseDown = (e: MouseEvent) => {
+      if (e.button !== 0 || !configRef.current.interactions) return;
+      const targetEl = e.target as HTMLElement | null;
+      if (targetEl && /^(INPUT|TEXTAREA|SELECT)$/.test(targetEl.tagName)) return;
+      const pos = getLocalCoords(e.clientX, e.clientY);
+      if (!pos.inside) return;
+      holdState.active = true;
+      holdState.x = pos.x;
+      holdState.y = pos.y;
+      holdState.startedAt = performance.now();
+      holdState.charge = 0;
+    };
+
+    const onMouseUp = () => {
+      if (!holdState.active) return;
+      const releasedCharge = holdState.charge;
+      const hx = holdState.x;
+      const hy = holdState.y;
+      holdState.active = false;
+      holdState.charge = 0;
+      if (releasedCharge >= 0.35 && configRef.current.interactions) {
+        emitBurst(hx, hy, true);
+        if (configRef.current.soundEnabled) {
+          themeSoundEngine.playSkill(configRef.current.preset);
+        }
+      }
+    };
+
     const loop = () => {
       if (document.hidden) {
         rafId = window.requestAnimationFrame(loop);
@@ -822,6 +875,17 @@ export function ThemeFxCanvas({
 
       frameCount += 1;
       ctx.clearRect(0, 0, width, height);
+
+      if (holdState.active) {
+        const heldMs = performance.now() - holdState.startedAt;
+        if (heldMs > 220) {
+          holdState.charge = Math.min(1, (heldMs - 220) / 700);
+          if (pointer.active) {
+            holdState.x = pointer.x;
+            holdState.y = pointer.y;
+          }
+        }
+      }
 
       // Autumn periodic wind gusts
       if (preset === "autumn") {
@@ -850,8 +914,8 @@ export function ThemeFxCanvas({
 
       scrollInertia *= 0.92;
 
-      // Summer diagonal sunbeams
-      if (preset === "summer") {
+      // Summer diagonal sunbeams (daytime) or subtle night atmosphere
+      if (preset === "summer" && !isEvening) {
         ctx.save();
         const beamShift = Math.sin(frameCount * 0.008) * 35 + scrollInertia * 8;
         for (let b = 0; b < 3; b += 1) {
@@ -870,6 +934,41 @@ export function ThemeFxCanvas({
           ctx.fill();
         }
         ctx.restore();
+      }
+
+      // Route transition sweep
+      if (sweepLife > 0) {
+        const p = sweepLife / sweepMaxLife;
+        const sx = p * (width + 260) - 130;
+        const alpha = Math.sin(p * Math.PI) * 0.55;
+        const sweepColor =
+          preset === "cultivation"
+            ? `rgba(20, 184, 166, ${alpha})`
+            : preset === "spring"
+              ? `rgba(251, 113, 133, ${alpha})`
+              : preset === "autumn"
+                ? `rgba(249, 115, 22, ${alpha})`
+                : preset === "winter"
+                  ? `rgba(147, 197, 253, ${alpha})`
+                  : `rgba(250, 204, 21, ${alpha})`;
+
+        ctx.save();
+        const grad = ctx.createLinearGradient(sx - 180, height * 0.28, sx, height * 0.12);
+        grad.addColorStop(0, "rgba(255,255,255,0)");
+        grad.addColorStop(0.7, sweepColor);
+        grad.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = preset === "cultivation" ? 4 : 3;
+        ctx.beginPath();
+        ctx.moveTo(sx - 180, height * 0.28);
+        ctx.quadraticCurveTo(sx - 80, height * 0.16, sx, height * 0.12);
+        ctx.stroke();
+        ctx.restore();
+
+        sweepLife += 1;
+        if (sweepLife > sweepMaxLife) {
+          sweepLife = 0;
+        }
       }
 
       // Wind streaks (Autumn)
@@ -908,6 +1007,19 @@ export function ThemeFxCanvas({
         p.swayPhase += 0.03;
         p.rotation += p.vRot;
 
+        // Press & hold charge vortex attraction
+        if (holdState.active && holdState.charge > 0.02) {
+          const hdx = holdState.x - p.x;
+          const hdy = holdState.y - p.y;
+          const hdist = Math.hypot(hdx, hdy);
+          if (hdist > 6 && hdist < 260) {
+            const pull = (1 - hdist / 260) * (0.9 + holdState.charge * 1.6);
+            // Tangential + inward spiral
+            p.vx += (hdx / hdist) * pull - (hdy / hdist) * pull * 0.45;
+            p.vy += (hdy / hdist) * pull + (hdx / hdist) * pull * 0.45;
+          }
+        }
+
         // Cursor physics interaction
         if (configRef.current.interactions && pointer.active) {
           const dx = p.x - pointer.x;
@@ -938,10 +1050,16 @@ export function ThemeFxCanvas({
           if (p.y < -20) p.y = height + 20;
           if (p.y > height + 20) p.y = -20;
 
-          const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size * 2.4);
-          const pulse = 0.7 + 0.3 * Math.sin(p.swayPhase * 1.8);
-          glow.addColorStop(0, `rgba(250, 204, 21, ${p.alpha * pulse})`);
-          glow.addColorStop(0.5, `rgba(253, 224, 71, ${p.alpha * 0.35 * pulse})`);
+          const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size * (isEvening ? 3.0 : 2.4));
+          const pulse = 0.65 + 0.35 * Math.sin(p.swayPhase * 1.8);
+          const coreColor = isEvening
+            ? `rgba(163, 230, 53, ${p.alpha * pulse})`
+            : `rgba(250, 204, 21, ${p.alpha * pulse})`;
+          const haloColor = isEvening
+            ? `rgba(250, 204, 21, ${p.alpha * 0.42 * pulse})`
+            : `rgba(253, 224, 71, ${p.alpha * 0.35 * pulse})`;
+          glow.addColorStop(0, coreColor);
+          glow.addColorStop(0.5, haloColor);
           glow.addColorStop(1, "rgba(253, 224, 71, 0)");
           ctx.fillStyle = glow;
           ctx.beginPath();
@@ -1109,16 +1227,45 @@ export function ThemeFxCanvas({
         }
       }
 
+      // Press & hold charge ring visual
+      if (holdState.active && holdState.charge > 0.05) {
+        const ringRadius = 18 + holdState.charge * 34;
+        const chargeColor =
+          preset === "cultivation"
+            ? "#14b8a6"
+            : preset === "spring"
+              ? "#fb7185"
+              : preset === "autumn"
+                ? "#f97316"
+                : preset === "winter"
+                  ? "#60a5fa"
+                  : "#facc15";
+        ctx.save();
+        ctx.translate(holdState.x, holdState.y);
+        ctx.rotate(frameCount * 0.08);
+        ctx.strokeStyle = chargeColor;
+        ctx.globalAlpha = 0.35 + holdState.charge * 0.55;
+        ctx.lineWidth = 2 + holdState.charge * 1.5;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 0, ringRadius, 0, Math.PI * 2 * holdState.charge);
+        ctx.stroke();
+        ctx.restore();
+      }
+
       rafId = window.requestAnimationFrame(loop);
     };
 
     window.addEventListener("resize", resize);
     window.addEventListener("mousemove", onPointerMove, { passive: true });
+    window.addEventListener("mousedown", onMouseDown, { passive: true });
+    window.addEventListener("mouseup", onMouseUp, { passive: true });
     window.addEventListener("click", onClick, { passive: true });
     window.addEventListener("dblclick", onDoubleClick, { passive: true });
     window.addEventListener("wheel", onWheel, { passive: true });
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener(THEME_FX_BURST_EVENT, onCustomBurst);
+    window.addEventListener(THEME_ROUTE_SWEEP_EVENT, onRouteSweep);
 
     rafId = window.requestAnimationFrame(loop);
 
@@ -1126,11 +1273,14 @@ export function ThemeFxCanvas({
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", resize);
       window.removeEventListener("mousemove", onPointerMove);
+      window.removeEventListener("mousedown", onMouseDown);
+      window.removeEventListener("mouseup", onMouseUp);
       window.removeEventListener("click", onClick);
       window.removeEventListener("dblclick", onDoubleClick);
       window.removeEventListener("wheel", onWheel);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener(THEME_FX_BURST_EVENT, onCustomBurst);
+      window.removeEventListener(THEME_ROUTE_SWEEP_EVENT, onRouteSweep);
     };
   }, [preset, intensity, scope]);
 

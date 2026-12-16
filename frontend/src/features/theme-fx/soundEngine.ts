@@ -1,15 +1,25 @@
-import type { AtmosphericThemePreset } from "@/features/tenant/admin/landing/types/landing";
+import type {
+  AtmosphericThemePreset,
+  ThemeBgmTrack,
+} from "@/features/tenant/admin/landing/types/landing";
+import { resolveBgmTrackForPreset } from "./themePresets";
+
+type ResolvedBgmTrack = Exclude<ThemeBgmTrack, "auto">;
 
 /**
- * Pure Web Audio API synthesizer for atmospheric themes.
+ * Pure Web Audio API synthesizer for atmospheric themes + built-in procedural BGM.
  * Avoids external MP3 dependencies while obeying browser autoplay policies.
  */
 class ThemeSoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private ambientGain: GainNode | null = null;
+  private bgmGain: GainNode | null = null;
   private ambientStopper: (() => void) | null = null;
+  private bgmTimer: number | null = null;
+  private bgmStep = 0;
   private currentPreset: AtmosphericThemePreset = "none";
+  private currentBgm: ResolvedBgmTrack = "none";
   private enabled = false;
   private volume = 0.25;
   private lastScrollAudioAt = 0;
@@ -27,8 +37,12 @@ class ThemeSoundEngine {
       this.masterGain.connect(this.ctx.destination);
 
       this.ambientGain = this.ctx.createGain();
-      this.ambientGain.gain.value = 0.45;
+      this.ambientGain.gain.value = 0.35;
       this.ambientGain.connect(this.masterGain);
+
+      this.bgmGain = this.ctx.createGain();
+      this.bgmGain.gain.value = 0.55;
+      this.bgmGain.connect(this.masterGain);
     }
     if (this.ctx.state === "suspended") {
       void this.ctx.resume().catch(() => {});
@@ -39,8 +53,12 @@ class ThemeSoundEngine {
   public unlock() {
     if (!this.enabled || this.currentPreset === "none") return;
     const ctx = this.ensureContext();
-    if (ctx && !this.ambientStopper) {
+    if (!ctx) return;
+    if (!this.ambientStopper) {
       this.startAmbient(this.currentPreset);
+    }
+    if (this.currentBgm !== "none" && this.bgmTimer === null) {
+      this.startBgm(this.currentBgm);
     }
   }
 
@@ -48,12 +66,20 @@ class ThemeSoundEngine {
     preset: AtmosphericThemePreset;
     enabled: boolean;
     volumePercent: number;
+    bgmTrack?: ThemeBgmTrack;
   }) {
     const nextVolume = Math.max(0, Math.min(1, opts.volumePercent / 100));
+    const nextBgm =
+      opts.preset === "none"
+        ? "none"
+        : resolveBgmTrackForPreset(opts.bgmTrack ?? "auto", opts.preset);
+
     const presetChanged = this.currentPreset !== opts.preset;
+    const bgmChanged = this.currentBgm !== nextBgm;
     const enabledChanged = this.enabled !== opts.enabled;
 
     this.currentPreset = opts.preset;
+    this.currentBgm = nextBgm;
     this.enabled = opts.enabled;
     this.volume = nextVolume;
 
@@ -62,6 +88,7 @@ class ThemeSoundEngine {
         this.masterGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08);
       }
       this.stopAmbient();
+      this.stopBgm();
       return;
     }
 
@@ -71,6 +98,9 @@ class ThemeSoundEngine {
 
     if (presetChanged || enabledChanged || !this.ambientStopper) {
       this.startAmbient(this.currentPreset);
+    }
+    if (bgmChanged || enabledChanged || this.bgmTimer === null) {
+      this.startBgm(this.currentBgm);
     }
   }
 
@@ -197,6 +227,148 @@ class ThemeSoundEngine {
     if (this.ambientStopper) {
       this.ambientStopper();
       this.ambientStopper = null;
+    }
+  }
+
+  private playBgmVoice(
+    ctx: AudioContext,
+    dest: AudioNode,
+    freq: number,
+    durationSec: number,
+    peak: number,
+    wave: OscillatorType,
+    vibrato = false,
+  ) {
+    const now = ctx.currentTime + 0.02;
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    osc.type = wave;
+    osc.frequency.setValueAtTime(freq, now);
+
+    if (vibrato) {
+      const lfo = ctx.createOscillator();
+      const lfoGain = ctx.createGain();
+      lfo.frequency.value = 4.8;
+      lfoGain.gain.value = 3.5;
+      lfo.connect(lfoGain);
+      lfoGain.connect(osc.frequency);
+      lfo.start(now);
+      lfo.stop(now + durationSec + 0.05);
+    }
+
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(Math.min(3400, freq * 4.2), now);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(400, freq * 1.6), now + durationSec);
+
+    gain.gain.setValueAtTime(0.0008, now);
+    gain.gain.linearRampToValueAtTime(peak, now + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + durationSec);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(dest);
+
+    osc.start(now);
+    osc.stop(now + durationSec + 0.05);
+  }
+
+  private startBgm(track: ResolvedBgmTrack) {
+    this.stopBgm();
+    if (track === "none" || !this.ctx || !this.bgmGain) return;
+
+    this.bgmStep = 0;
+
+    // Curated musical sequences (Hz) per track
+    const sequences: Record<
+      Exclude<ResolvedBgmTrack, "none">,
+      {
+        stepMs: number;
+        melody: Array<number | null>;
+        bass: Array<number | null>;
+        wave: OscillatorType;
+        decaySec: number;
+        vibrato?: boolean;
+      }
+    > = {
+      // Xuân Hoa Khúc — F major pentatonic harp
+      spring_blossom: {
+        stepMs: 390,
+        melody: [349.23, 440.0, 523.25, 587.33, 698.46, 587.33, 523.25, null, 440.0, 523.25, 698.46, 587.33, 523.25, 440.0, 392.0, null],
+        bass: [174.61, null, null, null, 196.0, null, null, null, 220.0, null, null, null, 174.61, null, null, null],
+        wave: "triangle",
+        decaySec: 1.45,
+      },
+      // Hạ Nhật Thanh Phong — Warm Cmaj7 / Fmaj7 kalimba
+      summer_breeze: {
+        stepMs: 350,
+        melody: [523.25, 659.25, 783.99, 987.77, 783.99, 659.25, 587.33, null, 698.46, 880.0, 783.99, 659.25, 523.25, null, 587.33, null],
+        bass: [130.81, null, null, null, 196.0, null, null, null, 174.61, null, null, null, 196.0, null, null, null],
+        wave: "sine",
+        decaySec: 1.25,
+      },
+      // Thu Phong Điệu — Nostalgic A minor pentatonic
+      autumn_melody: {
+        stepMs: 440,
+        melody: [440.0, 392.0, 329.63, null, 293.66, 329.63, 392.0, null, 523.25, 440.0, 392.0, 329.63, 293.66, null, 220.0, null],
+        bass: [110.0, null, null, null, 146.83, null, null, null, 130.81, null, null, null, 110.0, null, null, null],
+        wave: "triangle",
+        decaySec: 1.65,
+      },
+      // Đông Tuyết Ca — Delicate crystal music box
+      winter_crystal: {
+        stepMs: 410,
+        melody: [587.33, 698.46, 880.0, null, 1046.5, 880.0, 698.46, null, 659.25, 783.99, 880.0, null, 698.46, 587.33, null, null],
+        bass: [146.83, null, null, null, 174.61, null, null, null, 130.81, null, null, null, 146.83, null, null, null],
+        wave: "sine",
+        decaySec: 1.5,
+      },
+      // Kiếm Đạo Cổ Phong — Expressive D pentatonic guzheng + vibrato
+      cultivation_guzheng: {
+        stepMs: 430,
+        melody: [293.66, 440.0, 587.33, null, 659.25, 587.33, 493.88, 440.0, 392.0, 440.0, 587.33, null, 783.99, 659.25, 587.33, null],
+        bass: [146.83, null, null, null, 196.0, null, null, null, 164.81, null, null, null, 146.83, null, null, null],
+        wave: "sawtooth",
+        decaySec: 1.85,
+        vibrato: true,
+      },
+    };
+
+    const seq = sequences[track];
+
+    const tick = () => {
+      if (!this.enabled || !this.ctx || !this.bgmGain || this.ctx.state === "suspended") return;
+      const idx = this.bgmStep % seq.melody.length;
+      const mFreq = seq.melody[idx];
+      const bFreq = seq.bass[idx];
+
+      if (mFreq) {
+        this.playBgmVoice(
+          this.ctx,
+          this.bgmGain,
+          mFreq,
+          seq.decaySec,
+          seq.wave === "sawtooth" ? 0.08 : 0.14,
+          seq.wave,
+          Boolean(seq.vibrato && idx % 4 === 2),
+        );
+      }
+      if (bFreq) {
+        this.playBgmVoice(this.ctx, this.bgmGain, bFreq, seq.decaySec * 1.4, 0.11, "sine", false);
+      }
+
+      this.bgmStep += 1;
+    };
+
+    tick();
+    this.bgmTimer = window.setInterval(tick, seq.stepMs);
+  }
+
+  private stopBgm() {
+    if (this.bgmTimer !== null) {
+      window.clearInterval(this.bgmTimer);
+      this.bgmTimer = null;
     }
   }
 
@@ -399,11 +571,13 @@ class ThemeSoundEngine {
 
   public dispose() {
     this.stopAmbient();
+    this.stopBgm();
     if (this.ctx) {
       void this.ctx.close().catch(() => {});
       this.ctx = null;
       this.masterGain = null;
       this.ambientGain = null;
+      this.bgmGain = null;
     }
   }
 }
