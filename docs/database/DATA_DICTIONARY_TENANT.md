@@ -1453,5 +1453,20 @@ Entity `JobKnowledgeChunk`. Lưu trữ các đoạn văn bản (~300-500 từ) k
 
 **Ràng buộc / index:** `fk_knowledge_chunk_doc` (ON DELETE CASCADE), `fk_knowledge_chunk_job` (ON DELETE CASCADE), `idx_knowledge_chunk_doc (document_id)`, `idx_knowledge_chunk_job (job_id)`
 
+## O. Tenant Recruitment Policy (V67)
+
+### O.1 `tenant_recruitment_policies` — Chính sách quy trình tuyển dụng mặc định của Tenant (V67)
+
+Entity `TenantRecruitmentPolicy` (`BaseEntity`). Lưu cấu hình bật/tắt và thứ tự mặc định cho 7 vòng tuyển dụng (`APPLIED`, `SCREENING`, `ASSESSMENT`, `INTERVIEW`, `HUMAN_INTERVIEW`, `OFFER`, `HIRED`) cùng cờ cho phép Recruiter tùy chỉnh riêng trên từng Job.
+
+| Cột | Kiểu | Khoá | Null | Mặc định | Ý nghĩa |
+|---|---|---|---|---|---|
+| `id` | BIGINT | PK | Không | AUTO_INCREMENT | Khoá chính |
+| `stages_json` | JSON | | Không | — | Mảng JSON các đối tượng `{stageCode, sortOrder, active}` theo thứ tự chuẩn |
+| `allow_job_override` | TINYINT(1) | | Không | `1` | `1`: cho phép Primary Recruiter/Admin tùy chỉnh `recruitment_stages` riêng cho từng Job; `0`: khóa theo quy trình Tenant |
+| `created_at` | TIMESTAMP | | Không | `CURRENT_TIMESTAMP` | Thời điểm tạo |
+| `updated_at` | TIMESTAMP | | Không | `CURRENT_TIMESTAMP` | Thời điểm cập nhật cuối |
+
+
 
 

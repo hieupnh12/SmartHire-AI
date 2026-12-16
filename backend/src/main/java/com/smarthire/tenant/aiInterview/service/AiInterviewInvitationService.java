@@ -4,6 +4,7 @@ import com.smarthire.common.exception.BusinessException;
 import com.smarthire.domain.enums.AiInterviewStatus;
 import com.smarthire.domain.enums.ApplicationStatus;
 import com.smarthire.domain.enums.NotificationCategory;
+import com.smarthire.domain.enums.RecruitmentStageCode;
 import com.smarthire.domain.tenant.entity.AiInterview;
 import com.smarthire.domain.tenant.entity.Notification;
 import com.smarthire.domain.tenant.entity.RecruitmentStage;
@@ -35,6 +36,8 @@ public class AiInterviewInvitationService {
     private com.smarthire.domain.tenant.repository.JobTestRepository jobTests;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.smarthire.domain.tenant.repository.SubmissionRepository assessmentSubmissions;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.smarthire.tenant.workflow.service.RecruitmentWorkflowService workflow;
 
     public AiInterviewInvitationService(ApplicationRepository applications, AiInterviewRepository interviews,
                                         NotificationRepository notifications, AiInterviewActivityLog activity,
@@ -61,12 +64,18 @@ public class AiInterviewInvitationService {
             throw new BusinessException("Application must be in the interview round", HttpStatus.CONFLICT, "AI_INTERVIEW_NOT_ELIGIBLE");
         }
         var existing = interviews.findByApplication_IdOrderByIdDesc(applicationId);
-        AiInterviewEligibility.require(application);
-        if (jobTests != null && assessmentSubmissions != null
-                && !com.smarthire.tenant.interview.service.HumanInterviewGate.officialAssessmentPassed(
-                        jobTests, assessmentSubmissions, applicationId)) {
-            throw new BusinessException("Ứng viên phải vượt qua bài kiểm tra kỹ thuật trước khi phỏng vấn AI",
-                    HttpStatus.CONFLICT, "ASSESSMENT_NOT_PASSED");
+        if (workflow != null) {
+            workflow.requireStageEnabled(application.getJob(), RecruitmentStageCode.INTERVIEW);
+            AiInterviewEligibility.require(application, workflow.isEnabled(application.getJob(), RecruitmentStageCode.SCREENING));
+            workflow.requirePrerequisites(application, RecruitmentStageCode.INTERVIEW);
+        } else {
+            AiInterviewEligibility.require(application);
+            if (jobTests != null && assessmentSubmissions != null
+                    && !com.smarthire.tenant.interview.service.HumanInterviewGate.officialAssessmentPassed(
+                            jobTests, assessmentSubmissions, applicationId)) {
+                throw new BusinessException("Ứng viên phải vượt qua bài kiểm tra kỹ thuật trước khi phỏng vấn AI",
+                        HttpStatus.CONFLICT, "ASSESSMENT_NOT_PASSED");
+            }
         }
         if (!existing.isEmpty()) {
             var latest = existing.get(0);
@@ -93,7 +102,12 @@ public class AiInterviewInvitationService {
                 || application.getWithdrawnAt() != null) {
             throw new BusinessException("Application must be in the interview round", HttpStatus.CONFLICT, "AI_INTERVIEW_NOT_ELIGIBLE");
         }
-        AiInterviewEligibility.require(application);
+        if (workflow != null) {
+            workflow.requireStageEnabled(application.getJob(), RecruitmentStageCode.INTERVIEW);
+            AiInterviewEligibility.require(application, workflow.isEnabled(application.getJob(), RecruitmentStageCode.SCREENING));
+        } else {
+            AiInterviewEligibility.require(application);
+        }
         var existing = interviews.findByApplication_IdOrderByIdDesc(applicationId);
         if (existing.isEmpty()) return createAttempt(application, null, 1, null);
         var latest = existing.get(0);

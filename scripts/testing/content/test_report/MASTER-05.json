@@ -1,0 +1,47 @@
+{
+  "feature_name": "B2B Electronic Contracts & Dropbox Sign API v3 Integration",
+  "actor": "Workspace Admin",
+  "test_requirement": "Verify B2B contract currency and date validation, DRAFT-only editing, signed/rejected/terminated locking, PDF generation/download, and invoice-to-provisioning flow on sign.",
+  "cases": {
+    "MASTER-05-TC01": {
+      "rule": "Mọi hợp đồng B2B lưu giá trị theo VNĐ (VND) hoặc tiền tệ chỉ định, với điều kiện endDate không được trước startDate.",
+      "function": "Validation",
+      "description": "Verify B2B contract requires valid currency/VND amount and endDate not before startDate.",
+      "procedure": "1. Create a contract with endDate < startDate.\n2. Create a contract with endDate >= startDate and positive VND value.",
+      "expected": "Step 1: HTTP 400 validation error.\nStep 2: Contract is saved in DRAFT status.",
+      "precondition": "Workspace Admin is authenticated."
+    },
+    "MASTER-05-TC02": {
+      "rule": "Chỉ cho phép chỉnh sửa nội dung hợp đồng (PUT /api/v1/master/contracts/{id}) khi đang ở trạng thái DRAFT.",
+      "function": "Lifecycle State",
+      "description": "Verify contract details can only be updated via PUT while status is DRAFT.",
+      "procedure": "1. Send PUT /api/v1/master/contracts/{id} on a DRAFT contract.\n2. Send the same PUT after contract moves to SENT_FOR_SIGNATURE or SIGNED.",
+      "expected": "Step 1: HTTP 200.\nStep 2: HTTP 409 conflict; non-DRAFT contract cannot be edited.",
+      "precondition": "Contracts in DRAFT and non-DRAFT states exist."
+    },
+    "MASTER-05-TC03": {
+      "rule": "Hợp đồng đã ở trạng thái SIGNED, REJECTED hoặc TERMINATED bị khoá gửi ký lại trên Dropbox Sign; hợp đồng SIGNED bị chặn không cho xoá (DELETE /api/v1/master/contracts/{id}).",
+      "function": "Signature Locking",
+      "description": "Verify SIGNED, REJECTED, and TERMINATED contracts cannot be re-sent for signature and SIGNED contracts cannot be deleted.",
+      "procedure": "1. Call send-for-signature on SIGNED, REJECTED, and TERMINATED contracts.\n2. Call DELETE /api/v1/master/contracts/{id} on a SIGNED contract.",
+      "expected": "All re-send attempts and DELETE on SIGNED contract return HTTP 409/400 and leave records unchanged.",
+      "precondition": "Contracts in SIGNED, REJECTED, and TERMINATED states exist."
+    },
+    "MASTER-05-TC04": {
+      "rule": "Tải PDF (GET /api/v1/master/contracts/{id}/pdf hoặc GET /api/v1/public/contracts/{token}/pdf) ưu tiên trả về signed_pdf_bytes (hoặc tự tải lại từ Dropbox Sign nếu SIGNED), nếu chưa ký thì render động bản thảo PDF qua ContractPdfGeneratorService.",
+      "function": "PDF Generation",
+      "description": "Verify contract PDF endpoint returns signed_pdf_bytes when SIGNED or dynamically renders draft PDF otherwise.",
+      "procedure": "1. Call GET /api/v1/master/contracts/{id}/pdf for a DRAFT contract.\n2. Call the same endpoint (and public token PDF) for a SIGNED contract.",
+      "expected": "DRAFT renders dynamic PDF via ContractPdfGeneratorService; SIGNED returns stored signed_pdf_bytes (or fetches from Dropbox Sign).",
+      "precondition": "DRAFT and SIGNED contracts exist."
+    },
+    "MASTER-05-TC05": {
+      "rule": "Việc ký xong hợp đồng (SIGNED) phát hành hoá đơn tự động; việc cấp phát MySQL Database và kích hoạt gói thuê bao (ACTIVE) chỉ diễn ra khi hoá đơn được xác nhận thanh toán (PAID).",
+      "function": "Post-Sign Billing",
+      "description": "Verify signing a contract issues an invoice automatically while DB provisioning waits until invoice payment (PAID).",
+      "procedure": "1. Trigger Dropbox Sign callback marking contract SIGNED.\n2. Inspect invoice and tenant DB status before and after marking invoice PAID.",
+      "expected": "Signing generates a PENDING invoice with tenant in PENDING_PAYMENT; DB provisioning and ACTIVE status execute only when invoice becomes PAID.",
+      "precondition": "A SENT_FOR_SIGNATURE contract exists."
+    }
+  }
+}

@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { BriefcaseBusiness, Check, ChevronRight, Lock, XCircle } from "lucide-react";
 import type { ApplicationStatus, ApplicationSummary } from "@/api/types/applicant";
+import type { WorkflowStepView } from "@/api/types/job";
 import { StatusPill } from "@/components/ux/StatusPill";
 import { getPipelineSteps, pipelineIndex } from "@/features/tenant/recruiter/matching/components/recruitmentFlow";
 import { formatDate, useLocale, useT } from "@/i18n";
@@ -36,7 +37,7 @@ export function ApplicationCard({ row, statusLabel, withdrawing, onWithdraw }: P
         {meta.map((item) => <li key={item} className="max-w-full truncate rounded-full bg-[var(--color-surface-alt)] px-2.5 py-1 text-xs text-[var(--color-on-surface-variant)]">{item}</li>)}
       </ul>}
 
-      <StageProgress status={row.status} />
+      <StageProgress status={row.status} workflowSteps={row.workflowSteps} />
     </div>
 
     <div className="flex items-center justify-between gap-2 border-t border-[var(--color-border-default)] px-6 py-3">
@@ -53,19 +54,23 @@ export function ApplicationCard({ row, statusLabel, withdrawing, onWithdraw }: P
   </li>;
 }
 
-function StageProgress({ status }: { status: ApplicationStatus }) {
+function StageProgress({ status, workflowSteps }: { status: ApplicationStatus; workflowSteps?: WorkflowStepView[] }) {
   const t = useT();
-  const current = pipelineIndex(status);
+  const current = pipelineIndex(status, workflowSteps);
   const ended = current < 0;
   const hired = status === "HIRED";
+  const steps = getPipelineSteps(t, workflowSteps);
 
   return <div className="mt-auto rounded-xl bg-[var(--color-surface-alt)] px-2 py-3">
     {ended && <p className="mb-2 text-center text-xs font-semibold text-[var(--color-on-surface-variant)]">{t("candidate.core.applications.card.processEnded")}</p>}
     <ol className="flex items-start" aria-label={t("candidate.core.applications.card.progressAria")}>
-      {getPipelineSteps(t).map((step, index) => {
+      {steps.map((step, index) => {
         const done = !ended && (index < current || (hired && index === current));
         const active = !ended && !done && index === current;
-        return <li key={step.id} aria-current={active ? "step" : undefined} className="relative flex flex-1 flex-col items-center gap-1.5 text-center">
+        const stepTitle = step.id === "cv" && step.statuses.length === 1
+          ? step.label
+          : t(`candidate.core.applications.pipelineSteps.${step.id}`);
+        return <li key={`${step.id}-${index}`} aria-current={active ? "step" : undefined} className="relative flex flex-1 flex-col items-center gap-1.5 text-center">
           {index > 0 && <span aria-hidden="true" className={cn("absolute right-1/2 top-3.5 h-0.5 w-full -translate-y-1/2", !ended && index <= current ? "bg-[var(--color-primary)]" : "bg-[var(--color-border-default)]")} />}
           <span className={cn("relative z-10 grid size-7 place-items-center rounded-full border-2 text-xs font-semibold",
             done && "border-[var(--color-primary)] bg-[var(--color-primary)] text-white",
@@ -74,7 +79,7 @@ function StageProgress({ status }: { status: ApplicationStatus }) {
             {done ? <Check className="size-3.5" aria-hidden="true" /> : index + 1}
           </span>
           <span className={cn("px-0.5 text-[11px] leading-tight", active ? "font-semibold text-[var(--color-primary)]" : done ? "font-medium text-[var(--color-on-surface)]" : "text-[var(--color-on-surface-variant)]")}>
-            {t(`candidate.core.applications.pipelineSteps.${step.id}`)}{done && <span className="sr-only"> {t("candidate.core.applications.card.stepDoneSr")}</span>}
+            {stepTitle}{done && <span className="sr-only"> {t("candidate.core.applications.card.stepDoneSr")}</span>}
           </span>
         </li>;
       })}

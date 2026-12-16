@@ -1,0 +1,79 @@
+{
+  "feature_name": "Overall Candidate Score",
+  "actor": "Recruiter",
+  "test_requirement": "Verify default 35/15/30/20 weights, BigDecimal HALF_UP precision, partial-score renormalization, null-vs-0 rules, raw-to-100 assessment conversion, union-of-months experience calculation, evidence check, zero-experience redistribution, and transactional recompute.",
+  "cases": {
+    "RANK-03-TC01": {
+      "rule": "Trọng số mặc định S/E/A/I = 35/15/30/20; cấu hình riêng từng Job, tổng bằng 100, số nguyên 0–100. Trọng số nhóm cũng tổng 100; 0 nghĩa là không tham gia.",
+      "function": "Default Weights",
+      "description": "Verify default S/E/A/I weights are 35/15/30/20 and per-job integer weights sum to 100 (0 excludes component).",
+      "procedure": "1. Inspect default weights on a new job.\n2. Save custom integer weights totaling 100 vs 90.",
+      "expected": "Default is 35/15/30/20; valid custom sum saves; sum != 100 returns HTTP 400.",
+      "precondition": "Job exists."
+    },
+    "RANK-03-TC02": {
+      "rule": "Ví dụ S=79, E=80, A=85, I=81 → 81,35. Dùng BigDecimal và làm tròn HALF_UP hai chữ số; không cộng các đóng góp đã làm tròn để tính tổng.",
+      "function": "Precision Formula",
+      "description": "Verify S=79, E=80, A=85, I=81 computes exactly 81.35 using BigDecimal HALF_UP.",
+      "procedure": "1. Run RankingCalculator with S=79, E=80, A=85, I=81 at 35/15/30/20.",
+      "expected": "Result equals 81.35 without intermediate rounding drift.",
+      "precondition": "RankingCalculator is available."
+    },
+    "RANK-03-TC03": {
+      "rule": "Thiếu thành phần: partial = Σ(điểm có dữ liệu × trọng số) / Σ(trọng số có dữ liệu). Ví dụ chỉ S=79, E=80 → 79,30, có 2/4 thành phần và 50% trọng số.",
+      "function": "Partial Renormalization",
+      "description": "Verify missing components renormalize over available weights (S=79, E=80 -> 79.30 with 2/4 components and 50% weight).",
+      "procedure": "1. Compute score with S=79, E=80 and missing A, I.",
+      "expected": "Partial score equals 79.30 with 2/4 components and 50% weight coverage.",
+      "precondition": "RankingCalculator is available."
+    },
+    "RANK-03-TC04": {
+      "rule": "Không có thành phần → điểm null, không có hạng. Điểm 0 hợp lệ vẫn được tính. Thành phần có trọng số 0 không ảnh hưởng mức hoàn thành.",
+      "function": "Zero vs Empty",
+      "description": "Verify 0 components yield null score without rank, whereas valid 0 score computes and 0-weight components are ignored.",
+      "procedure": "1. Compute with all missing vs S=0, E=0, A=0, I=0 vs disabled component weight=0.",
+      "expected": "All missing -> null; valid zeros -> 0.00; 0-weight component does not block completion.",
+      "precondition": "RankingCalculator is available."
+    },
+    "RANK-03-TC05": {
+      "rule": "Assessment lấy submissions.score của submission GRADED (điểm thô) quy đổi score × 100 / tổng points các câu của test; test không có câu hỏi → coi như thiếu điểm, interview lấy ai_interviews.overall_score của AI interview PASSED/FAILED/SCORED. Điểm nguồn phải nằm trong 0–100; ngoài thang hiển thị cần xác minh. Nhận xét AI assessment không cộng điểm lần thứ hai.",
+      "function": "Source Normalization",
+      "description": "Verify Assessment converts raw score*100/totalPoints (empty test->missing) and Interview reads 0-100 overall_score without double-counting AI comments.",
+      "procedure": "1. Grade a 20-point assessment with score 17 and link an AI interview scored 82.",
+      "expected": "Assessment normalizes to 85.00; interview maps to 82.00; AI notes do not add extra bonus.",
+      "precondition": "GRADED submission and scored interview exist."
+    },
+    "RANK-03-TC06": {
+      "rule": "E = min(số tháng liên quan / số tháng yêu cầu, 1) × 100. Đối chiếu kỹ năng chuẩn trong từng kinh nghiệm với kỹ năng Job; tính hợp các tháng (bao gồm tháng bắt đầu/kết thúc), không cộng trùng. Mốc YYYY-MM, công việc hiện tại tính đến tháng UTC hiện tại. Không tự coi thiếu ngày là 0 năm.",
+      "function": "Experience Months Union",
+      "description": "Verify E = min(relevantMonths / requiredMonths, 1)*100 merges overlapping YYYY-MM intervals without double counting.",
+      "procedure": "1. Provide two overlapping relevant jobs (2022-01..2023-06 and 2023-01..2024-01) for 24 required months.",
+      "expected": "Overlapping months merge into 25 unique months -> min(25/24,1)*100 = 100.",
+      "precondition": "CV extraction with experience entries exists."
+    },
+    "RANK-03-TC07": {
+      "rule": "Chỉ dùng kinh nghiệm có trường skills và bằng chứng; dữ liệu liên quan sai ngày/thiếu bằng chứng → NEEDS_REVIEW. Mảng experience rỗng xác định 0 tháng. Xem contract [CV-03](../CV-Screening/Information-Extraction.md).",
+      "function": "Experience Evidence Check",
+      "description": "Verify missing skills/evidence or malformed dates flag NEEDS_REVIEW while empty experience array yields 0 months.",
+      "procedure": "1. Test CV with malformed date vs empty experience array.",
+      "expected": "Malformed date flags NEEDS_REVIEW; empty array returns 0 months cleanly.",
+      "precondition": "CV extractions exist."
+    },
+    "RANK-03-TC08": {
+      "rule": "Nếu Job không yêu cầu kinh nghiệm, đặt trọng số E=0 và phân bổ lại; không tự giả định số năm yêu cầu.",
+      "function": "No Experience Required",
+      "description": "Verify jobs requiring 0 experience set E=0 and redistribute weight without assuming default years.",
+      "procedure": "1. Configure a job with 0 required experience months and inspect weights.",
+      "expected": "E weight becomes 0 and remaining components scale cleanly.",
+      "precondition": "Job with 0 experience requirement exists."
+    },
+    "RANK-03-TC09": {
+      "rule": "Đổi cấu hình tính lại toàn bộ Job trong transaction; snapshot lưu breakdown cùng ranking_version. Nguồn cập nhật được phản ánh khi GET tiếp theo, không phụ thuộc snapshot cũ.",
+      "function": "Transactional Recompute",
+      "description": "Verify config update recomputes all job rankings in transaction and subsequent GET reflects new source scores.",
+      "procedure": "1. Update job ranking weights and then update a candidate assessment score.\n2. Call GET ranking.",
+      "expected": "All snapshots recompute atomically and GET reflects updated source score.",
+      "precondition": "Job with multiple candidates exists."
+    }
+  }
+}

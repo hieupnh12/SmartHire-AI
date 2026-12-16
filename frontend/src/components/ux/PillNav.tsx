@@ -27,6 +27,9 @@ type Props<T extends string> = {
   className?: string;
   variant?: "docked" | "cradle";
   dockGroup?: string;
+  fullWidth?: boolean;
+  showBeam?: boolean;
+  size?: "sm" | "md" | "lg";
 };
 
 type PillBox = {
@@ -94,6 +97,9 @@ export function PillNav<T extends string>({
   className,
   variant = "cradle",
   dockGroup,
+  fullWidth = false,
+  showBeam = true,
+  size = "sm",
 }: Props<T>) {
   const {
     activeMainRect,
@@ -412,7 +418,8 @@ export function PillNav<T extends string>({
             : undefined
         }
         className={cn(
-          "relative inline-flex max-w-full items-center",
+          "relative max-w-full items-center",
+          fullWidth ? "flex w-full" : "inline-flex",
           isDocked
             ? "px-9 pt-[5px] pb-[12px] drop-shadow-[0_10px_20px_rgba(15,23,42,0.06)]"
             : "rounded-full border border-slate-200/90 bg-white/95 px-2.5 py-1.5 shadow-[0_8px_22px_-12px_rgba(15,23,42,0.14)] backdrop-blur-sm dark:border-slate-800 dark:bg-slate-900/95",
@@ -473,7 +480,7 @@ export function PillNav<T extends string>({
           </svg>
         )}
 
-        {cradleArcPath && (
+        {showBeam && cradleArcPath && (
           <svg
             aria-hidden="true"
             viewBox={`0 0 ${arcSize.width} ${arcSize.height}`}
@@ -519,12 +526,15 @@ export function PillNav<T extends string>({
           ref={scrollWrapRef}
           role="tablist"
           aria-label={ariaLabel}
-          className="relative z-10 max-w-full overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className={cn(
+            "relative z-10 max-w-full overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+            fullWidth && "w-full",
+          )}
         >
           <div
             ref={tablistRef}
             onMouseLeave={() => setHoverPill(null)}
-            className="relative inline-flex items-center gap-1"
+            className={cn("relative items-center gap-1", fullWidth ? "flex w-full" : "inline-flex")}
           >
             {hoverPill && (
               <div
@@ -556,8 +566,16 @@ export function PillNav<T extends string>({
             {items.map((item) => {
               const active = activeId === item.id;
               const Icon = item.icon;
+              const sizeClasses =
+                size === "lg"
+                  ? "h-11 gap-2 px-4 text-sm"
+                  : size === "md"
+                    ? "h-10 gap-2 px-3.5 text-[13.5px]"
+                    : "h-[34px] gap-1.5 px-3 text-[13px]";
               const itemClass = cn(
-                "relative z-10 inline-flex h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] transition-colors duration-200 cursor-pointer select-none active:scale-[0.96]",
+                "relative z-10 inline-flex shrink-0 items-center whitespace-nowrap rounded-full transition-colors duration-200 cursor-pointer select-none active:scale-[0.96]",
+                sizeClasses,
+                fullWidth && "flex-1 justify-center",
                 "focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--color-primary)]",
                 active
                   ? "font-semibold text-white"
@@ -577,7 +595,8 @@ export function PillNav<T extends string>({
                     <Icon
                       key={active ? `icon-${burstKey}` : "icon-idle"}
                       className={cn(
-                        "size-3.5 shrink-0 transition-transform duration-200",
+                        "shrink-0 transition-transform duration-200",
+                        size === "lg" ? "size-4" : "size-3.5",
                         active
                           ? "animate-nav-icon-pop text-white"
                           : "text-slate-500 dark:text-slate-400",

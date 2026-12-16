@@ -1,0 +1,47 @@
+{
+  "feature_name": "NLP Response Analysis",
+  "actor": "System",
+  "test_requirement": "Verify separated generation vs grading AI config with DB-key priority, sanitized error handling, evidence-grounded scoring without CV fabrication, bounded retries on 429/5xx, and Communication feedback hiding.",
+  "cases": {
+    "INT-03-TC01": {
+      "rule": "Tách tác vụ sinh và chấm; key DB admin được ưu tiên, fallback key Interview riêng ở backend.",
+      "function": "Task Config Routing",
+      "description": "Verify generation and grading tasks resolve independently, prioritizing Master DB key before backend fallback key.",
+      "procedure": "1. Configure Master DB key for INTERVIEW_NLP and run evaluation.\n2. Remove Master key and verify fallback.",
+      "expected": "Master DB key takes precedence; fallback key activates seamlessly when DB key is absent.",
+      "precondition": "AI task configuration exists."
+    },
+    "INT-03-TC02": {
+      "rule": "Không expose raw prompt lỗi cho client.",
+      "function": "Prompt Error Sanitization",
+      "description": "Verify NLP provider failures never expose raw prompts or secrets to API clients.",
+      "procedure": "1. Simulate NLP provider failure during evaluation.",
+      "expected": "Client receives clean domain error without prompt template or credentials.",
+      "precondition": "Interview session exists."
+    },
+    "INT-03-TC03": {
+      "rule": "Không chấm giọng/accent/tính cách; tín hiệu lời nói không tự cộng điểm nội dung. Không lấy nội dung CV chưa được ứng viên trả lời làm bằng chứng chấm.",
+      "function": "Evidence Grounding",
+      "description": "Verify NLP grading never scores accent/personality and never cites unmentioned CV skills as answer evidence.",
+      "procedure": "1. Submit an answer omitting skills present in CV.\n2. Inspect NLP evaluation evidence.",
+      "expected": "Evaluation credits only evidence present in the candidate's actual answer.",
+      "precondition": "Candidate CV and answer exist."
+    },
+    "INT-03-TC04": {
+      "rule": "Retry tối đa 3 lượt gọi cho HTTP 429/502/503/504; lỗi xác thực/JSON/rubric không retry. Lỗi provider không quy thành lỗi năng lực ứng viên.",
+      "function": "Retry Policy",
+      "description": "Verify NLP client retries HTTP 429/502/503/504 up to 3 times while failing fast on 401/malformed JSON without penalizing candidate.",
+      "procedure": "1. Simulate two 503 responses followed by 200.\n2. Simulate 401/invalid JSON.",
+      "expected": "503 retries up to 3 attempts and succeeds; 401/invalid JSON fails fast and keeps session recoverable (ERROR).",
+      "precondition": "Mock NLP provider is configured."
+    },
+    "INT-03-TC05": {
+      "rule": "Giữ format Communication và chính sách ẩn feedback khi candidate đang làm bài.",
+      "function": "Communication Privacy",
+      "description": "Verify Communication format and mid-session feedback hiding policy are preserved.",
+      "procedure": "1. Fetch in-progress Communication stage as candidate.",
+      "expected": "Feedback and rubric scores remain hidden until interview completes.",
+      "precondition": "In-progress Communication interview exists."
+    }
+  }
+}

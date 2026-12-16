@@ -1,6 +1,7 @@
 import { api } from "@/lib/axios";
 import type { ApiResponse } from "@/types/api";
 import type { CheckoutResponseData } from "@/api/master/checkoutApi";
+import type { StageItemInput } from "@/api/types/job";
 import type {
   CompanyDirectory,
   CompanyEmailSetting,
@@ -115,6 +116,11 @@ export interface TenantAiSettings {
   aiLanguage: AiLanguageCode;
 }
 
+export interface TenantRecruitmentPolicy {
+  stages: StageItemInput[];
+  allowJobOverride: boolean;
+}
+
 export const companyApi = {
   getProfile: () =>
     api.get<ApiResponse<CompanyProfile>>("/tenant/company/profile").then((r) => r.data),
@@ -185,4 +191,8 @@ export const companyApi = {
     api.get<ApiResponse<TenantAiSettings>>("/tenant/company/ai-settings").then((r) => r.data),
   updateAiSettings: (aiLanguage: AiLanguageCode) =>
     api.put<ApiResponse<TenantAiSettings>>("/tenant/company/ai-settings", { aiLanguage }).then((r) => r.data),
+  getRecruitmentPolicy: () =>
+    api.get<ApiResponse<TenantRecruitmentPolicy>>("/tenant/company/recruitment-policy").then((r) => r.data),
+  updateRecruitmentPolicy: (body: TenantRecruitmentPolicy) =>
+    api.put<ApiResponse<TenantRecruitmentPolicy>>("/tenant/company/recruitment-policy", body).then((r) => r.data),
 };

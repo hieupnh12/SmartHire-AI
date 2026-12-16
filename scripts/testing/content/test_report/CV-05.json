@@ -1,0 +1,71 @@
+{
+  "feature_name": "Candidate Matching Score",
+  "actor": "Recruiter",
+  "test_requirement": "Verify hybrid CV matching score calculation (0-100), required-skill pass rules, AUTO vs MANUAL screening transitions, partial/missing skill credits, heuristic fallback, GitHub score separation, and per-job weight config.",
+  "cases": {
+    "CV-05-TC01": {
+      "rule": "Cần CV analyzed + job_skills của đúng job.",
+      "function": "Prerequisites",
+      "description": "Verify matching requires both an analyzed CV and job_skills configured for the target job.",
+      "procedure": "1. Trigger matching on an unanalyzed CV or a job with no configured job_skills.",
+      "expected": "Matching waits or returns validation/missing-prerequisite error without fabricating a score.",
+      "precondition": "Job and CV records exist."
+    },
+    "CV-05-TC02": {
+      "rule": "Score 0–100 + breakdown giải thích được.",
+      "function": "Score & Breakdown",
+      "description": "Verify matching produces a 0-100 score with an explainable per-component breakdown.",
+      "procedure": "1. Run CV matching for a qualified candidate.\n2. Inspect match score and breakdown response.",
+      "expected": "Overall score is within [0, 100] and includes skill, experience, education, jaccard, and semantic breakdown.",
+      "precondition": "Analyzed CV and job skills exist."
+    },
+    "CV-05-TC03": {
+      "rule": "Pass công thức: score ≥ cvPassThreshold của Job và không thiếu skill bắt buộc (requiredMissing == 0). Gemini chỉ quyết định trong số hồ sơ công thức đã cho qua, và có thể từ chối. Gemini không ghi điểm tổng.",
+      "function": "Formula & Gemini Gate",
+      "description": "Verify formula pass requires score >= cvPassThreshold and requiredMissing == 0, while Gemini can reject but never overrides total score.",
+      "procedure": "1. Screen a CV with requiredMissing > 0 even with high score.\n2. Screen a formula-passing CV where Gemini recommends reject.",
+      "expected": "Step 1: Formula fails.\nStep 2: Formula score remains unchanged while final decision honors rejection rule.",
+      "precondition": "Job has cvPassThreshold and required skills."
+    },
+    "CV-05-TC04": {
+      "rule": "Job AUTO: kết quả Pass quyết định qua vòng CV. Job MANUAL: Pass chỉ là đề xuất; applications.cv_screening_status giữ PENDING tới khi recruiter gọi POST /api/v1/applications/{id}/cv-screening-decision (passed=true → INTERVIEW + email mời AI interview; false → FAILED, vẫn IN_REVIEW).",
+      "function": "AUTO vs MANUAL Mode",
+      "description": "Verify AUTO mode advances passing CVs automatically while MANUAL mode keeps PENDING until POST /cv-screening-decision.",
+      "procedure": "1. Submit CV to an AUTO job and a MANUAL job.\n2. Call POST /api/v1/applications/{id}/cv-screening-decision with passed=true then passed=false.",
+      "expected": "AUTO advances directly on pass; MANUAL stays PENDING until decision (true->INTERVIEW+email, false->FAILED/IN_REVIEW).",
+      "precondition": "Jobs in AUTO and MANUAL modes exist."
+    },
+    "CV-05-TC05": {
+      "rule": "PARTIAL = 0.5 credit. UNKNOWN/MISSING = 0. Required UNKNOWN/MISSING đưa vào requiredMissing. Khớp tên taxonomy vẫn là MATCH kể cả khi Gemini ghi chú MISSING.",
+      "function": "Partial & Taxonomy Match",
+      "description": "Verify PARTIAL=0.5 credit, UNKNOWN/MISSING=0, required missing increments requiredMissing, and taxonomy alias match counts as MATCH.",
+      "procedure": "1. Evaluate a CV with PARTIAL skills, missing required skill, and a taxonomy alias skill.",
+      "expected": "Partial receives 0.5 credit, missing required increments requiredMissing, and taxonomy match counts as MATCH.",
+      "precondition": "Skill taxonomy is seeded."
+    },
+    "CV-05-TC06": {
+      "rule": "Gemini API lỗi hoặc không có key → heuristic extract; trọng số semantic gộp vào required (theo weight của Job).",
+      "function": "Gemini Fallback",
+      "description": "Verify heuristic extraction takes over on Gemini error/missing key and semantic weight merges into required weight.",
+      "procedure": "1. Simulate Gemini API failure during matching.\n2. Inspect computed score.",
+      "expected": "Heuristic score is computed cleanly with semantic weight redistributed into required skills.",
+      "precondition": "Analyzed CV exists."
+    },
+    "CV-05-TC07": {
+      "rule": "Điểm GitHub, nếu có, nằm ở github_analyses và không cộng vào score hybrid này. Không có GitHub thì điểm CV giữ nguyên.",
+      "function": "GitHub Score Separation",
+      "description": "Verify GitHub analysis score is stored in github_analyses and never added into the hybrid CV score.",
+      "procedure": "1. Run matching on a candidate with and without GitHub analysis.\n2. Compare hybrid CV scores.",
+      "expected": "Hybrid CV match score is identical regardless of GitHub score.",
+      "precondition": "Candidate has GitHub analysis."
+    },
+    "CV-05-TC08": {
+      "rule": "Trọng số CV không hard-code trong scoring. Đọc job_screening_configs của Job. Rank-v1 35/15/30/20 và Gate Screening là hệ thống khác.",
+      "function": "Per-Job Screening Weights",
+      "description": "Verify CV scoring reads job_screening_configs per job rather than hardcoded weights or Rank-v1/Gate weights.",
+      "procedure": "1. Configure custom CV weights on Job A and default weights on Job B.\n2. Screen the same CV on both jobs.",
+      "expected": "Scores reflect each job's distinct job_screening_configs weights.",
+      "precondition": "Two jobs with different CV weights exist."
+    }
+  }
+}

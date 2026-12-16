@@ -125,8 +125,8 @@ def parse_feature(md: Path) -> Feature:
                     seen.add(key)
                     feat.apis.append(key)
 
-    for row in re.finditer(r"^\|\s*([A-Za-z/ ,]+?)\s*\|\s*`?([^`|]+?)`?\s*\|", text, re.M):
-        add_api(row.group(1), row.group(2).strip())
+    for row in re.finditer(r"^\|\s*([A-Za-z/ ,]+?)\s*\|\s*(?:`([^`]+)`|([^`|\n]+?))[^|\n]*\|", text, re.M):
+        add_api(row.group(1), (row.group(2) or row.group(3)).strip())
     for inline in re.finditer(r"`(GET|POST|PUT|PATCH|DELETE)\s+(/[^`\s]+)`", text):
         add_api(inline.group(1), inline.group(2))
 

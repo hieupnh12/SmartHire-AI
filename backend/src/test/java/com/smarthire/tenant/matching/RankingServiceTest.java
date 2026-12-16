@@ -107,6 +107,24 @@ class RankingServiceTest {
         var row = service.board(1).rows().getFirst();
         assertThat(row.sources().cvId()).isEqualTo(11L);
     }
+    @Test void respectsZeroAndPartialGateWeightsWhenAutomatedStagesAreDisabled() {
+        Job job = job();
+        when(data.job(1, false)).thenReturn(job);
+
+        JobScreeningConfig none = new JobScreeningConfig();
+        none.setGateCvWeight(BigDecimal.ZERO);
+        none.setGateAssessmentWeight(BigDecimal.ZERO);
+        none.setGateInterviewWeight(BigDecimal.ZERO);
+        when(data.screeningConfig(1)).thenReturn(none);
+        assertThat(service.board(1).config().weights()).isEqualTo(new Weights(0, 0, 0, 0));
+
+        JobScreeningConfig cvAndAssessment = new JobScreeningConfig();
+        cvAndAssessment.setGateCvWeight(new BigDecimal("50.00"));
+        cvAndAssessment.setGateAssessmentWeight(new BigDecimal("50.00"));
+        cvAndAssessment.setGateInterviewWeight(BigDecimal.ZERO);
+        when(data.screeningConfig(1)).thenReturn(cvAndAssessment);
+        assertThat(service.board(1).config().weights()).isEqualTo(new Weights(50, 0, 50, 0));
+    }
     private Job job() {
         User recruiter = new User(); recruiter.setEmail("recruiter@example.test"); recruiter.setFullName("Recruiter");
         Job job = new Job(); job.setId(1L); job.setTitle("Backend"); job.setCreatedBy(recruiter); return job;

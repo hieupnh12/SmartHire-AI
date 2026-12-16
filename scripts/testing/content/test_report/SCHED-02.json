@@ -1,0 +1,23 @@
+{
+  "feature_name": "WebSocket Notification",
+  "actor": "User",
+  "test_requirement": "Verify JWT authentication on WebSocket handshake and at-least-once idempotent client notification delivery.",
+  "cases": {
+    "SCHED-02-TC01": {
+      "rule": "Auth trên WS connect (JWT).",
+      "function": "WebSocket Auth",
+      "description": "Verify WebSocket handshake requires valid JWT and rejects anonymous or invalid-tenant connections.",
+      "procedure": "1. Connect to WS endpoint without JWT or with mismatched tenant token.\n2. Connect with valid JWT.",
+      "expected": "Step 1: Handshake rejected.\nStep 2: Connected and subscribed to user queue.",
+      "precondition": "WebSocket endpoint is active."
+    },
+    "SCHED-02-TC02": {
+      "rule": "At-least-once + idempotent client.",
+      "function": "Idempotent Delivery",
+      "description": "Verify duplicate WebSocket notification payloads are deduplicated cleanly by client ID.",
+      "procedure": "1. Deliver the same notification event twice over WebSocket.",
+      "expected": "Client store deduplicates by notification ID without duplicate toast/list entries.",
+      "precondition": "Connected WebSocket client."
+    }
+  }
+}

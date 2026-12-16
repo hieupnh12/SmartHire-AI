@@ -30,8 +30,41 @@ export type RecruitmentStageCode =
   | "SCREENING"
   | "ASSESSMENT"
   | "INTERVIEW"
+  | "HUMAN_INTERVIEW"
   | "OFFER"
   | "HIRED";
+
+export type WorkflowStepView = {
+  stageCode: RecruitmentStageCode;
+  status: string;
+  name: string;
+  sortOrder: number;
+  terminal: boolean;
+};
+
+export type WorkflowLockReason =
+  | "NONE"
+  | "JOB_PUBLISHED"
+  | "JOB_HAS_APPLICANTS"
+  | "JOB_CLOSED"
+  | "TENANT_POLICY_LOCKED"
+  | "NO_PERMISSION";
+
+export type PublishReadinessItem = {
+  code: string;
+  stageCode?: RecruitmentStageCode | null;
+  severity: "BLOCKER" | "WARNING";
+  ready: boolean;
+  message: string;
+  actionPath?: string | null;
+};
+
+export type PublishReadiness = {
+  readyToPublish: boolean;
+  hasBlockers: boolean;
+  hasWarnings: boolean;
+  items: PublishReadinessItem[];
+};
 
 export type StageView = {
   id: number;
@@ -126,6 +159,8 @@ export type JobDetail = {
   currentUserRole?: string | null;
   canEdit?: boolean;
   canManagePermissions?: boolean;
+  workflowLockReason?: WorkflowLockReason | string;
+  publishReadiness?: PublishReadiness | null;
 };
 
 export type JobUpsertRequest = {

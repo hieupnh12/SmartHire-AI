@@ -14,6 +14,7 @@ import com.smarthire.tenant.job.dto.JobModels.JobDetail;
 import com.smarthire.tenant.job.dto.JobModels.JobListItem;
 import com.smarthire.tenant.job.dto.JobModels.FunnelSummary;
 import com.smarthire.tenant.job.dto.JobModels.PublicJob;
+import com.smarthire.tenant.job.dto.JobModels.PublishReadiness;
 import com.smarthire.tenant.job.dto.JobModels.StageView;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -52,6 +53,14 @@ public class JobMapper {
     public JobDetail detail(Job job, List<JobSkillView> skills, List<StageView> stages, long applications,
             JobScreeningConfig screening, boolean canEditRecruitmentWorkflow, String currentUserRole,
             boolean canEdit, boolean canManagePermissions) {
+        return detail(job, skills, stages, applications, screening, canEditRecruitmentWorkflow, currentUserRole,
+                canEdit, canManagePermissions, canEditRecruitmentWorkflow ? "NONE" : "TENANT_POLICY_LOCKED", null);
+    }
+
+    public JobDetail detail(Job job, List<JobSkillView> skills, List<StageView> stages, long applications,
+            JobScreeningConfig screening, boolean canEditRecruitmentWorkflow, String currentUserRole,
+            boolean canEdit, boolean canManagePermissions, String workflowLockReason,
+            PublishReadiness publishReadiness) {
         return new JobDetail(
                 job.getId(),
                 job.getTitle(),
@@ -87,7 +96,9 @@ public class JobMapper {
                 canEditRecruitmentWorkflow,
                 currentUserRole,
                 canEdit,
-                canManagePermissions);
+                canManagePermissions,
+                workflowLockReason,
+                publishReadiness);
     }
 
     public CvScreeningConfigView cvScreening(JobScreeningConfig config) {

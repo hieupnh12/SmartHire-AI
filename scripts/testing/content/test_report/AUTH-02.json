@@ -1,0 +1,55 @@
+{
+  "feature_name": "Login & JWT Authentication",
+  "actor": "User",
+  "test_requirement": "Verify login brute-force rate limiting, Access/Refresh token rotation, tenant isolation on JWTs, Redis logout blacklist, forgot-password anti-enumeration, and BCrypt password rules.",
+  "cases": {
+    "AUTH-02-TC01": {
+      "rule": "Rate limit: 5 lần nhập sai liên tiếp → khóa đăng nhập 15 phút (TOO_MANY_LOGIN_ATTEMPTS).",
+      "function": "Rate Limiting",
+      "description": "Verify 5 consecutive failed logins lock authentication for 15 minutes (TOO_MANY_LOGIN_EMPTS).",
+      "procedure": "1. Submit 5 wrong passwords for an active user.\n2. Submit the correct password on attempt 6.",
+      "expected": "Attempt 6 is rejected with HTTP 429, code TOO_MANY_LOGIN_ATTEMPTS for 15 minutes.",
+      "precondition": "Redis rate limiting is enabled; active user exists in Tenant A."
+    },
+    "AUTH-02-TC02": {
+      "rule": "Cặp Access/Refresh Token: Access Token ngắn hạn, Refresh Token 7 ngày với cơ chế Token Rotation.",
+      "function": "Token Rotation",
+      "description": "Verify login returns short-lived Access Token and 7-day Refresh Token with rotation on refresh.",
+      "procedure": "1. Log in and obtain accessToken and refreshToken.\n2. Call POST /api/v1/tenant/auth/refresh.\n3. Reuse the old refreshToken.",
+      "expected": "Step 2 issues a new token pair; Step 3 rejects the rotated-out refreshToken.",
+      "precondition": "Active user exists in Tenant A."
+    },
+    "AUTH-02-TC03": {
+      "rule": "Multi-Tenant Isolation: Token và Refresh session gắn liền với tenantId. Từ chối yêu cầu nếu token thuộc tenant khác (TENANT_MISMATCH).",
+      "function": "Multi-Tenant Isolation",
+      "description": "Verify Access and Refresh tokens are bound to tenantId and rejected for other tenants (TENANT_MISMATCH).",
+      "procedure": "1. Log in to Tenant A.\n2. Call a Tenant B API or refresh endpoint with header X-Tenant-ID = tenant B using Tenant A's token.",
+      "expected": "Request is rejected with HTTP 403/401, code TENANT_MISMATCH.",
+      "precondition": "Tenant A and Tenant B are ACTIVE."
+    },
+    "AUTH-02-TC04": {
+      "rule": "Redis Blacklist: Mọi token sau khi logout đều bị chặn ngay lập tức tại JwtAuthenticationFilter.",
+      "function": "Logout Blacklist",
+      "description": "Verify logged-out Access Tokens are blacklisted in Redis and rejected immediately by JwtAuthenticationFilter.",
+      "procedure": "1. Log in and call POST /api/v1/tenant/auth/logout.\n2. Reuse the same Access Token on a protected endpoint.",
+      "expected": "Step 2 returns HTTP 401 UNAUTHORIZED immediately.",
+      "precondition": "Redis blacklist is active."
+    },
+    "AUTH-02-TC05": {
+      "rule": "Anti-Enumeration: Endpoint quên mật khẩu không làm lộ sự tồn tại của tài khoản trong hệ thống.",
+      "function": "Anti-Enumeration",
+      "description": "Verify forgot-password returns identical generic success for existing and non-existing emails.",
+      "procedure": "1. Call POST /api/v1/tenant/auth/forgot-password with an existing email.\n2. Call with a non-existing email.",
+      "expected": "Both return HTTP 200 with identical generic confirmation message.",
+      "precondition": "Tenant A is ACTIVE."
+    },
+    "AUTH-02-TC06": {
+      "rule": "Mật khẩu mới tối thiểu 6 ký tự, mã hóa BCrypt trước khi lưu database.",
+      "function": "Password Storage",
+      "description": "Verify new password requires minimum 6 characters and is stored with BCrypt hashing.",
+      "procedure": "1. Reset password with 5 characters.\n2. Reset password with 8 characters and inspect users.password_hash in Tenant DB.",
+      "expected": "Step 1: HTTP 400.\nStep 2: HTTP 200 and DB stores a $2a$/$2b$ BCrypt hash.",
+      "precondition": "Valid password reset token exists."
+    }
+  }
+}

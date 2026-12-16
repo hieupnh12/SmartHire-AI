@@ -10,6 +10,8 @@ import type { ApiResponse } from "@/types/api";
 import type { JobDetail } from "@/api/types/job";
 import { JobPermissionsModal } from "../components/JobPermissionsModal";
 import { JobKnowledgeSection } from "../components/JobKnowledgeSection";
+import { JobRecruitmentStagesPanel } from "../components/JobRecruitmentStagesPanel";
+import { PublishReadinessChecklist } from "../components/PublishReadinessChecklist";
 import { jobApi } from "@/api/tenant/jobApi";
 import { Button } from "@/components/ux/Button";
 import { StatusPill } from "@/components/ux/StatusPill";
@@ -105,6 +107,39 @@ export function JobDetailPage() {
       confirmLabel: t("recruiter.ops.jobs.detail.confirmArchiveBtn"),
       onConfirm: async () => { await act.mutateAsync("delete"); },
     });
+
+  const confirmPublish = () => {
+    if (!job) return;
+    if (job.status === "PAUSED") {
+      act.mutate("publish");
+      return;
+    }
+    const activeStageNames = [...job.stages]
+      .filter((s) => s.active)
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((s) => s.name || t(`recruiter.ops.jobs.stagesPanel.stageNames.${s.stageCode}`))
+      .join(" → ");
+    const warningLines = (job.publishReadiness?.items ?? [])
+      .filter((item) => !item.ready && item.severity === "WARNING")
+      .map((item) => `• ${item.message}`)
+      .join("\n");
+    const description = [
+      "Sau khi xuất bản, quy trình các vòng tuyển dụng sẽ được khóa cố định và không thể chỉnh sửa lại:",
+      activeStageNames,
+      warningLines ? `\nLưu ý trước khi xuất bản:\n${warningLines}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    askConfirm({
+      title: "Xác nhận xuất bản tin tuyển dụng",
+      description,
+      confirmLabel: t("recruiter.ops.jobs.detail.actionPublish"),
+      onConfirm: async () => {
+        await act.mutateAsync("publish");
+      },
+    });
+  };
 
   if (detail.isPending) return <PageSkeleton variant="detail" />;
   if (detail.isError) return <Alert>{getApiErrorMessage(detail.error)}</Alert>;
@@ -246,6 +281,50 @@ export function JobDetailPage() {
             )}
           </div>}
 
+          {/* Publish Readiness Checklist */}
+          {job.publishReadiness &&
+            (job.status === "DRAFT" || job.publishReadiness.hasBlockers || job.publishReadiness.hasWarnings) && (
+              <PublishReadinessChecklist
+                readiness={job.publishReadiness}
+                subtitle={
+                  job.status === "DRAFT"
+                    ? "Hoàn tất các điều kiện bắt buộc bên dưới trước khi đăng tuyển. Khi xuất bản, quy trình các vòng sẽ được khóa cố định."
+                    : undefined
+                }
+              />
+            )}
+
+          {/* Recruitment Pipeline Stages */}
+          <section className={card}>
+            <div className="mb-4 flex items-center gap-3">
+              <IconBubble icon={Settings2} />
+              <div>
+                <h2 className="font-semibold">{t("recruiter.ops.jobs.stagesPanel.title")}</h2>
+                <p className="text-xs text-[var(--color-on-surface-variant)]">
+                  {job.canEditRecruitmentWorkflow
+                    ? t("recruiter.ops.jobs.stagesPanel.editableDraftHint")
+                    : (() => {
+                        const lockKey =
+                          job.workflowLockReason && job.workflowLockReason !== "NONE"
+                            ? `recruiter.ops.jobs.stagesPanel.lockReasons.${job.workflowLockReason}`
+                            : "";
+                        const translated = lockKey ? t(lockKey) : "";
+                        return translated && translated !== lockKey
+                          ? translated
+                          : t("recruiter.ops.jobs.stagesPanel.readOnlyNotice");
+                      })()}
+                </p>
+              </div>
+            </div>
+            <JobRecruitmentStagesPanel
+              jobId={job.id}
+              stages={job.stages}
+              editable={Boolean(job.canEditRecruitmentWorkflow)}
+              lockReason={job.workflowLockReason}
+              onSaved={refresh}
+            />
+          </section>
+
           {/* RAG Knowledge Base Section */}
           <JobKnowledgeSection jobId={job.id} canEdit={canEdit} />
 
@@ -256,7 +335,22 @@ export function JobDetailPage() {
           <div className={card}>
             <h2 className="font-semibold">{t("recruiter.ops.jobs.detail.statusActionsTitle")}</h2>
             <div className="mt-4 grid grid-cols-2 gap-2">
-              {canPublish && (job.status === "DRAFT" || job.status === "PAUSED") && <Button size="sm" className={statusAction} disabled={act.isPending} onClick={() => act.mutate("publish")}><Play className="size-4" aria-hidden="true" />{t("recruiter.ops.jobs.detail.actionPublish")}</Button>}
+              {canPublish && (job.status === "DRAFT" || job.status === "PAUSED") && (
+                <Button
+                  size="sm"
+                  className={statusAction}
+                  disabled={act.isPending || (job.status === "DRAFT" && Boolean(job.publishReadiness?.hasBlockers))}
+                  title={
+                    job.status === "DRAFT" && job.publishReadiness?.hasBlockers
+                      ? "Cần hoàn tất các mục bắt buộc trong Publish Readiness trước khi đăng tuyển"
+                      : undefined
+                  }
+                  onClick={confirmPublish}
+                >
+                  <Play className="size-4" aria-hidden="true" />
+                  {t("recruiter.ops.jobs.detail.actionPublish")}
+                </Button>
+              )}
               {canPublish && job.status === "PUBLISHED" && <Button size="sm" variant="secondary" className={statusAction} disabled={act.isPending} onClick={() => act.mutate("pause")}><Pause className="size-4" aria-hidden="true" />{t("recruiter.ops.jobs.detail.actionPause")}</Button>}
               {canPublish && job.status === "PUBLISHED" && <Button size="sm" variant="secondary" className={statusAction} disabled={act.isPending} onClick={() => act.mutate("unpublish")}><RotateCcw className="size-4" aria-hidden="true" />{t("recruiter.ops.jobs.detail.actionUnpublish")}</Button>}
               {canPublish && (job.status === "PUBLISHED" || job.status === "PAUSED") && <Button size="sm" variant="secondary" className={statusAction} disabled={act.isPending} onClick={() => act.mutate("close")}><XCircle className="size-4" aria-hidden="true" />{t("recruiter.ops.jobs.detail.actionClose")}</Button>}

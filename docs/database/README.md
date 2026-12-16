@@ -10,6 +10,7 @@
 
 | Thông tin | Giá trị |
 |---|---|
+| Quy trình tuyển dụng linh hoạt theo Tenant & Job 2026-12-13 | Tenant V67 (`V67__tenant_recruitment_policies.sql`): Tạo bảng `tenant_recruitment_policies` (entity `TenantRecruitmentPolicy`) lưu cấu hình bật/tắt, thứ tự vòng mặc định và `allow_job_override`; bổ sung `HUMAN_INTERVIEW` vào `RecruitmentStageCode` (7 vòng) và backfill `HUMAN_INTERVIEW` vào `recruitment_stages` cho các job hiện có |
 | Quay màn hình bài thi & Phỏng vấn AI 2026-12-01 | Tenant V64 (`V64__screen_recordings.sql`): Thêm `screen_recording_url`, `screen_recording_public_id`, `screen_recording_duration_seconds`, `screen_recording_uploaded_at` trên `submissions` (`Submission`) và `ai_interviews` (`AiInterview`) để lưu liên kết video quay màn hình ứng viên trên Cloudinary (tách thư mục theo tenant) |
 | Giám sát trực tiếp & Chống gian lận Bài đánh giá 2026-11-16 | Tenant V63 (`V63__assessment_strict_proctoring.sql`): Thêm `strict_proctor_enabled`, `proctor_meet_url` trên `tests` (entity `JobTest`) và `proctor_approved`, `proctor_approved_at`, `proctor_candidate_ready`, `proctor_meet_url`, `proctor_violations_count`, `proctor_terminated_reason` trên `submissions` (entity `Submission`) phục vụ mô hình giám sát Hybrid (AI Auto-Proctor & Strict Live Proctor qua Meet có HR duyệt) |
 | Chuẩn hoá tên gói cước (bỏ hậu tố tiếng Anh) 2026-11-14 | Master V40 (`V40__clean_subscription_plan_names.sql`) chuẩn hóa tên các gói cước mặc định trên `subscription_plans` và snapshot `tenant_subscriptions` (loại bỏ `(Starter)`, `(Professional)`, `(Enterprise Scale)`), giao diện đa ngôn ngữ (EN, VI, JA) xử lý động qua tầng i18n |
@@ -55,13 +56,13 @@
 | Phân tích GitHub khi sàng CV 2026-10-21 | Tenant V54 tạo `github_analyses` (entity `GithubAnalysis`, 2 FK CASCADE, UNIQUE `(cv_id, job_id)`) và `github_repo_caches` (entity `GithubRepoCache`, không FK, UNIQUE repo+commit+fingerprint+strategy). Không lưu source code. Điểm GitHub tách khỏi `match_scores` |
 | Kiến trúc | Separate Database per Tenant |
 | Số database logic | 2 loại (1 Master + N Tenant) |
-| Bảng tenant sau V64 | 77 bảng (75 sau V62 + `job_knowledge_documents`, `job_knowledge_chunks`); không tính Flyway history |
-| Entity JPA tenant | 72 class `@Entity` theo checkout hiện tại; V64 bổ sung `JobKnowledgeDocument`, `JobKnowledgeChunk` |
-| Khoá ngoại tenant | 102 (98 trước V64 + 4 FK của V64: `fk_knowledge_doc_job`, `fk_knowledge_doc_user`, `fk_knowledge_chunk_doc`, `fk_knowledge_chunk_job`) |
+| Bảng tenant sau V67 | 79 bảng (tính thêm `candidate_device_tokens` V66 và `tenant_recruitment_policies` V67); không tính Flyway history |
+| Entity JPA tenant | 74 class `@Entity` theo checkout hiện tại; V66/V67 bổ sung `CandidateDeviceToken`, `TenantRecruitmentPolicy` |
+| Khoá ngoại tenant | 103 (`candidate_device_tokens.candidate_id` ở V66; V67 không thêm FK) |
 | Ràng buộc UNIQUE tenant | V61 thêm `uk_ai_loc_content`. V60 thêm `uk_saved_jobs_candidate_job`. V57 thêm `uk_company_loc_dept`. V55 thêm `uk_email_outbox_purpose_ref`. V54 thêm `uk_github_analyses_cv_job` và `uk_github_repo_cache`. V53 thêm `uk_cp_question`. V51 thêm `uk_candidates_email` và `uk_notification_preference_candidate_category` |
-| Số file migration trong repo | 99 (40 master + 59 tenant); V9 redesign nằm ngoài pipeline |
+| Số file migration trong repo | 102 (41 master + 61 tenant trong pipeline); V9 redesign nằm ngoài pipeline |
 | Assessment đa phần 2026-10-12 | Tenant V53: rubric, khóa phần trắc nghiệm, gợi ý/duyệt điểm, liên kết coding→question và template sandbox; không thêm bảng/entity; thêm 2 FK và 1 UNIQUE |
-| Cập nhật lần cuối | Tenant `V64` (`job_knowledge_documents`, `job_knowledge_chunks`), Tenant `V63` (`assessment_strict_proctoring`), Tenant `V62` (`ai_interview_rag_audits`), Master `V41` (`enable_pgvector_and_vector_store`), Master `V40` (`clean_subscription_plan_names`), Tenant `V61` (`ai_localized_contents`), Master `V39` (`tenant_system_logs`), Master `V38` (`consultation_requests`), Tenant `V60` (`saved_jobs`, `job_alerts`) |
+| Cập nhật lần cuối | Tenant `V67` (`tenant_recruitment_policies`), Tenant `V66` (`candidate_device_tokens`), Tenant `V65` (`job_rag_knowledge_base`), Tenant `V64` (`screen_recordings`), Tenant `V63` (`assessment_strict_proctoring`) |
 | Dọn legacy V21 | Xóa 19 bảng và dữ liệu legacy, xóa 2 cột ID legacy trong ranking; không chuyển ID cũ sang bản ghi mới |
 | Metadata assessment 2026-09-25 | V13: `tests.created_by/updated_at`, `questions.difficulty/skill/explanation` cho Excel/UI authoring |
 | Sửa lỗi assessment 2026-09-24 | V10/V11 khớp checksum lịch sử; V12 tạo schema mới và giữ bảng cũ; migration lỗi phải chặn mở tenant pool |
@@ -284,6 +285,8 @@ thay vì âm thầm đọc nhầm database của doanh nghiệp khác.
 | 70 | `AiInterviewRagAudit` | `ai_interview_rag_audits` | AI Interview RAG & Vector | Không |
 | 71 | `JobKnowledgeDocument` | `job_knowledge_documents` | Job & Company Knowledge Base RAG | Có |
 | 72 | `JobKnowledgeChunk` | `job_knowledge_chunks` | Job & Company Knowledge Base RAG | Không |
+| 73 | `CandidateDeviceToken` | `candidate_device_tokens` | Notification | Có |
+| 74 | `TenantRecruitmentPolicy` | `tenant_recruitment_policies` | Job & Skill / Workflow | Có |
 
 V23 thêm bảng nối `answer_selected_options`, entity `AnswerSelectedOption` (`@EmbeddedId` + `@MapsId`);
 `Answer.selectedOptions` là `@OneToMany(mappedBy = "answer", cascade = ALL, orphanRemoval)`.
@@ -532,6 +535,7 @@ flowchart LR
     end
     subgraph JOB["Job & Skill"]
         company_directory_entries
+        tenant_recruitment_policies
         jobs
         skills
         job_skills
@@ -1489,6 +1493,8 @@ V53 bổ sung mô hình đa phần; giữ nguyên số bảng/entity. Không t�
 | V63 | `V63__assessment_strict_proctoring.sql` | Giám sát nâng cao bài đánh giá: Thêm cấu hình `strict_proctor_enabled` và `proctor_meet_url` trên `tests`, trạng thái `proctor_approved`, `proctor_candidate_ready`, `proctor_violations_count`, `proctor_terminated_reason` trên `submissions` |
 | V64 | `V64__screen_recordings.sql` | Thêm `screen_recording_url`, `screen_recording_public_id`, `screen_recording_duration_seconds`, `screen_recording_uploaded_at` trên `submissions` và `ai_interviews` để lưu video quay màn hình ứng viên trên Cloudinary |
 | V65 | `V65__job_rag_knowledge_base.sql` | Tạo `job_knowledge_documents` (`JobKnowledgeDocument`, 2 FK CASCADE, 2 index) và `job_knowledge_chunks` (`JobKnowledgeChunk`, 2 FK CASCADE, 2 index) phục vụ RAG Knowledge Base nội bộ doanh nghiệp cho AI Interview & Assessment |
+| V66 | `V66__candidate_device_tokens.sql` | Tạo `candidate_device_tokens` (`CandidateDeviceToken`, 1 FK CASCADE tới `candidates`, UNIQUE `uk_cdt_fcm_token`, 1 index) lưu token thiết bị FCM của ứng viên |
+| V67 | `V67__tenant_recruitment_policies.sql` | Tạo `tenant_recruitment_policies` (`TenantRecruitmentPolicy`) lưu quy trình tuyển dụng mặc định của Tenant và cờ `allow_job_override`; backfill `HUMAN_INTERVIEW` vào `recruitment_stages` cho các job hiện có |
 
 V9 redesign cũ được giữ nguyên tại `db/migration-archive/`, **ngoài** location Flyway.
 Tenant tạo mới chạy V1–V13 rồi V21–V51: 60 bảng hiện hành (gồm 5 bảng analytics V9), chưa tính history.

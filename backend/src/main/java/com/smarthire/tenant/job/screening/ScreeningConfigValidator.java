@@ -18,8 +18,28 @@ public class ScreeningConfigValidator {
     }
 
     public void requireGateWeights(BigDecimal cv, BigDecimal interview, BigDecimal assessment, BigDecimal passThreshold) {
-        requireWeights("Gate screening", List.of(cv, interview, assessment));
+        requireGateWeights(cv, interview, assessment, passThreshold, true);
+    }
+
+    public void requireGateWeights(BigDecimal cv, BigDecimal interview, BigDecimal assessment,
+            BigDecimal passThreshold, boolean requireSumHundred) {
+        if (requireSumHundred) {
+            requireWeights("Gate screening", List.of(cv, interview, assessment));
+        } else {
+            requireNonNegativeWeights("Gate screening", List.of(cv, interview, assessment));
+        }
         requireThreshold("Gate pass threshold", passThreshold);
+    }
+
+    private void requireNonNegativeWeights(String label, List<BigDecimal> weights) {
+        for (BigDecimal weight : weights) {
+            if (weight == null) {
+                throw new BusinessException(label + " weights are required", HttpStatus.BAD_REQUEST, "SCREENING_WEIGHT_REQUIRED");
+            }
+            if (weight.signum() < 0) {
+                throw new BusinessException(label + " weights cannot be negative", HttpStatus.BAD_REQUEST, "SCREENING_WEIGHT_NEGATIVE");
+            }
+        }
     }
 
     private void requireWeights(String label, List<BigDecimal> weights) {

@@ -1,6 +1,7 @@
 package com.smarthire.tenant.aiInterview.service;
 
 import com.smarthire.common.exception.BusinessException;
+import com.smarthire.domain.enums.RecruitmentStageCode;
 import com.smarthire.domain.tenant.entity.Job;
 import com.smarthire.domain.tenant.repository.ApplicationRepository;
 import com.smarthire.domain.tenant.repository.JobRepository;
@@ -177,6 +178,24 @@ class AiInterviewConfigServiceTest {
         settings.put("topic", "Unrelated skill");
         assertThatThrownBy(() -> service.update(1L, request)).isInstanceOf(BusinessException.class);
         assertThat(job.getAiInterviewPolicyJson()).isEqualTo(stored);
+    }
+
+    @Test void rejectsMismatchedToggleAgainstJobWorkflowStage() {
+        var workflow = mock(com.smarthire.tenant.workflow.service.RecruitmentWorkflowService.class);
+        service.setWorkflow(workflow);
+        var enabledReq = processRequest(3);
+        var disabledReq = new AiInterviewConfigRequest(false, enabledReq.passingScore(), enabledReq.questionCount(),
+                enabledReq.availableFrom(), enabledReq.availableUntil(), enabledReq.policy());
+
+        when(workflow.isEnabled(job, RecruitmentStageCode.INTERVIEW)).thenReturn(false);
+        assertThatThrownBy(() -> service.update(1L, enabledReq))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> assertThat(ex.getCode()).isEqualTo("AI_INTERVIEW_STAGE_DISABLED"));
+        assertThat(service.get(1L).enabled()).isFalse();
+
+        when(workflow.isEnabled(job, RecruitmentStageCode.INTERVIEW)).thenReturn(true);
+        assertThatThrownBy(() -> service.update(1L, disabledReq))
+                .isInstanceOfSatisfying(BusinessException.class, ex -> assertThat(ex.getCode()).isEqualTo("AI_INTERVIEW_STAGE_LOCKED"));
+        assertThat(service.get(1L).enabled()).isTrue();
     }
 
     private AiInterviewConfigRequest processRequest(int questionCount) {

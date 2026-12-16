@@ -80,10 +80,11 @@ public class GateScreeningService {
                 .add(weighted(interviewScore, interviewWeight))
                 .add(weighted(assessmentScore, assessmentWeight))
                 .setScale(2, RoundingMode.HALF_UP);
+        boolean hasAnyWeight = cvWeight.signum() > 0 || interviewWeight.signum() > 0 || assessmentWeight.signum() > 0;
         boolean complete = presentOrUnused(cvWeight, cvPresent)
                 && presentOrUnused(interviewWeight, interviewPresent)
                 && presentOrUnused(assessmentWeight, assessmentPresent);
-        boolean passed = complete && score.compareTo(threshold) >= 0;
+        boolean passed = complete && (!hasAnyWeight || score.compareTo(threshold) >= 0);
 
         ObjectNode breakdown = mapper.createObjectNode();
         breakdown.put("cvScore", cvScore);

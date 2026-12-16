@@ -135,28 +135,20 @@ export function ManualAssessmentCreationPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-5 pb-16">
-      {/* Breadcrumb Trail */}
-      <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-slate-500">
-        <Link to={backUrl} className="hover:text-brand-primary transition-colors font-medium flex items-center gap-1.5">
-          <ArrowLeft className="size-3.5" />
-          <span>Ngân hàng câu hỏi</span>
-        </Link>
-        <span aria-hidden="true" className="text-slate-300">/</span>
-        <span className="font-semibold text-slate-800 dark:text-slate-200">
-          Tạo bài đánh giá thủ công
-        </span>
-      </nav>
-
       {/* Header Banner */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-3.5">
-          <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
-            <ClipboardList className="size-6" />
+          <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+            <ClipboardList className="size-5" />
           </div>
           <div>
+            <Link to={backUrl} className="mb-0.5 inline-flex items-center gap-1 text-xs font-medium text-slate-500 transition-colors hover:text-[var(--color-primary)]">
+              <ArrowLeft className="size-3" />
+              <span>Ngân hàng câu hỏi</span>
+            </Link>
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-lg font-bold text-slate-900 dark:text-white sm:text-xl">
-                Tạo bài đánh giá thủ công (Manual Assessment)
+              <h1 className="text-lg font-semibold text-slate-900 dark:text-white sm:text-xl">
+                Tạo bài đánh giá thủ công
               </h1>
               <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
                 {selectedIds.size} câu đã chọn · {totalPoints} điểm

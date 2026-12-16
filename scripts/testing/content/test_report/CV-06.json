@@ -1,0 +1,183 @@
+{
+  "feature_name": "CV Builder",
+  "actor": "Candidate",
+  "test_requirement": "Verify CV Builder route authentication, candidate-only ownership, builder_data guard, secure Gotenberg PDF export, schema validation, theme/crop rules, level labels, XSS sanitization, update/clone/rename/share flows, CV review scoring, CV import, AI writing rate limits, and deterministic job scoring.",
+  "cases": {
+    "CV-06-TC01": {
+      "rule": "/cv, /cv/builder, /cv/builder/:cvId luôn bắt đăng nhập (RoleRoute authRequired), kể cả khi VITE_REQUIRE_AUTH=false. Menu header (Quản lý CV, Tải CV lên, Cover Letter) hiện nhãn \"Cần đăng nhập\" khi chưa đăng nhập. /cv-templates, /cv-guide, /cv/share/:token vẫn công khai.",
+      "function": "Route Auth",
+      "description": "Verify /cv, /cv/builder, and /cv/builder/:cvId enforce login while /cv-templates, /cv-guide, and /cv/share/:token stay public.",
+      "procedure": "1. Visit /cv/builder unauthenticated (even with VITE_REQUIRE_AUTH=false).\n2. Visit /cv-templates, /cv-guide, and /cv/share/{token} unauthenticated.",
+      "expected": "Builder routes redirect to /login; public template/guide/share pages render without login.",
+      "precondition": "Frontend app is running."
+    },
+    "CV-06-TC02": {
+      "rule": "Chỉ candidate tạo/sửa; staff gọi → 403 CV_UPLOAD_CANDIDATE_ONLY. Sửa CV người khác → 403 CV_FORBIDDEN.",
+      "function": "Ownership & RBAC",
+      "description": "Verify only owning candidate can create/edit builder CVs (staff->403 CV_UPLOAD_CANDIDATE_ONLY, other candidate->403 CV_FORBIDDEN).",
+      "procedure": "1. Call CV Builder API as Recruiter.\n2. Call edit API as Candidate B on Candidate A's CV.",
+      "expected": "Step 1: HTTP 403 CV_UPLOAD_CANDIDATE_ONLY.\nStep 2: HTTP 403 CV_FORBIDDEN.",
+      "precondition": "Staff and two Candidates exist."
+    },
+    "CV-06-TC03": {
+      "rule": "Chỉ CV có builder_data và không phải bản sao đơn ứng tuyển mới sửa được bằng builder → 409 CV_NOT_BUILDER.",
+      "function": "Builder Data Guard",
+      "description": "Verify uploaded non-builder CVs and application copies cannot be edited in builder (409 CV_NOT_BUILDER).",
+      "procedure": "1. Open builder edit API for a plain uploaded PDF CV and an application CV copy.",
+      "expected": "HTTP 409, code CV_NOT_BUILDER.",
+      "precondition": "Plain PDF CV and application copy exist."
+    },
+    "CV-06-TC04": {
+      "rule": "Xuất PDF: chỉ người dùng đăng nhập; html bắt buộc, html/css mỗi trường ≤ 5.000.000 ký tự. / Gotenberg chạy với JavaScript tắt và allow-list URL: chỉ file:///tmp/, data:, Cloudinary, Google Fonts. Mọi URL khác (kể cả dịch vụ nội bộ) bị chặn để HTML do người dùng gửi không gọi được tới hệ thống nội bộ. / Gotenberg lỗi hoặc không kết nối được → 503 CV_PDF_UNAVAILABLE. / Backend nhúng sẵn font Arial / Times New Roman. Tahoma / Georgia dùng bản cài trong container nếu có, không có thì thay bằng Arial / Times; muốn PDF mẫu Enterprise đúng Tahoma thì chép tahoma.ttf vào deploy/gotenberg/fonts/ (không commit).",
+      "function": "Gotenberg PDF Security",
+      "description": "Verify PDF export enforces login, size limits (<=5M chars), SSRF URL allow-list, font fallback, and 503 CV_PDF_UNAVAILABLE when Gotenberg is down.",
+      "procedure": "1. Submit HTML referencing http://169.254.169.254/ or >5M chars.\n2. Export valid HTML with Gotenberg running vs stopped.",
+      "expected": "Internal SSRF URLs are blocked and oversized inputs return 400; valid HTML exports PDF; stopped Gotenberg returns 503 CV_PDF_UNAVAILABLE.",
+      "precondition": "Gotenberg container is configured."
+    },
+    "CV-06-TC05": {
+      "rule": "personalInfo.fullName bắt buộc; tối đa 20 mục, 50 nội dung/mục; mô tả tối đa 20000 ký tự; rows tối đa 8 dòng (nhãn ≤ 80, nội dung ≤ 5000 ký tự); type ∈ experience|education|projects|skills|languages|certifications|awards|activities|interests|references|custom; level 0–5 (0 = không đánh giá); accentColor dạng #RRGGBB (màu đang hiển thị: theme.color hoặc màu tenant).",
+      "function": "Builder Schema Validation",
+      "description": "Verify fullName requirement, max 20 sections, max 50 items, description<=20000, rows<=8, valid section types, level 0-5, and #RRGGBB accentColor.",
+      "procedure": "1. Submit invalid section counts, bad hex color, or level=6.\n2. Submit valid builder payload.",
+      "expected": "Step 1: HTTP 400 validation errors.\nStep 2: HTTP 200.",
+      "precondition": "Candidate is authenticated."
+    },
+    "CV-06-TC06": {
+      "rule": "theme (tùy chọn): color #RRGGBB|null, font modern|classic|compact|null, fontSize sm|md|lg, lineHeight tight|normal|relaxed, avatar { shape: circle|rounded|square|portrait|landscape, sizeMm: 20–45 } (bỏ qua với mẫu Enterprise).",
+      "function": "Theme Validation",
+      "description": "Verify optional theme validates hex color, font enum, fontSize, lineHeight, and avatar shape/sizeMm (20-45).",
+      "procedure": "1. Submit invalid fontSize='xxl' or sizeMm=10.\n2. Submit valid theme values.",
+      "expected": "Step 1: HTTP 400.\nStep 2: HTTP 200.",
+      "precondition": "Candidate is authenticated."
+    },
+    "CV-06-TC07": {
+      "rule": "personalInfo.avatarCrop (tùy chọn): x, y ∈ [0, 1], zoom ∈ [1, 3], aspect ∈ [0.1, 10]. PDF backend chỉ dùng màu; font/cỡ chữ áp dụng khi xuất PDF tại máy.",
+      "function": "Avatar Crop Bounds",
+      "description": "Verify avatarCrop validates x/y in [0,1], zoom in [1,3], aspect in [0.1,10] and backend PDF applies color only.",
+      "procedure": "1. Submit avatarCrop with zoom=5.\n2. Submit valid crop and export backend ATS PDF.",
+      "expected": "Invalid crop returns HTTP 400; valid crop saves and backend PDF uses accent color.",
+      "precondition": "Candidate is authenticated."
+    },
+    "CV-06-TC08": {
+      "rule": "PDF backend in mức độ ngoại ngữ dạng ●●●○○; kỹ năng in nhãn chữ theo language. Quy đổi level của kỹ năng: 1–2 = Biết, 3–4 = Khá, 5 = Thành thạo (FE lưu 2/4/5); dữ liệu chấm cũ tự hiển thị theo khoảng này.",
+      "function": "Skill & Language Levels",
+      "description": "Verify backend PDF renders language dots and localized skill proficiency labels (1-2/3-4/5).",
+      "procedure": "1. Export backend PDF with language levels 1..5 and skill levels 2, 4, 5 in VI and EN.",
+      "expected": "PDF displays dot indicators for languages and localized text labels for skills.",
+      "precondition": "Builder CV with skills and languages exists."
+    },
+    "CV-06-TC09": {
+      "rule": "personalInfo.github, personalInfo.linkedin (tùy chọn, ≤ 200 ký tự); website là Portfolio/Website. Backend không kiểm tra định dạng link, bảng Đánh giá CV nhắc ở FE. PDF backend in link trong dòng liên hệ.",
+      "function": "Profile Links",
+      "description": "Verify optional github/linkedin (<=200 chars) and website save cleanly and render in backend PDF contact line.",
+      "procedure": "1. Save builder CV with github, linkedin, and website URLs (>200 chars rejected).\n2. Export backend PDF.",
+      "expected": "Links <=200 chars are saved and printed in PDF contact header.",
+      "precondition": "Candidate is authenticated."
+    },
+    "CV-06-TC10": {
+      "rule": "Rich text chỉ giữ thẻ b/strong/i/em/u/ul/ol/li/br/p/div, bỏ mọi thuộc tính (sanitize ở FE); PDF backend chuyển thành văn bản thuần, li thành dấu •.",
+      "function": "Rich Text Sanitization",
+      "description": "Verify FE strips attributes and disallows unsafe tags while backend PDF renders plain text with bullet points for <li>.",
+      "procedure": "1. Paste HTML containing <script> and onclick attributes into description.\n2. Save and export backend PDF.",
+      "expected": "Unsafe tags/attributes are stripped; PDF converts <li> items to plain bullet text.",
+      "precondition": "Frontend and backend are running."
+    },
+    "CV-06-TC11": {
+      "rule": "Cập nhật CV: xoá document/extraction/analysis/skills/match score cũ, ghi đè file cùng public id trên Cloudinary, đặt lại UPLOADED và parse lại. Đơn ứng tuyển đã nộp dùng bản sao riêng nên không bị ảnh hưởng.",
+      "function": "Builder Update & Re-parse",
+      "description": "Verify updating a builder CV resets old analysis, overwrites Cloudinary file, sets UPLOADED, and re-parses without affecting prior applications.",
+      "procedure": "1. Update an existing builder CV that was previously applied to Job A.\n2. Check Job A's application CV copy and the updated CV status.",
+      "expected": "Builder CV resets to UPLOADED and re-parses; Job A's application copy remains unchanged.",
+      "precondition": "Builder CV and prior application exist."
+    },
+    "CV-06-TC12": {
+      "rule": "Tạo/cập nhật đều tính quota CV_PARSE.",
+      "function": "Quota Metering",
+      "description": "Verify creating and updating a builder CV consumes CV_PARSE tenant quota.",
+      "procedure": "1. Record tenant CV_PARSE usage, then create and update a builder CV.",
+      "expected": "Tenant CV_PARSE usage increments accordingly.",
+      "precondition": "Tenant quota tracking is active."
+    },
+    "CV-06-TC13": {
+      "rule": "PDF backend là bản chuẩn ATS (một cột, màu nhấn tenant) để AI đọc; giao diện từng mẫu chỉ áp dụng khi xuất PDF tại máy.",
+      "function": "ATS Single-Column PDF",
+      "description": "Verify backend generates single-column ATS PDF with tenant accent color while template styles apply on client print.",
+      "procedure": "1. Trigger backend PDF generation for a multi-template builder CV.",
+      "expected": "Backend produces clean single-column ATS PDF.",
+      "precondition": "Gotenberg is running."
+    },
+    "CV-06-TC14": {
+      "rule": "Ảnh đại diện: chỉ candidate, tối đa 2 MB, image/jpeg|png|webp; avatarUrl phải rỗng hoặc bắt đầu bằng https://res.cloudinary.com/ (chặn URL ngoài). PDF backend không in ảnh.",
+      "function": "Avatar Upload Policy",
+      "description": "Verify avatar upload restricts to candidate, <=2MB, JPEG/PNG/WEBP, and blocks external non-Cloudinary avatarUrl.",
+      "procedure": "1. Upload 3MB image or pass external non-Cloudinary avatarUrl.\n2. Upload 500KB PNG.",
+      "expected": "Invalid uploads/URLs return HTTP 400; valid upload succeeds on Cloudinary and is omitted in ATS PDF.",
+      "precondition": "Cloudinary is configured."
+    },
+    "CV-06-TC15": {
+      "rule": "language ∈ vi|en (mặc định vi).",
+      "function": "CV Language Option",
+      "description": "Verify builder CV supports language vi and en (default vi).",
+      "procedure": "1. Create CV omitting language, then create/update with language='en' and 'fr'.",
+      "expected": "Default is 'vi'; 'en' succeeds; unsupported 'fr' returns HTTP 400.",
+      "precondition": "Candidate is authenticated."
+    },
+    "CV-06-TC16": {
+      "rule": "Đổi tên: tên 1–200 ký tự, chỉ chủ sở hữu, không áp dụng cho bản sao đơn ứng tuyển; tự giữ đuôi file cũ.",
+      "function": "CV Rename",
+      "description": "Verify renaming enforces 1-200 chars, owner-only access, blocks application copies, and preserves extension.",
+      "procedure": "1. Rename own builder CV to 'Senior_Java_CV'.\n2. Attempt to rename an application copy or blank string.",
+      "expected": "Step 1 succeeds and preserves .pdf extension.\nStep 2 returns HTTP 400/409.",
+      "precondition": "Builder CV and application copy exist."
+    },
+    "CV-06-TC17": {
+      "rule": "Nhân bản: chỉ CV builder của chính mình; tính quota CV_PARSE.",
+      "function": "CV Clone",
+      "description": "Verify cloning works only for own builder CVs and consumes CV_PARSE quota.",
+      "procedure": "1. Clone own builder CV.\n2. Attempt to clone another candidate's CV.",
+      "expected": "Step 1 creates duplicate builder CV and consumes quota.\nStep 2 returns HTTP 403/404.",
+      "precondition": "Builder CV exists."
+    },
+    "CV-06-TC18": {
+      "rule": "Chia sẻ: token ngẫu nhiên 24 byte (base64url, không đoán được), gọi lại trả cùng token; tắt chia sẻ xoá token → link cũ trả 404 CV_SHARE_NOT_FOUND. API công khai chỉ trả builderData (không trả file, email tài khoản hay dữ liệu AI); nội dung liên hệ trong CV hiển thị đúng như candidate nhập.",
+      "function": "CV Share Link",
+      "description": "Verify sharing generates 24-byte base64url token, idempotently returns same token, revokes to 404 CV_SHARE_NOT_FOUND, and exposes builderData only.",
+      "procedure": "1. Enable share twice and inspect token.\n2. Fetch public share endpoint.\n3. Disable share and fetch old link.",
+      "expected": "Same 24-byte token returned; public API returns builderData without AI/account metadata; disabled link returns 404 CV_SHARE_NOT_FOUND.",
+      "precondition": "Builder CV exists."
+    },
+    "CV-06-TC19": {
+      "rule": "Đánh giá CV — điểm = 100 − 10 × lỗi − 4 × nhắc nhở (tối thiểu 0). Quy tắc (utils/reviewCv.ts): / Lỗi: thiếu họ tên; thiếu/sai định dạng email; thiếu cả Kinh nghiệm lẫn Dự án; còn chỗ trống […] (≤ 15 ký tự, VD [X%] từ AI); còn nội dung mẫu (\"Tên công ty\", \"Mô tả công việc, thành tựu nổi bật\"…). / Nhắc nhở: email thiếu chuyên nghiệp (≥ 3 chữ số liền hoặc từ như cool/boy/baby…); thiếu số điện thoại; link GitHub phải dạng github.com/…, LinkedIn dạng linkedin.com/in/…, Portfolio phải là URL; không có link nào; Giới thiệu trống, > 4 câu hoặc xưng \"tôi\"/\"I\"; thiếu Kỹ năng/Học vấn; mỗi nội dung Kinh nghiệm/Dự án: chưa mô tả, chỉ 1 dòng, > 7 dòng, không có con số, mở đầu bằng động từ yếu (Tham gia, Làm, Hỗ trợ, Phụ trách…); Kinh nghiệm/Dự án/Học vấn không xếp mới nhất lên đầu (so mốc bắt đầu); định dạng ngày lẫn lộn (MM/YYYY, YYYY-MM, MM-YYYY); số trang vượt giới hạn (≤ 2 năm kinh nghiệm → 1 trang, còn lại 2 trang; năm kinh nghiệm = từ mốc sớm nhất đến mốc muộn nhất/\"Hiện tại\" trong mục Kinh nghiệm); tổng nội dung < 500 ký tự. / Chỉ số định lượng: mọi con số trong mô tả Kinh nghiệm/Dự án trừ năm 19xx/20xx (số phiên bản như \"Java 17\" cũng được đếm). Mục ẩn không tính.",
+      "function": "CV Quality Review Score",
+      "description": "Verify reviewCv scoring formula (100 - 10*errors - 4*warnings, min 0) checks all error/warning rules excluding hidden items.",
+      "procedure": "1. Evaluate a CV missing email, with placeholder '[X%]', weak verbs, unsorted dates, and hidden sections.",
+      "expected": "Score accurately deducts 10 per error and 4 per warning, ignoring hidden items and clamped >= 0.",
+      "precondition": "Frontend CV Builder is open."
+    },
+    "CV-06-TC20": {
+      "rule": "Nhập CV: chỉ CV có extraction (đã phân tích); chưa có → thông báo, không tạo CV rỗng. Không gọi AI lại.",
+      "function": "Import Parsed CV",
+      "description": "Verify importing into builder requires parsed extraction and rejects unanalyzed CVs without invoking AI again.",
+      "procedure": "1. Import an analyzed CV into builder.\n2. Attempt import on an unparsed CV.",
+      "expected": "Analyzed CV pre-fills builder without calling AI; unparsed CV notifies user without creating empty CV.",
+      "precondition": "Parsed and unparsed CVs exist."
+    },
+    "CV-06-TC21": {
+      "rule": "AI gợi ý: chỉ candidate; dùng cấu hình AI CV_PARSING (Gemini/OpenAI/DeepSeek). Chưa cấu hình key hoặc nhà cung cấp lỗi → 503 CV_AI_UNAVAILABLE; JSON sai → 502 CV_AI_INVALID. Tối đa 30 lượt/giờ/người (Redis ratelimit:cv-writing:{tenant}:{userId}) → 429 CV_AI_RATE_LIMITED; Redis lỗi thì không chặn. Prompt cấm bịa công ty/ngày/số liệu, dùng chỗ trống như [X%]; nội dung người dùng đặt trong <input> và được coi là dữ liệu. Mỗi gợi ý ≤ 1500 ký tự; FE escape HTML khi chèn.",
+      "function": "AI Writing Suggestions",
+      "description": "Verify AI writing helper enforces candidate role, CV_PARSING config (503/502 on error), 30/hr Redis rate limit (429), prompt injection wrapping, and <=1500 char output.",
+      "procedure": "1. Call AI suggest 31 times within an hour.\n2. Test with missing AI key and malformed JSON.",
+      "expected": "31st call returns 429 CV_AI_RATE_LIMITED; missing key returns 503 CV_AI_UNAVAILABLE; bad JSON returns 502 CV_AI_INVALID.",
+      "precondition": "Redis and AI config exist."
+    },
+    "CV-06-TC22": {
+      "rule": "Chấm theo tin: chỉ candidate, tin PUBLISHED chưa xoá (khác → 404 JOB_NOT_FOUND). Tính tất định, không gọi AI, không lưu DB: kỹ năng khớp nếu tên chuẩn hoá (SkillScoringService.normalize, gồm alias như ReactJS→react) trùng một nội dung trong mục Kỹ năng, hoặc xuất hiện nguyên từ trong văn bản CV; mục ẩn không tính. Điểm = Σ trọng số kỹ năng khớp / Σ trọng số × 100. Khác điểm sàng lọc hybrid (CvMatchingService) mà recruiter thấy.",
+      "function": "Deterministic Job Match Preview",
+      "description": "Verify candidate job-fit preview matches normalized skill aliases deterministically without AI/DB writes and excludes hidden items.",
+      "procedure": "1. Call deterministic job score for a PUBLISHED job vs deleted/draft job.\n2. Include alias like 'ReactJS' and a hidden skill.",
+      "expected": "Draft/deleted job returns 404 JOB_NOT_FOUND; alias 'ReactJS' matches 'react'; hidden items are excluded; no DB/AI write occurs.",
+      "precondition": "PUBLISHED job and builder CV exist."
+    }
+  }
+}

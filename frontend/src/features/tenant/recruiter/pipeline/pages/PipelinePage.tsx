@@ -20,7 +20,9 @@ import {
 } from "lucide-react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { applicantApi } from "@/api/tenant/applicantApi";
+import { jobApi } from "@/api/tenant/jobApi";
 import type { ApplicationStatus, ApplicationSummary } from "@/api/types/applicant";
+import type { RecruitmentStageCode } from "@/api/types/job";
 import { DetailDialog } from "@/components/ux/DetailDialog";
 import { SkeletonCard } from "@/components/ux/Skeleton";
 import { formatDate, useLocale, useT, type TranslateFn } from "@/i18n";
@@ -140,6 +142,16 @@ const PIPELINE_COLUMN_DEFS: Array<{ status: ApplicationStatus; theme: ColumnThem
 
 const CLOSED_STATUSES: ApplicationStatus[] = ["REJECTED", "FAILED", "WITHDRAWN"];
 
+const STAGE_TO_STATUS: Record<RecruitmentStageCode, ApplicationStatus> = {
+  APPLIED: "NEW",
+  SCREENING: "IN_REVIEW",
+  ASSESSMENT: "ASSESSMENT",
+  INTERVIEW: "INTERVIEW",
+  HUMAN_INTERVIEW: "HUMAN_INTERVIEW",
+  OFFER: "OFFER",
+  HIRED: "HIRED",
+};
+
 function relativeDate(value: string, t: TranslateFn) {
   const days = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 86_400_000));
   if (days === 0) return t("recruiter.ops.pipeline.today");
@@ -252,21 +264,11 @@ export function PipelineBoard() {
   });
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
-  const pipelineColumns = useMemo<PipelineColumn[]>(
-    () =>
-      PIPELINE_COLUMN_DEFS.map((def) => ({
-        status: def.status,
-        label: t(`recruiter.ops.pipeline.columns.${def.status}.label`),
-        description: t(`recruiter.ops.pipeline.columns.${def.status}.description`),
-        theme: def.theme,
-      })),
-    [t],
-  );
-  const movableStatuses = useMemo(
-    () => pipelineColumns.filter((column) => column.status !== "WITHDRAWN" && column.status !== "FAILED"),
-    [pipelineColumns],
-  );
-
+  const jobQuery = useQuery({
+    queryKey: queryKeys.jobs.detail(jobId ?? 0),
+    queryFn: () => jobApi.get(jobId!),
+    enabled: Boolean(jobId),
+  });
   const applicationsQuery = useQuery({
     queryKey: [...queryKeys.applicants.byJob(jobId ?? 0), "pipeline"],
     queryFn: async () => {
@@ -279,6 +281,45 @@ export function PipelineBoard() {
     enabled: Boolean(jobId),
     refetchInterval: 5_000,
   });
+  const applications = applicationsQuery.data ?? [];
+
+  const pipelineColumns = useMemo<PipelineColumn[]>(() => {
+    const byStatus = new Map(PIPELINE_COLUMN_DEFS.map((def) => [def.status, def]));
+    const jobStages = jobQuery.data?.data?.stages;
+    let orderedDefs: Array<{ status: ApplicationStatus; theme: ColumnTheme }>;
+    if (jobStages && jobStages.length > 0) {
+      const activeFlow = [...jobStages]
+        .filter((s) => s.active)
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .map((s) => STAGE_TO_STATUS[s.stageCode])
+        .filter((st): st is ApplicationStatus => Boolean(st));
+      const activeSet = new Set(activeFlow);
+      const strayActive = PIPELINE_COLUMN_DEFS
+        .map((d) => d.status)
+        .filter((st) => !CLOSED_STATUSES.includes(st) && !activeSet.has(st) && applications.some((a) => a.status === st));
+      const finalStatuses = [...activeFlow, ...strayActive, ...CLOSED_STATUSES];
+      orderedDefs = finalStatuses
+        .map((st) => byStatus.get(st))
+        .filter((def): def is { status: ApplicationStatus; theme: ColumnTheme } => Boolean(def));
+    } else {
+      orderedDefs = PIPELINE_COLUMN_DEFS;
+    }
+    return orderedDefs.map((def) => ({
+      status: def.status,
+      label: t(`recruiter.ops.pipeline.columns.${def.status}.label`),
+      description: t(`recruiter.ops.pipeline.columns.${def.status}.description`),
+      theme: def.theme,
+    }));
+  }, [t, jobQuery.data?.data?.stages, applications]);
+  const movableStatuses = useMemo(
+    () => pipelineColumns.filter((column) => column.status !== "WITHDRAWN" && column.status !== "FAILED"),
+    [pipelineColumns],
+  );
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+  const filtered = useMemo(
+    () => applications.filter((application) => !normalizedQuery || `${application.candidateName} ${application.candidateEmail} ${application.tags ?? ""}`.toLocaleLowerCase().includes(normalizedQuery)),
+    [applications, normalizedQuery],
+  );
   const detailQuery = useQuery({ queryKey: queryKeys.applicants.detail(selectedId ?? 0), queryFn: () => applicantApi.get(selectedId!), enabled: selectedId != null, refetchInterval: 5_000 });
   const moveMutation = useMutation({
     mutationFn: ({ applicationId, status }: { applicationId: number; status: ApplicationStatus }) => applicantApi.changeStatus(applicationId, status),
@@ -290,12 +331,6 @@ export function PipelineBoard() {
     onError: (error) => setFeedback({ type: "error", message: getApiErrorMessage(error, t("recruiter.ops.pipeline.moveError")) }),
   });
 
-  const applications = applicationsQuery.data ?? [];
-  const normalizedQuery = query.trim().toLocaleLowerCase();
-  const filtered = useMemo(
-    () => applications.filter((application) => !normalizedQuery || `${application.candidateName} ${application.candidateEmail} ${application.tags ?? ""}`.toLocaleLowerCase().includes(normalizedQuery)),
-    [applications, normalizedQuery],
-  );
   const detail = detailQuery.data?.data;
 
   const openDetail = (applicationId: number) => {

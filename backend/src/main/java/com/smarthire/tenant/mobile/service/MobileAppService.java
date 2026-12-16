@@ -1,6 +1,8 @@
 package com.smarthire.tenant.mobile.service;
 
 import com.smarthire.domain.tenant.entity.Candidate;
+import com.smarthire.domain.tenant.entity.CandidateDeviceToken;
+import com.smarthire.domain.tenant.repository.CandidateDeviceTokenRepository;
 import com.smarthire.tenant.applicant.dto.ApplicantModels.ApplicationSummary;
 import com.smarthire.tenant.applicant.service.ApplicantService;
 import com.smarthire.tenant.cv.service.CvAccess;
@@ -16,6 +18,7 @@ import com.smarthire.tenant.notification.service.NotificationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.Comparator;
@@ -32,14 +35,18 @@ public class MobileAppService {
     private final InterviewService interviewService;
     private final NotificationService notificationService;
 
+    private final CandidateDeviceTokenRepository deviceTokenRepository;
+
     public MobileAppService(CvAccess access,
                             ApplicantService applicantService,
                             InterviewService interviewService,
-                            NotificationService notificationService) {
+                            NotificationService notificationService,
+                            CandidateDeviceTokenRepository deviceTokenRepository) {
         this.access = access;
         this.applicantService = applicantService;
         this.interviewService = interviewService;
         this.notificationService = notificationService;
+        this.deviceTokenRepository = deviceTokenRepository;
     }
 
     public MobileConfigResponse getConfig() {
@@ -118,9 +125,20 @@ public class MobileAppService {
         );
     }
 
+    @Transactional
     public Map<String, Object> registerDeviceToken(DeviceTokenRequest request) {
         Candidate candidate = access.candidateActor();
-        log.info("Registered mobile FCM device token for candidate {}: platform={}, model={}, version={}",
+        String token = request.fcmToken().trim();
+        CandidateDeviceToken entity = deviceTokenRepository.findByFcmToken(token)
+                .orElseGet(() -> CandidateDeviceToken.builder().fcmToken(token).build());
+        entity.setCandidate(candidate);
+        entity.setPlatform(request.platform());
+        entity.setDeviceModel(request.deviceModel());
+        entity.setAppVersion(request.appVersion());
+        entity.setLastSeenAt(Instant.now());
+        deviceTokenRepository.save(entity);
+
+        log.info("Saved mobile FCM device token for candidate {}: platform={}, model={}, version={}",
                 candidate.getEmail(), request.platform(), request.deviceModel(), request.appVersion());
 
         return Map.of(

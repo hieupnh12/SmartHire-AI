@@ -24,7 +24,7 @@ import {
 import { companyApi } from "@/api/tenant/companyApi";
 import { Button } from "@/components/ux/Button";
 import { Card } from "@/components/ux/Card";
-import { PageSkeleton } from "@/components/ux/Skeleton";
+import { Skeleton } from "@/components/ux/Skeleton";
 import { getApiErrorMessage } from "@/lib/axios";
 import { toast } from "@/stores/toastStore";
 import { useT, type TranslateFn } from "@/i18n";
@@ -162,6 +162,14 @@ export function CompanyProfilePage() {
   });
   const profile = profileQuery.data?.data;
 
+  // Prefetch directory in parallel so CompanyDirectoryCard has no sequential waterfall
+  useEffect(() => {
+    void queryClient.prefetchQuery({
+      queryKey: ["tenant", "company", "directory"],
+      queryFn: companyApi.getDirectory,
+    });
+  }, [queryClient]);
+
   const {
     register,
     handleSubmit,
@@ -230,7 +238,7 @@ export function CompanyProfilePage() {
     }
   };
 
-  if (profileQuery.isLoading) return <PageSkeleton />;
+  if (profileQuery.isLoading) return <CompanyProfileSkeleton />;
 
   if (profileQuery.isError) {
     return (
@@ -643,6 +651,88 @@ export function CompanyProfilePage() {
           </div>
         </form>
       )}
+    </section>
+  );
+}
+
+/* ──── Layout-matched page skeleton ──── */
+function CompanyProfileSkeleton() {
+  return (
+    <section className="w-full space-y-3" role="status" aria-busy="true">
+      <div className="flex flex-col gap-3 rounded-xl border border-[var(--color-border-default)] bg-surface-card p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+        <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+          <Skeleton className="size-12 shrink-0 rounded-xl sm:size-14" />
+          <div className="min-w-0 flex-1 space-y-2">
+            <Skeleton className="h-5 w-48 max-w-full" />
+            <Skeleton className="h-3.5 w-80 max-w-full" />
+          </div>
+        </div>
+        <Skeleton className="h-10 w-28 shrink-0 rounded-lg self-end sm:self-center" />
+      </div>
+
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
+        <div className="space-y-3 lg:col-span-7">
+          <Card className="space-y-4 p-4 sm:p-5">
+            <div className="flex items-center justify-between border-b border-[var(--color-border-default)] pb-3">
+              <Skeleton className="h-4 w-40" />
+              <Skeleton className="h-3.5 w-24" />
+            </div>
+            <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+              {Array.from({ length: 4 }, (_, index) => (
+                <div key={index} className="space-y-2">
+                  <Skeleton className="h-3 w-24" />
+                  <Skeleton className="h-4 w-40 max-w-full" />
+                </div>
+              ))}
+              <div className="space-y-2 sm:col-span-2">
+                <Skeleton className="h-3 w-20" />
+                <Skeleton className="h-4 w-64 max-w-full" />
+              </div>
+            </div>
+            <div className="space-y-2 border-t border-[var(--color-border-default)] pt-3">
+              <Skeleton className="h-3.5 w-28" />
+              <Skeleton className="h-3.5 w-full" />
+              <Skeleton className="h-3.5 w-4/5" />
+            </div>
+          </Card>
+
+          <Card className="p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5">
+                <Skeleton className="size-9 shrink-0 rounded-lg" />
+                <div className="flex items-center gap-2">
+                  <Skeleton className="h-4 w-40" />
+                  <Skeleton className="h-5 w-28 rounded-full" />
+                </div>
+              </div>
+              <Skeleton className="h-9 w-28 shrink-0 rounded-lg" />
+            </div>
+          </Card>
+        </div>
+
+        <div className="space-y-3 lg:col-span-5">
+          <Card className="space-y-3 p-4">
+            <div className="border-b border-[var(--color-border-default)] pb-3">
+              <Skeleton className="h-4 w-32" />
+            </div>
+            <Skeleton className="h-36 w-full rounded-xl sm:h-40" />
+          </Card>
+
+          <Card className="space-y-3 p-4">
+            <div className="border-b border-[var(--color-border-default)] pb-3">
+              <Skeleton className="h-4 w-36" />
+            </div>
+            <div className="flex justify-between py-1">
+              <Skeleton className="h-3.5 w-28" />
+              <Skeleton className="h-3.5 w-20" />
+            </div>
+            <div className="flex justify-between py-1">
+              <Skeleton className="h-3.5 w-24" />
+              <Skeleton className="h-3.5 w-28" />
+            </div>
+          </Card>
+        </div>
+      </div>
     </section>
   );
 }

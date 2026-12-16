@@ -31,8 +31,9 @@ API dữ liệu biểu đồ (funnel, distribution scores, source).
 | GET | `/api/v1/analytics/recruiter/pipeline` |
 | GET | `/api/v1/analytics/recruiter/quality` |
 | GET | `/api/v1/analytics/recruiter/job-insights` |
+| POST | `/api/v1/analytics/recruiter/export` |
 
-Các endpoint `/api/v1/analytics/recruiter/*` nhận thêm `jobId` (optional trên `workload`/`pipeline`/`quality`/`performance`, bắt buộc trên `job-overview` và `job-insights`); khi có `jobId`, backend kiểm tra quyền xem job của actor qua `CvAccess.requireJob` (404 nếu không tồn tại/đã xóa, 403 nếu không được phân quyền). Pipeline trả đủ 7 vòng hoạt động (gồm `HUMAN_INTERVIEW`), `reachedCount`, `avgHoursInStage` (Time-in-Stage), và thống kê `dropOffs` (`REJECTED`, `FAILED`, `WITHDRAWN`). Quality trả thêm `scoreDistributions` cho `OVERALL`, `CV_MATCH`, `ASSESSMENT`, `AI_INTERVIEW`. `job-insights` bổ sung Skill Gap (`job_skills` vs `cv_skills`/`cv_analyses`), lý do loại/rút đơn, tổng hợp Proctoring (`proctor_reports`/`proctor_events`), và đánh giá phỏng vấn AI & chuyên môn.
+Các endpoint `/api/v1/analytics/recruiter/*` nhận thêm `jobId` (optional trên `workload`/`pipeline`/`quality`/`performance`, bắt buộc trên `job-overview` và `job-insights`); khi có `jobId`, backend kiểm tra quyền xem job của actor qua `CvAccess.requireJob` (404 nếu không tồn tại/đã xóa, 403 nếu không được phân quyền). Pipeline trả đủ 7 vòng hoạt động (gồm `HUMAN_INTERVIEW`), `reachedCount`, `avgHoursInStage` (Time-in-Stage), và thống kê `dropOffs` (`REJECTED`, `FAILED`, `WITHDRAWN`). Quality trả thêm `scoreDistributions` cho `OVERALL`, `CV_MATCH`, `ASSESSMENT`, `AI_INTERVIEW`. `job-insights` bổ sung Skill Gap (`job_skills` vs `cv_skills`/`cv_analyses`), lý do loại/rút đơn, tổng hợp Proctoring (`proctor_reports`/`proctor_events`), và đánh giá phỏng vấn AI & chuyên môn. `POST /api/v1/analytics/recruiter/export` xuất báo cáo theo 3 định dạng `PDF` (Thymeleaf + Gotenberg), `XLSX` (nhiều sheet bằng Apache POI), và `CSV` (UTF-8 BOM), mặc định bật ẩn danh PII (`anonymizePii = true`, riêng bản PDF luôn che email ứng viên).
 
 ## Database liên quan
 

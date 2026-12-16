@@ -43,14 +43,13 @@ Status ứng viên: NEW, IN_REVIEW, ASSESSMENT, INTERVIEW (AI), HUMAN_INTERVIEW 
 
 WF-01
 
-## Tích hợp AI Interview & Thứ tự vòng tuyển dụng (2026-09-27, cập nhật 2026-11-18)
+## Tích hợp AI Interview & Thứ tự vòng tuyển dụng (2026-09-27, cập nhật 2026-12-13)
 
-- Quy chuẩn thứ tự tuần tự bắt buộc: **CV Screening (`NEW`/`IN_REVIEW`) → AI Interview (`INTERVIEW`) → Technical Assessment (`ASSESSMENT`) → Human Interview (`HUMAN_INTERVIEW`) → `OFFER` → `HIRED`**.
-- Sau khi lọc CV đậu (tự động hoặc recruiter quyết định), đơn chuyển sang `INTERVIEW` và hệ thống gửi lời mời AI Interview (nếu job bật AI). Chỉ hồ sơ đã đạt lọc CV (`cv_screening_status = PASSED`) và ở vòng `INTERVIEW` mới được làm AI Interview (`AiInterviewEligibility`).
-- Sau khi AI Interview đạt (`PASSED`), hệ thống tự động chuyển đơn sang `ASSESSMENT`, mở khóa vòng bài đánh giá (tự động giao đề nếu job bật `autoAssign`, hoặc recruiter giao thủ công). Mọi API giao đề/bắt đầu/xem đề Assessment đều chặn nếu ứng viên chưa đạt AI Interview (`409 AI_INTERVIEW_NOT_PASSED`).
-- Sau khi Assessment đạt ngưỡng, hệ thống chuyển đơn sang `HUMAN_INTERVIEW` (với điều kiện CV + AI Interview + Assessment đều đạt).
-- CV screening tự động ghi lịch sử với `changed_by = NULL` (system); không yêu cầu SecurityContext của người dùng trong RabbitMQ worker. TenantContext vẫn bắt buộc.
-- Thao tác chuyển vòng thủ công của recruiter sử dụng `POST /api/v1/applications/{id}/status` và vẫn tuân thủ điều kiện tiên quyết giữa các vòng (`CV_SCREENING_NOT_PASSED`, `AI_INTERVIEW_NOT_PASSED`).
+- Hỗ trợ quy trình linh hoạt theo cấu hình `tenant_recruitment_policies` (Tenant Admin) và `recruitment_stages` của từng Job (khi `allowJobOverride = true`), với 2 điểm neo cố định `APPLIED` (`NEW`) ở đầu và `OFFER` → `HIRED` ở cuối, cùng 4 vòng trung gian có thể bật/tắt và sắp xếp lại thứ tự: `SCREENING` (`IN_REVIEW`), `ASSESSMENT`, `INTERVIEW` (AI Interview), `HUMAN_INTERVIEW`.
+- Mặc định khi chưa tùy chỉnh giữ chuẩn: `NEW` / `IN_REVIEW` (Lọc CV) → `ASSESSMENT` → `INTERVIEW` (AI Interview) → `HUMAN_INTERVIEW` → `OFFER` → `HIRED`.
+- Mọi bước tự động chuyển vòng (`advanceFromCvScreening`, `decideCvScreening`, `settleAfterAssessment`, `AiInterviewEvaluationService.finish`) và kiểm tra tiên quyết (`changeStatus`, `inviteAiInterview`, `InterviewService`, `HiringDecisionService`) đều điều phối qua `RecruitmentWorkflowService` dựa trên các vòng đang `active` và `sort_order` đứng trước vòng đích.
+- Khi tắt vòng Lọc CV (`SCREENING`), đơn mới nộp dừng ở `NEW` để recruiter bấm `POST /api/v1/applications/{id}/start-workflow` chuyển sang vòng active đầu tiên.
+- Khi tắt vòng Phỏng vấn trực tiếp (`HUMAN_INTERVIEW`), `HiringDecisionService` cho phép gửi `OFFER` ngay sau khi hoàn thành vòng đánh giá cuối cùng đang bật (hoặc từ `NEW` nếu toàn bộ vòng trung gian đều tắt).
 
 ## Trạng thái phỏng vấn trực tiếp (2026-10-07)
 

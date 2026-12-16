@@ -5,12 +5,12 @@ import {
   Bot,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Copy,
   ExternalLink,
   FileCheck2,
   FileText,
-  MessageSquare,
   Mic,
   Sparkles,
   Volume2,
@@ -30,6 +30,7 @@ import { AiStatusBadge } from "@/features/tenant/recruiter/interviews/components
 import { InterviewRecordingReview } from "@/features/tenant/recruiter/interviews/components/InterviewRecordingReview";
 import { ConversationTranscript } from "@/features/tenant/recruiter/interviews/components/ConversationTranscript";
 import { cn } from "@/lib/utils";
+import { PillNav } from "@/components/ux/PillNav";
 
 type Props = {
   applicationId: number;
@@ -256,6 +257,7 @@ export function CandidateAiInterviewTab({
 
   // Primary sub-tab: "answers" (Candidate's actual work) vs "report" (Competencies & Report)
   const [activeSubTab, setActiveSubTab] = useState<"answers" | "report">("answers");
+  const [tabDirection, setTabDirection] = useState<"left" | "right">("right");
   const [activeFilter, setActiveFilter] = useState<string>("ALL");
   const [selectedQuestionId, setSelectedQuestionId] = useState<number | null>(null);
 
@@ -351,8 +353,9 @@ export function CandidateAiInterviewTab({
 
   return (
     <div className="space-y-6">
+      <div>
       {/* 1. Header Overview Strip */}
-      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900 sm:p-6">
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 pb-7 shadow-2xs dark:border-slate-800 dark:bg-slate-900 sm:p-6 sm:pb-7">
         <div className="flex flex-col gap-4 border-b border-slate-100 pb-5 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
             <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-primary/10 text-brand-primary border border-brand-primary/20 dark:bg-brand-primary/20">
@@ -442,61 +445,70 @@ export function CandidateAiInterviewTab({
       </section>
 
       {/* 2. Sub-Tabs */}
-      <div className="flex border-b border-slate-200 dark:border-slate-800 gap-4">
-        <button
-          type="button"
-          onClick={() => setActiveSubTab("answers")}
-          className={cn(
-            "inline-flex items-center gap-2 pb-3 text-sm font-bold border-b-2 transition-colors cursor-pointer",
-            activeSubTab === "answers"
-              ? "border-brand-primary text-brand-primary"
-              : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-          )}
-        >
-          <Mic className="size-4" />
-          <span>{t("recruiter.screening.aiInterview.subTabAnswers")}</span>
-          {questions.length > 0 && (
-            <span className="rounded-full bg-brand-primary/10 text-brand-primary border border-brand-primary/20 px-2 py-0.5 text-[11px]">
-              {t("recruiter.screening.aiInterview.questionPillCount", { count: questions.length })}
-            </span>
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveSubTab("report")}
-          className={cn(
-            "inline-flex items-center gap-2 pb-3 text-sm font-bold border-b-2 transition-colors cursor-pointer",
-            activeSubTab === "report"
-              ? "border-brand-primary text-brand-primary"
-              : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
-          )}
-        >
-          <FileCheck2 className="size-4" />
-          <span>{t("recruiter.screening.aiInterview.subTabReport")}</span>
-        </button>
+      <PillNav
+        items={[
+          {
+            id: "answers" as const,
+            label: questions.length > 0
+              ? `${t("recruiter.screening.aiInterview.subTabAnswers")} (${t("recruiter.screening.aiInterview.questionPillCount", { count: questions.length })})`
+              : t("recruiter.screening.aiInterview.subTabAnswers"),
+            icon: Mic,
+          },
+          {
+            id: "report" as const,
+            label: t("recruiter.screening.aiInterview.subTabReport"),
+            icon: FileCheck2,
+          },
+        ]}
+        activeId={activeSubTab}
+        onSelect={setActiveSubTab}
+        onDirectionChange={setTabDirection}
+        ariaLabel={t("recruiter.screening.aiInterview.subTabAnswers")}
+        variant="docked"
+        dockGroup="ranking-ai-interview"
+        className="flex justify-center"
+      />
       </div>
 
       {/* 3. CONTENT AREA BY SUB-TAB */}
+      <div key={activeSubTab} className={tabDirection === "left" ? "animate-nav-panel-left" : "animate-nav-panel-right"}>
       {activeSubTab === "answers" ? (
         <section className="space-y-5">
           {isConversational && !preview && (
-            <div className="space-y-4">
-              <div className="flex items-center gap-2 rounded-xl bg-brand-primary/5 border border-brand-primary/15 p-3.5 text-xs text-slate-800 dark:bg-brand-primary/10 dark:border-brand-primary/20 dark:text-slate-200">
-                <MessageSquare className="size-4 shrink-0 text-brand-primary" />
-                <span>{t("recruiter.screening.aiInterview.conversationalNote")}</span>
-              </div>
-              <ConversationTranscript interviewId={interview.id} />
-            </div>
+            <ConversationTranscript interviewId={interview.id} />
           )}
 
-          {questions.length > 0 ? (
+          {isConversational && questions.length > 0 && (
+            <details className="group rounded-2xl border border-slate-200/80 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <span>
+                  {t("recruiter.screening.aiInterview.qaListTitle")} ({questions.length})
+                </span>
+                <ChevronDown className="size-4 text-slate-400 transition-transform group-open:rotate-180" aria-hidden="true" />
+              </summary>
+              <ol className="mt-3 space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+                {questions.map((q, idx) => (
+                  <li key={q.id} className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+                    <span className="shrink-0 font-mono text-slate-400 tabular-nums">{idx + 1}.</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-slate-800 dark:text-slate-200">{q.questionText}</p>
+                      {q.stageTitle && (
+                        <span className="mt-1 inline-block text-[11px] text-slate-500">{q.stageTitle}</span>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </details>
+          )}
+
+          {!isConversational && (questions.length > 0 ? (
             <div className="space-y-5">
-              <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+              <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
-                    <FileText className="size-4 text-brand-primary" />
-                    <span className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                    <FileText className="size-4 text-slate-500" />
+                    <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                       {t("recruiter.screening.aiInterview.qaListTitle")}
                     </span>
                   </div>
@@ -582,26 +594,22 @@ export function CandidateAiInterviewTab({
                 return (
                   <article
                     key={q.id}
-                    className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900 space-y-4"
+                    className="rounded-2xl border border-slate-200/80 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 space-y-4"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-lg bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-xs font-bold text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                          {t("recruiter.screening.aiInterview.questionCardBadge", {
+                        <span className="rounded-lg bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-800 dark:bg-slate-800 dark:text-slate-200">
+                          {t("recruiter.screening.aiInterview.questionNum", {
                             num: questionIdx >= 0 ? questionIdx + 1 : 1,
-                            id: q.id,
                           })}
                         </span>
-                        <span className="rounded-md bg-purple-50 border border-purple-200/80 px-2 py-0.5 text-[11px] font-bold text-purple-700 dark:bg-purple-950 dark:text-purple-300">
-                          {t("recruiter.screening.aiInterview.aiInterviewTag")}
-                        </span>
                         {q.stageTitle && (
-                          <span className="rounded-md bg-brand-primary/10 px-2 py-0.5 text-[11px] font-semibold text-brand-primary">
+                          <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                             {q.stageTitle}
                           </span>
                         )}
                         {q.difficulty && (
-                          <span className="text-[11px] text-slate-400">
+                          <span className="text-xs text-slate-400">
                             · {t("recruiter.screening.aiInterview.difficulty", { level: q.difficulty })}
                           </span>
                         )}
@@ -609,12 +617,12 @@ export function CandidateAiInterviewTab({
 
                       <div>
                         {isScored ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
                             <CheckCircle2 className="size-3.5" />
                             {t("recruiter.screening.aiInterview.scoredBadge", { score: feedback.score ?? 0 })}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-xs font-semibold text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
                             {t("recruiter.screening.aiInterview.unscoredBadge")}
                           </span>
                         )}
@@ -622,24 +630,24 @@ export function CandidateAiInterviewTab({
                     </div>
 
                     <div className="rounded-xl bg-slate-50/80 border border-slate-200/60 p-4 dark:border-slate-800 dark:bg-slate-800/40">
-                      <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                      <span className="block text-xs font-medium text-slate-500 mb-1">
                         {t("recruiter.screening.aiInterview.promptLabel")}
                       </span>
-                      <h4 className="text-sm font-bold text-slate-900 dark:text-white leading-relaxed whitespace-pre-wrap">
+                      <h4 className="text-sm font-semibold text-slate-900 dark:text-white leading-relaxed whitespace-pre-wrap">
                         {q.questionText}
                       </h4>
                     </div>
 
-                    <div className="space-y-2.5 rounded-xl border border-brand-primary/20 bg-brand-primary/5 p-4.5 dark:border-brand-primary/20 dark:bg-brand-primary/10">
-                      <div className="flex items-center justify-between text-xs font-bold text-brand-primary border-b border-brand-primary/15 pb-2">
+                    <div className="space-y-2.5 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/30">
+                      <div className="flex items-center justify-between text-xs font-semibold text-slate-700 dark:text-slate-200 border-b border-slate-200/70 pb-2 dark:border-slate-700">
                         <span className="flex items-center gap-1.5">
-                          <Mic className="size-4" />
+                          <Mic className="size-4 text-slate-500" />
                           {t("recruiter.screening.aiInterview.candidateAnswerHeading")}
                         </span>
                         <div className="flex items-center gap-3">
                           {answer?.answerDuration != null && (
-                            <span className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400 font-normal">
-                              <Clock className="size-3" />
+                            <span className="flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400 font-normal">
+                              <Clock className="size-3.5" />
                               {t("recruiter.screening.aiInterview.speechDuration", { seconds: answer.answerDuration })}
                             </span>
                           )}
@@ -647,7 +655,7 @@ export function CandidateAiInterviewTab({
                         </div>
                       </div>
 
-                      <div className="rounded-xl border border-slate-200 bg-white p-4 text-[13.5px] leading-relaxed text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 whitespace-pre-wrap min-h-[5.5rem] shadow-2xs font-normal">
+                      <div className="rounded-xl border border-slate-200 bg-white p-4 text-sm leading-relaxed text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 whitespace-pre-wrap min-h-[5.5rem] font-normal">
                         {answer?.answerText ? (
                           answer.answerText
                         ) : (
@@ -709,13 +717,13 @@ export function CandidateAiInterviewTab({
                 );
               })}
             </div>
-          ) : !isConversational ? (
+          ) : (
             <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center dark:border-slate-800 dark:bg-slate-900">
-              <p className="text-xs text-slate-400 italic">
+              <p className="text-xs text-slate-400">
                 {t("recruiter.screening.aiInterview.noQuestions")}
               </p>
             </div>
-          ) : null}
+          ))}
         </section>
       ) : (
         <section className="space-y-6">
@@ -826,6 +834,7 @@ export function CandidateAiInterviewTab({
           )}
         </section>
       )}
+      </div>
     </div>
   );
 }

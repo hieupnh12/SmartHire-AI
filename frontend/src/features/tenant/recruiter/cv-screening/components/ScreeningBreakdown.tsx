@@ -1,4 +1,4 @@
-import { AlertTriangle, BriefcaseBusiness, CheckCircle2, ChevronDown, CircleHelp, GraduationCap, Lightbulb, Loader2, MessageCircleQuestion, MinusCircle, Sparkles, XCircle } from "lucide-react";
+import { AlertTriangle, BriefcaseBusiness, CheckCircle2, ChevronDown, CircleHelp, ClipboardCheck, GraduationCap, Lightbulb, Loader2, MessageCircleQuestion, MinusCircle, XCircle } from "lucide-react";
 import type { ReactNode } from "react";
 import { formatNumber, useI18nStore, useLocale, useT, type Locale, type TranslateFn } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -298,10 +298,10 @@ export function ScreeningScoreCard({
     <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] p-5">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-on-surface-variant)]">
+          <p className="text-xs font-medium text-[var(--color-on-surface-variant)]">
             {t("recruiter.screening.breakdown.scoreCardTitle")}
           </p>
-          <p className="mt-1 text-4xl font-bold tracking-tight tabular-nums">
+          <p className="mt-1 text-4xl font-semibold tracking-tight tabular-nums">
             {formatScreeningScore(score, locale)}
             <span className="text-base font-normal text-[var(--color-on-surface-variant)]"> /100</span>
           </p>
@@ -321,7 +321,7 @@ export function ScreeningScoreCard({
         <div className="h-full rounded-full bg-[var(--color-primary)]" style={{ width: `${pct}%` }} />
         {threshold != null && (
           <div
-            className="absolute -top-1 h-[18px] w-0.5 -translate-x-1/2 rounded-full bg-[var(--color-on-surface)]"
+            className="absolute -top-1 h-4 w-0.5 -translate-x-1/2 rounded-full bg-[var(--color-on-surface)]"
             style={{ left: `${Math.min(Math.max(threshold, 0), 100)}%` }}
             title={t("recruiter.screening.breakdown.thresholdTitle", { threshold: formatScreeningScore(threshold, locale) })}
             aria-hidden="true"
@@ -399,20 +399,20 @@ export function ScreeningAiPanel({
 
   return (
     <div className="space-y-4">
-      <div className="space-y-3 rounded-2xl bg-[var(--color-primary-subtle)] p-4 sm:p-5">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <Sparkles className="size-4 text-[var(--color-primary)]" aria-hidden="true" />
+      <div className="space-y-4 rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-alt)] p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+            <ClipboardCheck className="size-4 text-slate-500" aria-hidden="true" />
             <span>{t("recruiter.screening.breakdown.aiReviewTitle")}</span>
             {isTranslating && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-normal text-slate-500 dark:text-slate-400 animate-pulse">
-                <Loader2 className="size-3 animate-spin" />
+              <span className="inline-flex items-center gap-1 text-xs font-normal text-slate-500 dark:text-slate-400">
+                <Loader2 className="size-3.5 animate-spin" />
                 {t("recruiter.screening.breakdown.aiTranslating")}
               </span>
             )}
             {isTranslated && (
-              <div className="inline-flex items-center gap-1.5 text-[11px]">
-                <span className="rounded bg-[var(--color-primary)]/10 px-1.5 py-0.5 font-medium text-[var(--color-primary)]">
+              <div className="inline-flex items-center gap-1.5 text-xs">
+                <span className="rounded bg-slate-200/70 px-1.5 py-0.5 font-medium text-slate-700">
                   {t("recruiter.screening.breakdown.aiTranslated")}
                 </span>
                 <button
@@ -427,19 +427,19 @@ export function ScreeningAiPanel({
               </div>
             )}
           </div>
-          <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] font-medium text-[var(--color-primary)]">
+          <span className="rounded-full border border-[var(--color-border-default)] bg-white px-2.5 py-0.5 text-xs font-medium text-slate-600">
             {deepAi ? t("recruiter.screening.breakdown.deepEvaluation") : t("recruiter.screening.breakdown.summaryEvaluation")}
           </span>
         </div>
         <p className="text-sm leading-relaxed text-[var(--color-on-surface)]">{verdictText}</p>
 
-        <div className="grid gap-3 border-t border-[var(--color-primary)]/15 pt-3 sm:grid-cols-2">
-          <div className="space-y-1.5">
+        <div className="grid gap-4 border-t border-[var(--color-border-default)] pt-4 sm:grid-cols-2">
+          <div className="space-y-2">
             <p className="flex items-center gap-1.5 text-xs font-semibold text-emerald-800">
               <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
               {t("recruiter.screening.breakdown.strengthsHeading")}
             </p>
-            <ul className="space-y-1 text-xs leading-relaxed text-[var(--color-on-surface)]">
+            <ul className="space-y-1.5 text-xs leading-5 text-[var(--color-on-surface)]">
               {strengths.map((item, idx) => (
                 <li key={idx} className="flex items-start gap-1.5">
                   <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-emerald-600" aria-hidden="true" />
@@ -448,12 +448,12 @@ export function ScreeningAiPanel({
               ))}
             </ul>
           </div>
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <p className="flex items-center gap-1.5 text-xs font-semibold text-amber-800">
               <AlertTriangle className="size-3.5 shrink-0 text-amber-600" aria-hidden="true" />
               {t("recruiter.screening.breakdown.risksHeading")}
             </p>
-            <ul className="space-y-1 text-xs leading-relaxed text-[var(--color-on-surface)]">
+            <ul className="space-y-1.5 text-xs leading-5 text-[var(--color-on-surface)]">
               {risks.map((item, idx) => (
                 <li key={idx} className="flex items-start gap-1.5">
                   <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-amber-600" aria-hidden="true" />
@@ -539,19 +539,19 @@ function AdviceBlock({
   const questions = breakdown.interviewQuestions ?? [];
   if (!text && questions.length === 0) return null;
   return (
-    <div className="space-y-3 rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] p-4">
-      <div className="flex items-center gap-2 text-sm font-semibold">
-        <Lightbulb className="size-4 text-[var(--color-primary)]" aria-hidden="true" />
+    <div className="space-y-3 rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] p-5">
+      <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+        <Lightbulb className="size-4 text-slate-500" aria-hidden="true" />
         {stored ? t("recruiter.screening.breakdown.aiAdviceTitle") : t("recruiter.screening.breakdown.suggestedHandlingTitle")}
       </div>
       {text && <p className="text-sm leading-relaxed text-[var(--color-on-surface)]">{text}</p>}
       {questions.length > 0 && (
-        <div className="space-y-1.5 border-t border-[var(--color-border-default)]/70 pt-3">
+        <div className="space-y-2 border-t border-[var(--color-border-default)] pt-3">
           <p className="flex items-center gap-1.5 text-xs font-semibold text-[var(--color-on-surface-variant)]">
-            <MessageCircleQuestion className="size-3.5 text-[var(--color-primary)]" aria-hidden="true" />
+            <MessageCircleQuestion className="size-3.5 text-slate-500" aria-hidden="true" />
             {t("recruiter.screening.breakdown.interviewQuestionsTitle")}
           </p>
-          <ol className="list-decimal space-y-1 pl-4 text-xs leading-relaxed text-[var(--color-on-surface)]">
+          <ol className="list-decimal space-y-1.5 pl-4 text-xs leading-5 text-[var(--color-on-surface)]">
             {questions.map((q, idx) => (
               <li key={idx}>{q}</li>
             ))}

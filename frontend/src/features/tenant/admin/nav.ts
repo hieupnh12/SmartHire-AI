@@ -21,7 +21,6 @@ export const adminNav = [
   { to: "/landing-page", labelKey: "nav.landingPage", icon: LayoutTemplate, groupId: "company", groupLabelKey: "nav.adminCompany", groupDescriptionKey: "nav.adminCompanyDescription", groupIcon: Building2 },
   { to: "/users", labelKey: "nav.users", icon: Users, groupId: "people", groupLabelKey: "nav.adminPeople", groupDescriptionKey: "nav.adminPeopleDescription", groupIcon: Users },
   { to: "/roles", labelKey: "nav.rolesPermissions", icon: ShieldCheck, groupId: "people", groupLabelKey: "nav.adminPeople", groupDescriptionKey: "nav.adminPeopleDescription", groupIcon: Users },
-  { to: "/recruiter", labelKey: "nav.viewRecruitmentReadOnly", icon: BriefcaseBusiness, groupId: "recruitment", groupLabelKey: "nav.adminRecruitment", groupDescriptionKey: "nav.adminRecruitmentDescription", groupIcon: GitBranch },
   { to: "/recruitment", labelKey: "nav.publishedJobs", icon: BriefcaseBusiness, groupId: "recruitment", groupLabelKey: "nav.adminRecruitment", groupDescriptionKey: "nav.adminRecruitmentDescription", groupIcon: GitBranch },
   { to: "/recruiter-assignments", labelKey: "nav.recruiterAssignments", icon: UserRoundCog, groupId: "recruitment", groupLabelKey: "nav.adminRecruitment", groupDescriptionKey: "nav.adminRecruitmentDescription", groupIcon: GitBranch },
   { to: "/analytics", labelKey: "nav.recruitmentAnalytics", icon: ChartNoAxesCombined, groupId: "recruitment", groupLabelKey: "nav.adminRecruitment", groupDescriptionKey: "nav.adminRecruitmentDescription", groupIcon: GitBranch },

@@ -107,9 +107,25 @@ public class RankingService {
         return new Config(weights, groups, requiredExperienceMonths, 0);
     }
     private Weights gateWeights(JobScreeningConfig screening) {
-        int cv = screening.getGateCvWeight().setScale(0, RoundingMode.HALF_UP).intValue();
-        int assessment = screening.getGateAssessmentWeight().setScale(0, RoundingMode.HALF_UP).intValue();
-        return new Weights(cv, 0, assessment, 100 - cv - assessment);
+        int cv = roundWeight(screening.getGateCvWeight());
+        int assessment = roundWeight(screening.getGateAssessmentWeight());
+        BigDecimal interviewRaw = screening.getGateInterviewWeight();
+        if (cv == 0 && assessment == 0 && (interviewRaw == null || interviewRaw.signum() == 0)) {
+            return new Weights(0, 0, 0, 0);
+        }
+        int interview = interviewRaw == null ? Math.max(0, 100 - cv - assessment) : roundWeight(interviewRaw);
+        int sum = cv + assessment + interview;
+        if (sum != 100 && sum > 0) {
+            int diff = 100 - sum;
+            if (cv >= assessment && cv >= interview && cv > 0) cv += diff;
+            else if (assessment >= interview && assessment > 0) assessment += diff;
+            else if (interview > 0) interview += diff;
+        }
+        return new Weights(cv, 0, assessment, interview);
+    }
+
+    private static int roundWeight(BigDecimal weight) {
+        return weight == null ? 0 : Math.max(0, weight.setScale(0, RoundingMode.HALF_UP).intValue());
     }
     public Board configure(long jobId, Config request) {
         Job job = authorize(jobId, true);

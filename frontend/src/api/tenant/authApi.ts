@@ -35,5 +35,5 @@ export const authApi = {
   removeProfileAvatar: () =>
     api.delete<ApiResponse<AccountProfile>>("/tenant/auth/profile/avatar").then((r) => r.data.data),
   eraseProfile: () => api.delete<ApiResponse<null>>("/tenant/auth/profile").then((r) => r.data),
-  health: () => api.get<ApiResponse<Record<string, string>>>("/tenant/auth/health").then((r) => r.data),
+  health: () => api.get<ApiResponse<Record<string, string>>>("/auth/health").then((r) => r.data),
 };

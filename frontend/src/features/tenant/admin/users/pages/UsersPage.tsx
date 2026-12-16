@@ -19,6 +19,8 @@ import { tenantRolesApi } from "@/api/tenant/tenantRolesApi";
 import { useAuthStore } from "@/features/tenant/auth/stores/authStore";
 import { Button } from "@/components/ux/Button";
 import { Card } from "@/components/ux/Card";
+import { CustomSelect, type CustomSelectOption } from "@/components/ux/CustomSelect";
+import { DetailDialog } from "@/components/ux/DetailDialog";
 import { Skeleton, TableSkeleton } from "@/components/ux/Skeleton";
 import { formatDateTime, useLocale, useT, type TranslateFn } from "@/i18n";
 import { getApiErrorMessage } from "@/lib/axios";
@@ -36,6 +38,7 @@ import {
   Lock,
   Mail,
   MailPlus,
+  Plus,
   RotateCcw,
   Search,
   Send,
@@ -62,7 +65,7 @@ type StatusFilter = "ACTIVE_OR_LOCKED" | "ACTIVE" | "LOCKED" | "DISABLED" | "ALL
 const PAGE_SIZE = 20;
 
 const inputClass =
-  "min-h-10 w-full rounded-[var(--radius-md)] border border-[var(--color-border-default)] bg-surface-card px-3 text-sm outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15";
+  "min-h-10 w-full !rounded-[8px] border border-[var(--color-border-default)] bg-surface-card px-3 text-sm outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/15";
 
 const statusBadgeStyle: Record<string, string> = {
   ACTIVE: "bg-emerald-50 text-emerald-700 border-emerald-200",
@@ -90,6 +93,7 @@ export function UsersPage() {
     const parsed = urlUserId ? Number(urlUserId) : NaN;
     return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
   });
+  const [inviteOpen, setInviteOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [lastInviteResult, setLastInviteResult] = useState<InviteMemberResponse | null>(null);
@@ -114,6 +118,7 @@ export function UsersPage() {
     handleSubmit,
     reset,
     watch,
+    setValue,
     formState: { errors },
   } = useForm<Form>({
     resolver: zodResolver(schema),
@@ -128,6 +133,33 @@ export function UsersPage() {
   });
   const assignableRoles = (rolesQuery.data?.data?.roles ?? []).filter((role) => role.workspace !== "CANDIDATE");
   const roleLabel = (code: string) => assignableRoles.find((role) => role.code === code)?.name ?? code;
+
+  const roleDotClass = (code: string) => {
+    const upper = code.toUpperCase();
+    if (upper.includes("ADMIN")) return "bg-indigo-500";
+    if (upper.includes("RECRUITER")) return "bg-emerald-500";
+    if (upper.includes("INTERVIEWER") || upper.includes("MANAGER")) return "bg-amber-500";
+    return "bg-slate-400";
+  };
+
+  const roleOptions: CustomSelectOption[] = assignableRoles.map((role) => ({
+    value: role.code,
+    label: role.name,
+    dotClassName: roleDotClass(role.code),
+  }));
+
+  const roleFilterOptions: CustomSelectOption[] = [
+    { value: "ALL", label: t("tenantAdmin.users.allRolesOption") },
+    ...roleOptions,
+  ];
+
+  const statusFilterOptions: CustomSelectOption<StatusFilter>[] = [
+    { value: "ACTIVE_OR_LOCKED", label: t("tenantAdmin.users.statusOptions.ACTIVE_OR_LOCKED") },
+    { value: "ACTIVE", label: t("tenantAdmin.users.statusOptions.ACTIVE"), dotClassName: "bg-emerald-500" },
+    { value: "LOCKED", label: t("tenantAdmin.users.statusOptions.LOCKED"), dotClassName: "bg-amber-500" },
+    { value: "DISABLED", label: t("tenantAdmin.users.statusOptions.DISABLED"), dotClassName: "bg-rose-500" },
+    { value: "ALL", label: t("tenantAdmin.users.statusOptions.ALL") },
+  ];
 
   const members = useQuery({
     queryKey: ["tenant-users"],
@@ -367,31 +399,413 @@ export function UsersPage() {
   }, [allStaff, transferPrompt]);
 
   return (
-    <section className="space-y-6">
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+    <section className="space-y-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="font-display text-3xl font-bold text-[var(--color-text-primary)]">{t("tenantAdmin.users.pageTitle")}</h1>
+          <h1 className="font-display text-[22px] font-semibold tracking-tight text-[var(--color-text-primary)]">
+            {t("tenantAdmin.users.pageTitle")}
+          </h1>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => setPreviewOpen(true)}
+            className="whitespace-nowrap"
+          >
+            <Eye className="mr-1.5 size-4" />
+            {t("tenantAdmin.users.previewEmailButton")}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => setInviteOpen(true)}
+            className="whitespace-nowrap"
+          >
+            <Plus className="mr-1.5 size-4" />
+            {t("tenantAdmin.users.inviteCardTitle")}
+          </Button>
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(20rem,25rem)_1fr] lg:items-start">
-        {/* Invite Card */}
-        <Card className="space-y-4 p-5 sm:p-6">
+      {/* Staff & Pending Invitations Card (Full Width) */}
+      <Card className="space-y-4 overflow-hidden p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-default)] pb-3">
+            <div className="flex items-center gap-1.5" role="tablist" aria-label={t("tenantAdmin.users.tabsAriaLabel")}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={rightTab === "employees"}
+                onClick={() => setRightTab("employees")}
+                className={cn(
+                  "inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors",
+                  rightTab === "employees"
+                    ? "bg-[var(--color-primary-soft)] text-brand-primary"
+                    : "text-[var(--color-text-secondary)] hover:bg-surface-muted",
+                )}
+              >
+                <Users className="size-4" aria-hidden="true" />
+                {t("tenantAdmin.users.employeesTab")}
+                <span className="rounded-full bg-surface-card px-2 py-0.5 text-xs font-semibold tabular-nums text-[var(--color-text-primary)]">
+                  {allStaff.length}
+                </span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={rightTab === "invitations"}
+                onClick={() => setRightTab("invitations")}
+                className={cn(
+                  "inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors",
+                  rightTab === "invitations"
+                    ? "bg-[var(--color-primary-soft)] text-brand-primary"
+                    : "text-[var(--color-text-secondary)] hover:bg-surface-muted",
+                )}
+              >
+                <Clock className="size-4" aria-hidden="true" />
+                {t("tenantAdmin.users.invitationsTab")}
+                {pendingInvitations.length > 0 && (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold tabular-nums text-amber-800">
+                    {pendingInvitations.length}
+                  </span>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {rightTab === "employees" ? (
+            <>
+              <div className="grid gap-2.5 sm:grid-cols-[1fr_11rem_12rem]">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--color-text-secondary)]" />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(event) => {
+                      setSearchQuery(event.target.value);
+                      setPage(0);
+                    }}
+                    placeholder={t("tenantAdmin.users.searchPlaceholder")}
+                    aria-label={t("tenantAdmin.users.searchAria")}
+                    className={cn(inputClass, "pl-9")}
+                  />
+                </div>
+                <CustomSelect
+                  ariaLabel={t("tenantAdmin.users.roleFilterAria")}
+                  value={roleFilter}
+                  options={roleFilterOptions}
+                  onChange={(next) => {
+                    setRoleFilter(next);
+                    setPage(0);
+                  }}
+                  className="!rounded-[8px] border-[var(--color-border-default)] bg-surface-card font-medium text-[var(--color-text-primary)]"
+                  menuClassName="!rounded-[10px]"
+                />
+                <CustomSelect
+                  ariaLabel={t("tenantAdmin.users.statusFilterAria")}
+                  value={statusFilter}
+                  options={statusFilterOptions}
+                  onChange={(next) => {
+                    setStatusFilter(next);
+                    setPage(0);
+                  }}
+                  className="!rounded-[8px] border-[var(--color-border-default)] bg-surface-card font-medium text-[var(--color-text-primary)]"
+                  menuClassName="!rounded-[10px]"
+                />
+              </div>
+
+              {members.isLoading && (
+                <div className="py-2" role="status" aria-busy="true">
+                  <TableSkeleton columns={4} rows={4} />
+                  <span className="sr-only">{t("tenantAdmin.users.loadingMembersSr")}</span>
+                </div>
+              )}
+              {members.isError && (
+                <p className="text-sm text-status-danger" role="alert">
+                  {getApiErrorMessage(members.error, t("tenantAdmin.users.loadMembersError"))}
+                </p>
+              )}
+              {!members.isLoading && !members.isError && filteredStaff.length === 0 && (
+                <p className="py-6 text-center text-sm text-[var(--color-text-secondary)]">
+                  {t("tenantAdmin.users.noFilteredMembers")}
+                </p>
+              )}
+
+              {pagedStaff.length > 0 && (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[760px] text-left text-sm">
+                    <thead className="border-b border-[var(--color-border-default)] bg-[var(--color-surface-container-low)] text-xs font-medium text-[var(--color-text-secondary)]">
+                      <tr>
+                        <th className="min-w-[260px] px-4 py-3">{t("tenantAdmin.users.columns.member")}</th>
+                        <th className="w-[220px] px-4 py-3">{t("tenantAdmin.users.columns.role")}</th>
+                        <th className="w-[150px] px-4 py-3 whitespace-nowrap">{t("tenantAdmin.users.columns.status")}</th>
+                        <th className="w-[260px] px-4 py-3 text-right whitespace-nowrap">{t("tenantAdmin.users.columns.actions")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pagedStaff.map((row) => {
+                        const rowStatus = (row.status ?? "ACTIVE") as UserStatus;
+                        const isSelf = currentUser?.id != null && row.id === currentUser.id;
+                        return (
+                          <tr
+                            key={row.id}
+                            className="border-t border-[var(--color-border-default)] transition-colors hover:bg-[var(--color-surface-container-low)]/50"
+                          >
+                            <td className="px-4 py-3">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-semibold text-[var(--color-text-primary)]">{row.fullName}</span>
+                                {isSelf && (
+                                  <span className="rounded bg-[var(--color-primary-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-brand-primary">
+                                    {t("tenantAdmin.users.selfBadge")}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-xs text-[var(--color-text-secondary)]">{row.email}</p>
+                            </td>
+                            <td className="w-[220px] px-4 py-3">
+                              <CustomSelect
+                                ariaLabel={t("tenantAdmin.users.memberRoleAria", { name: row.fullName })}
+                                value={row.role}
+                                disabled={assignMutation.isPending || rowStatus === "DISABLED"}
+                                options={
+                                  assignableRoles.some((role) => role.code === row.role)
+                                    ? roleOptions
+                                    : [
+                                        ...roleOptions,
+                                        {
+                                          value: row.role,
+                                          label: roleLabel(row.role),
+                                          dotClassName: roleDotClass(row.role),
+                                        },
+                                      ]
+                                }
+                                onChange={(next) => {
+                                  if (next === row.role) return;
+                                  assignMutation.mutate({ id: row.id, role: next });
+                                }}
+                                className="min-h-9 h-9 max-w-[200px] !rounded-[8px] border-[var(--color-border-default)] bg-surface-card px-2.5 py-1.5 text-xs font-medium text-[var(--color-text-primary)]"
+                                menuClassName="!rounded-[10px]"
+                              />
+                            </td>
+                            <td className="w-[150px] px-4 py-3 whitespace-nowrap">
+                              <span
+                                className={cn(
+                                  "inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold",
+                                  statusBadgeStyle[rowStatus] ?? "bg-slate-100 text-slate-700 border-slate-200",
+                                )}
+                              >
+                                {statusLabel[rowStatus] ?? rowStatus}
+                              </span>
+                            </td>
+                            <td className="w-[260px] px-4 py-3 whitespace-nowrap">
+                              <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  className="whitespace-nowrap rounded-lg border border-[var(--color-border-default)] px-2.5 py-1.5 text-xs font-semibold text-brand-primary hover:bg-[var(--color-primary-subtle)]"
+                                  onClick={() => setSelectedId(row.id)}
+                                >
+                                  {t("tenantAdmin.users.viewButton")}
+                                </button>
+                                {!isSelf && rowStatus === "ACTIVE" && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      disabled={statusMutation.isPending}
+                                      onClick={() => confirmStatusChange(row, "LOCKED")}
+                                      title={t("tenantAdmin.users.lockTitle")}
+                                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+                                    >
+                                      <Lock className="size-3.5" aria-hidden="true" />
+                                      {t("tenantAdmin.users.lockBtn")}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={statusMutation.isPending}
+                                      onClick={() => confirmStatusChange(row, "DISABLED")}
+                                      title={t("tenantAdmin.users.disableTitle")}
+                                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                                    >
+                                      <Ban className="size-3.5" aria-hidden="true" />
+                                      {t("tenantAdmin.users.disableBtn")}
+                                    </button>
+                                  </>
+                                )}
+                                {!isSelf && rowStatus === "LOCKED" && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      disabled={statusMutation.isPending}
+                                      onClick={() => confirmStatusChange(row, "ACTIVE")}
+                                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
+                                    >
+                                      <Unlock className="size-3.5" aria-hidden="true" />
+                                      {t("tenantAdmin.users.unlockBtn")}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={statusMutation.isPending}
+                                      onClick={() => confirmStatusChange(row, "DISABLED")}
+                                      className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                                    >
+                                      <Ban className="size-3.5" aria-hidden="true" />
+                                      {t("tenantAdmin.users.disableBtn")}
+                                    </button>
+                                  </>
+                                )}
+                                {!isSelf && rowStatus === "DISABLED" && (
+                                  <button
+                                    type="button"
+                                    disabled={statusMutation.isPending}
+                                    onClick={() => confirmStatusChange(row, "ACTIVE")}
+                                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
+                                  >
+                                    <RotateCcw className="size-3.5" aria-hidden="true" />
+                                    {t("tenantAdmin.users.restoreBtn")}
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {filteredStaff.length > PAGE_SIZE && (
+                <div className="flex items-center justify-between border-t border-[var(--color-border-default)] pt-3 text-xs text-[var(--color-text-secondary)]">
+                  <span>
+                    {t("tenantAdmin.users.pagination.summary", {
+                      from: safePage * PAGE_SIZE + 1,
+                      to: Math.min((safePage + 1) * PAGE_SIZE, filteredStaff.length),
+                      total: filteredStaff.length,
+                    })}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={safePage === 0}
+                      onClick={() => setPage((p) => Math.max(0, p - 1))}
+                    >
+                      {t("tenantAdmin.users.pagination.prev")}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={safePage + 1 >= totalPages}
+                      onClick={() => setPage((p) => p + 1)}
+                    >
+                      {t("tenantAdmin.users.pagination.next")}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="space-y-3">
+              {invitationsQuery.isLoading && <TableSkeleton columns={4} rows={3} />}
+              {invitationsQuery.isError && (
+                <p className="text-sm text-status-danger" role="alert">
+                  {getApiErrorMessage(invitationsQuery.error, t("tenantAdmin.users.invitations.loadError"))}
+                </p>
+              )}
+              {!invitationsQuery.isLoading && !invitationsQuery.isError && pendingInvitations.length === 0 && (
+                <p className="py-8 text-center text-sm text-[var(--color-text-secondary)]">
+                  {t("tenantAdmin.users.invitations.empty")}
+                </p>
+              )}
+              {pendingInvitations.length > 0 && (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[680px] text-left text-sm">
+                    <thead className="border-b border-[var(--color-border-default)] bg-[var(--color-surface-container-low)] text-xs font-medium text-[var(--color-text-secondary)]">
+                      <tr>
+                        <th className="min-w-[260px] px-4 py-3">{t("tenantAdmin.users.invitations.columns.recipient")}</th>
+                        <th className="w-[200px] px-4 py-3 whitespace-nowrap">{t("tenantAdmin.users.invitations.columns.role")}</th>
+                        <th className="w-[220px] px-4 py-3 whitespace-nowrap">{t("tenantAdmin.users.invitations.columns.expiresAt")}</th>
+                        <th className="w-[220px] px-4 py-3 text-right whitespace-nowrap">{t("tenantAdmin.users.invitations.columns.actions")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pendingInvitations.map((inv) => (
+                        <tr
+                          key={inv.id}
+                          className="border-t border-[var(--color-border-default)] transition-colors hover:bg-[var(--color-surface-container-low)]/50"
+                        >
+                          <td className="px-4 py-3">
+                            <p className="font-semibold text-[var(--color-text-primary)]">{inv.fullName}</p>
+                            <p className="text-xs text-[var(--color-text-secondary)]">{inv.email}</p>
+                          </td>
+                          <td className="w-[200px] px-4 py-3 text-xs font-medium text-[var(--color-text-primary)] whitespace-nowrap">
+                            {roleLabel(inv.role)}
+                          </td>
+                          <td className="w-[220px] px-4 py-3 text-xs whitespace-nowrap">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="tabular-nums text-[var(--color-text-secondary)]">
+                                {formatDateTime(inv.expiresAt, undefined, locale)}
+                              </span>
+                              {inv.expired && (
+                                <span className="rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[10px] font-semibold text-red-700">
+                                  {t("tenantAdmin.users.invitations.expiredBadge")}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="w-[220px] px-4 py-3 whitespace-nowrap">
+                            <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                              <button
+                                type="button"
+                                disabled={resendMutation.isPending}
+                                onClick={() => resendMutation.mutate(inv.id)}
+                                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-[var(--color-border-default)] px-2.5 py-1.5 text-xs font-semibold text-brand-primary hover:bg-[var(--color-primary-subtle)] disabled:opacity-50"
+                              >
+                                <Send className="size-3.5" aria-hidden="true" />
+                                {t("tenantAdmin.users.invitations.resendBtn")}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={revokeMutation.isPending}
+                                onClick={() => confirmRevokeInvitation(inv)}
+                                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                              >
+                                <Ban className="size-3.5" aria-hidden="true" />
+                                {t("tenantAdmin.users.invitations.revokeBtn")}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+        </Card>
+
+      {/* Modal inviting a new staff member */}
+      <DetailDialog
+        open={inviteOpen}
+        title={t("tenantAdmin.users.inviteCardTitle")}
+        onClose={() => setInviteOpen(false)}
+      >
+        <div className="space-y-4">
           <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border-default)]/60 pb-3">
             <div className="flex items-center gap-2.5">
-              <div className="grid size-9 place-items-center rounded-xl bg-brand-primary/10 text-brand-primary">
-                <MailPlus className="size-5" />
+              <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-primary/10 text-brand-primary">
+                <MailPlus className="size-4" />
               </div>
-              <div>
-                <h2 className="text-base font-bold text-[var(--color-text-primary)]">{t("tenantAdmin.users.inviteCardTitle")}</h2>
-                <p className="text-xs text-[var(--color-text-secondary)]">{t("tenantAdmin.users.inviteCardSubtitle")}</p>
-              </div>
+              <p className="text-xs leading-relaxed text-[var(--color-text-secondary)]">
+                {t("tenantAdmin.users.inviteCardSubtitle")}
+              </p>
             </div>
 
             <button
               type="button"
               onClick={() => setPreviewOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-container-low)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-text-primary)] hover:border-brand-primary hover:text-brand-primary transition-colors"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-container-low)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-text-primary)] hover:border-brand-primary hover:text-brand-primary transition-colors"
               title={t("tenantAdmin.users.previewEmailTitle")}
             >
               <Eye className="size-3.5" />
@@ -467,17 +881,21 @@ export function UsersPage() {
                 <Shield className="size-3.5 text-[var(--color-text-secondary)]" />
                 <span>{t("tenantAdmin.users.roleLabel")} <strong className="text-red-500">*</strong></span>
               </label>
-              <select id="role" className={inputClass} {...register("role")}>
-                {assignableRoles.map((role) => (
-                  <option key={role.code} value={role.code}>
-                    {role.name}
-                  </option>
-                ))}
-              </select>
+              <CustomSelect
+                ariaLabel={t("tenantAdmin.users.roleLabel")}
+                value={formValues.role || "RECRUITER"}
+                options={roleOptions}
+                onChange={(next) => setValue("role", next, { shouldValidate: true })}
+                className="min-h-10 !rounded-[8px] border-[var(--color-border-default)] bg-surface-card text-sm font-medium text-[var(--color-text-primary)]"
+                menuClassName="!rounded-[10px]"
+              />
             </div>
 
-            <div className="flex items-center gap-2 pt-1">
-              <Button type="submit" disabled={inviteMutation.isPending} className="flex-1">
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={() => setInviteOpen(false)}>
+                {t("common.cancel")}
+              </Button>
+              <Button type="submit" disabled={inviteMutation.isPending}>
                 <Send className="size-4 mr-1.5" />
                 {inviteMutation.isPending ? t("tenantAdmin.users.sendingEmail") : t("tenantAdmin.users.sendInviteButton")}
               </Button>
@@ -489,7 +907,7 @@ export function UsersPage() {
               <div className="flex items-start gap-2 text-emerald-800 dark:text-emerald-300">
                 <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400 mt-0.5" />
                 <div className="space-y-0.5">
-                  <p className="font-bold text-sm">
+                  <p className="font-semibold text-sm">
                     {lastInviteResult.emailSent ? t("tenantAdmin.users.inviteSentTitle") : t("tenantAdmin.users.inviteLinkCreatedTitle")}
                   </p>
                   <p className="text-[11px] leading-relaxed">
@@ -543,364 +961,8 @@ export function UsersPage() {
               </div>
             </div>
           )}
-        </Card>
-
-        {/* Staff & Pending Invitations Card */}
-        <Card className="space-y-4 overflow-hidden p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-default)] pb-3">
-            <div className="flex items-center gap-1.5" role="tablist" aria-label={t("tenantAdmin.users.tabsAriaLabel")}>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={rightTab === "employees"}
-                onClick={() => setRightTab("employees")}
-                className={cn(
-                  "inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors",
-                  rightTab === "employees"
-                    ? "bg-[var(--color-primary-soft)] text-brand-primary"
-                    : "text-[var(--color-text-secondary)] hover:bg-surface-muted",
-                )}
-              >
-                <Users className="size-4" aria-hidden="true" />
-                {t("tenantAdmin.users.employeesTab")}
-                <span className="rounded-full bg-surface-card px-2 py-0.5 text-xs font-bold text-[var(--color-text-primary)]">
-                  {allStaff.length}
-                </span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={rightTab === "invitations"}
-                onClick={() => setRightTab("invitations")}
-                className={cn(
-                  "inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors",
-                  rightTab === "invitations"
-                    ? "bg-[var(--color-primary-soft)] text-brand-primary"
-                    : "text-[var(--color-text-secondary)] hover:bg-surface-muted",
-                )}
-              >
-                <Clock className="size-4" aria-hidden="true" />
-                {t("tenantAdmin.users.invitationsTab")}
-                {pendingInvitations.length > 0 && (
-                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
-                    {pendingInvitations.length}
-                  </span>
-                )}
-              </button>
-            </div>
-          </div>
-
-          {rightTab === "employees" ? (
-            <>
-              <div className="grid gap-2.5 sm:grid-cols-[1fr_11rem_12rem]">
-                <div className="relative">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--color-text-secondary)]" />
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(event) => {
-                      setSearchQuery(event.target.value);
-                      setPage(0);
-                    }}
-                    placeholder={t("tenantAdmin.users.searchPlaceholder")}
-                    aria-label={t("tenantAdmin.users.searchAria")}
-                    className={cn(inputClass, "pl-9")}
-                  />
-                </div>
-                <select
-                  aria-label={t("tenantAdmin.users.roleFilterAria")}
-                  value={roleFilter}
-                  onChange={(event) => {
-                    setRoleFilter(event.target.value);
-                    setPage(0);
-                  }}
-                  className={inputClass}
-                >
-                  <option value="ALL">{t("tenantAdmin.users.allRolesOption")}</option>
-                  {assignableRoles.map((role) => (
-                    <option key={role.code} value={role.code}>
-                      {role.name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label={t("tenantAdmin.users.statusFilterAria")}
-                  value={statusFilter}
-                  onChange={(event) => {
-                    setStatusFilter(event.target.value as StatusFilter);
-                    setPage(0);
-                  }}
-                  className={inputClass}
-                >
-                  <option value="ACTIVE_OR_LOCKED">{t("tenantAdmin.users.statusOptions.ACTIVE_OR_LOCKED")}</option>
-                  <option value="ACTIVE">{t("tenantAdmin.users.statusOptions.ACTIVE")}</option>
-                  <option value="LOCKED">{t("tenantAdmin.users.statusOptions.LOCKED")}</option>
-                  <option value="DISABLED">{t("tenantAdmin.users.statusOptions.DISABLED")}</option>
-                  <option value="ALL">{t("tenantAdmin.users.statusOptions.ALL")}</option>
-                </select>
-              </div>
-
-              {members.isLoading && (
-                <div className="py-2" role="status" aria-busy="true">
-                  <TableSkeleton columns={5} rows={4} />
-                  <span className="sr-only">{t("tenantAdmin.users.loadingMembersSr")}</span>
-                </div>
-              )}
-              {members.isError && (
-                <p className="text-sm text-status-danger" role="alert">
-                  {getApiErrorMessage(members.error, t("tenantAdmin.users.loadMembersError"))}
-                </p>
-              )}
-              {!members.isLoading && !members.isError && filteredStaff.length === 0 && (
-                <p className="py-6 text-center text-sm text-[var(--color-text-secondary)]">
-                  {t("tenantAdmin.users.noFilteredMembers")}
-                </p>
-              )}
-
-              {pagedStaff.length > 0 && (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[680px] text-left text-sm">
-                    <thead className="bg-[var(--color-surface-container-low)] text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">
-                      <tr>
-                        <th className="px-3 py-3 font-semibold">{t("tenantAdmin.users.columns.member")}</th>
-                        <th className="px-3 py-3 font-semibold">{t("tenantAdmin.users.columns.role")}</th>
-                        <th className="px-3 py-3 font-semibold">{t("tenantAdmin.users.columns.status")}</th>
-                        <th className="px-3 py-3 text-right font-semibold">{t("tenantAdmin.users.columns.actions")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {pagedStaff.map((row) => {
-                        const rowStatus = (row.status ?? "ACTIVE") as UserStatus;
-                        const isSelf = currentUser?.id != null && row.id === currentUser.id;
-                        return (
-                          <tr key={row.id} className="border-t border-[var(--color-border-default)]">
-                            <td className="px-3 py-3">
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-semibold text-[var(--color-text-primary)]">{row.fullName}</span>
-                                {isSelf && (
-                                  <span className="rounded bg-[var(--color-primary-soft)] px-1.5 py-0.5 text-[10px] font-bold text-brand-primary">
-                                    {t("tenantAdmin.users.selfBadge")}
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-xs text-[var(--color-text-secondary)]">{row.email}</p>
-                            </td>
-                            <td className="px-3 py-3">
-                              <select
-                                className={inputClass}
-                                value={row.role}
-                                disabled={assignMutation.isPending || rowStatus === "DISABLED"}
-                                aria-label={t("tenantAdmin.users.memberRoleAria", { name: row.fullName })}
-                                onChange={(event) => {
-                                  const next = event.target.value;
-                                  if (next === row.role) return;
-                                  assignMutation.mutate({ id: row.id, role: next });
-                                }}
-                              >
-                                {assignableRoles.map((role) => (
-                                  <option key={role.code} value={role.code}>
-                                    {role.name}
-                                  </option>
-                                ))}
-                                {!assignableRoles.some((role) => role.code === row.role) && (
-                                  <option value={row.role}>{roleLabel(row.role)}</option>
-                                )}
-                              </select>
-                            </td>
-                            <td className="px-3 py-3">
-                              <span
-                                className={cn(
-                                  "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold",
-                                  statusBadgeStyle[rowStatus] ?? "bg-slate-100 text-slate-700 border-slate-200",
-                                )}
-                              >
-                                {statusLabel[rowStatus] ?? rowStatus}
-                              </span>
-                            </td>
-                            <td className="px-3 py-3">
-                              <div className="flex items-center justify-end gap-1.5">
-                                <button
-                                  type="button"
-                                  className="rounded-lg border border-[var(--color-border-default)] px-2.5 py-1.5 text-xs font-semibold text-brand-primary hover:bg-[var(--color-primary-subtle)]"
-                                  onClick={() => setSelectedId(row.id)}
-                                >
-                                  {t("tenantAdmin.users.viewButton")}
-                                </button>
-                                {!isSelf && rowStatus === "ACTIVE" && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      disabled={statusMutation.isPending}
-                                      onClick={() => confirmStatusChange(row, "LOCKED")}
-                                      title={t("tenantAdmin.users.lockTitle")}
-                                      className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-50"
-                                    >
-                                      <Lock className="size-3.5" aria-hidden="true" />
-                                      {t("tenantAdmin.users.lockBtn")}
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={statusMutation.isPending}
-                                      onClick={() => confirmStatusChange(row, "DISABLED")}
-                                      title={t("tenantAdmin.users.disableTitle")}
-                                      className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
-                                    >
-                                      <Ban className="size-3.5" aria-hidden="true" />
-                                      {t("tenantAdmin.users.disableBtn")}
-                                    </button>
-                                  </>
-                                )}
-                                {!isSelf && rowStatus === "LOCKED" && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      disabled={statusMutation.isPending}
-                                      onClick={() => confirmStatusChange(row, "ACTIVE")}
-                                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
-                                    >
-                                      <Unlock className="size-3.5" aria-hidden="true" />
-                                      {t("tenantAdmin.users.unlockBtn")}
-                                    </button>
-                                    <button
-                                      type="button"
-                                      disabled={statusMutation.isPending}
-                                      onClick={() => confirmStatusChange(row, "DISABLED")}
-                                      className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
-                                    >
-                                      <Ban className="size-3.5" aria-hidden="true" />
-                                      {t("tenantAdmin.users.disableBtn")}
-                                    </button>
-                                  </>
-                                )}
-                                {!isSelf && rowStatus === "DISABLED" && (
-                                  <button
-                                    type="button"
-                                    disabled={statusMutation.isPending}
-                                    onClick={() => confirmStatusChange(row, "ACTIVE")}
-                                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
-                                  >
-                                    <RotateCcw className="size-3.5" aria-hidden="true" />
-                                    {t("tenantAdmin.users.restoreBtn")}
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
-              {filteredStaff.length > PAGE_SIZE && (
-                <div className="flex items-center justify-between border-t border-[var(--color-border-default)] pt-3 text-xs text-[var(--color-text-secondary)]">
-                  <span>
-                    {t("tenantAdmin.users.pagination.summary", {
-                      from: safePage * PAGE_SIZE + 1,
-                      to: Math.min((safePage + 1) * PAGE_SIZE, filteredStaff.length),
-                      total: filteredStaff.length,
-                    })}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={safePage === 0}
-                      onClick={() => setPage((p) => Math.max(0, p - 1))}
-                    >
-                      {t("tenantAdmin.users.pagination.prev")}
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={safePage + 1 >= totalPages}
-                      onClick={() => setPage((p) => p + 1)}
-                    >
-                      {t("tenantAdmin.users.pagination.next")}
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </>
-          ) : (
-            <div className="space-y-3">
-              {invitationsQuery.isLoading && <TableSkeleton columns={4} rows={3} />}
-              {invitationsQuery.isError && (
-                <p className="text-sm text-status-danger" role="alert">
-                  {getApiErrorMessage(invitationsQuery.error, t("tenantAdmin.users.invitations.loadError"))}
-                </p>
-              )}
-              {!invitationsQuery.isLoading && !invitationsQuery.isError && pendingInvitations.length === 0 && (
-                <p className="py-8 text-center text-sm text-[var(--color-text-secondary)]">
-                  {t("tenantAdmin.users.invitations.empty")}
-                </p>
-              )}
-              {pendingInvitations.length > 0 && (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[600px] text-left text-sm">
-                    <thead className="bg-[var(--color-surface-container-low)] text-xs uppercase tracking-wide text-[var(--color-text-secondary)]">
-                      <tr>
-                        <th className="px-3 py-3 font-semibold">{t("tenantAdmin.users.invitations.columns.recipient")}</th>
-                        <th className="px-3 py-3 font-semibold">{t("tenantAdmin.users.invitations.columns.role")}</th>
-                        <th className="px-3 py-3 font-semibold">{t("tenantAdmin.users.invitations.columns.expiresAt")}</th>
-                        <th className="px-3 py-3 text-right font-semibold">{t("tenantAdmin.users.invitations.columns.actions")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {pendingInvitations.map((inv) => (
-                        <tr key={inv.id} className="border-t border-[var(--color-border-default)]">
-                          <td className="px-3 py-3">
-                            <p className="font-semibold text-[var(--color-text-primary)]">{inv.fullName}</p>
-                            <p className="text-xs text-[var(--color-text-secondary)]">{inv.email}</p>
-                          </td>
-                          <td className="px-3 py-3 text-xs font-medium text-[var(--color-text-primary)]">
-                            {roleLabel(inv.role)}
-                          </td>
-                          <td className="px-3 py-3 text-xs">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-[var(--color-text-secondary)]">
-                                {formatDateTime(inv.expiresAt, undefined, locale)}
-                              </span>
-                              {inv.expired && (
-                                <span className="rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-700">
-                                  {t("tenantAdmin.users.invitations.expiredBadge")}
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td className="px-3 py-3">
-                            <div className="flex items-center justify-end gap-1.5">
-                              <button
-                                type="button"
-                                disabled={resendMutation.isPending}
-                                onClick={() => resendMutation.mutate(inv.id)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-border-default)] px-2.5 py-1.5 text-xs font-semibold text-brand-primary hover:bg-[var(--color-primary-subtle)] disabled:opacity-50"
-                              >
-                                <Send className="size-3.5" aria-hidden="true" />
-                                {t("tenantAdmin.users.invitations.resendBtn")}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={revokeMutation.isPending}
-                                onClick={() => confirmRevokeInvitation(inv)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
-                              >
-                                <Ban className="size-3.5" aria-hidden="true" />
-                                {t("tenantAdmin.users.invitations.revokeBtn")}
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          )}
-        </Card>
-      </div>
+        </div>
+      </DetailDialog>
 
       {selected && (
         <EmployeeDetailDialog
