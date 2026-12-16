@@ -183,7 +183,18 @@ public class JobService {
         List<Long> ids = result.getContent().stream().map(Job::getId).toList();
         Map<Long, Long> counts = counts(ids);
         Map<Long, FunnelSummary> funnels = funnels(ids);
+        Instant now = Instant.now();
+        for (Job job : result.getContent()) {
+            if ((job.getStatus() == JobStatus.PUBLISHED || job.getStatus() == JobStatus.PAUSED)
+                    && job.getHeadcount() != null && job.getHeadcount() > 0
+                    && funnels.getOrDefault(job.getId(), emptyFunnel()).filled() >= job.getHeadcount()) {
+                job.setStatus(JobStatus.CLOSED);
+                job.setClosedAt(now);
+                jobs.save(job);
+            }
+        }
         List<JobListItem> items = result.getContent().stream()
+                .filter(job -> status == null || job.getStatus() == status)
                 .map(job -> mapper.listItem(job, counts.getOrDefault(job.getId(), 0L),
                         funnels.getOrDefault(job.getId(), emptyFunnel())))
                 .toList();
@@ -198,6 +209,12 @@ public class JobService {
             if ((job.getStatus() == JobStatus.PUBLISHED || job.getStatus() == JobStatus.PAUSED)
                     && job.getDeadline() != null && !job.getDeadline().isAfter(now)) {
                 closeExpired(job, now);
+            }
+            if ((job.getStatus() == JobStatus.PUBLISHED || job.getStatus() == JobStatus.PAUSED)
+                    && isHeadcountFilled(job)) {
+                job.setStatus(JobStatus.CLOSED);
+                job.setClosedAt(now);
+                jobs.save(job);
             }
             if (access.candidate()) {
                 if (!mapper.accepting(job)) throw notFound();

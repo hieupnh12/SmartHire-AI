@@ -5,6 +5,7 @@ import { useAuthStore } from "@/features/tenant/auth/stores/authStore";
 import { useT } from "@/i18n";
 import { candidateInterviewApi, type ProctorEvent } from "../api/candidateInterviewApi";
 import { prepareProctorDevices, stopProctorSession, type ProctorSession } from "../utils/proctorDevices";
+import { watchFacePresence, type FacePresenceStatus } from "@/features/tenant/candidate/assessments/utils/facePresence";
 import { toast } from "@/stores/toastStore";
 export type { ProctorSession } from "../utils/proctorDevices";
 
@@ -208,6 +209,8 @@ export function ProctoredInterviewGuard({
     }
   }, [send, t, violationStorageKey]);
 
+  const [faceStatus, setFaceStatus] = useState<FacePresenceStatus>("loading");
+
   useEffect(() => {
     if (videoRef.current) videoRef.current.srcObject = session.camera;
     const microphoneTrack = session.camera.getAudioTracks()[0];
@@ -223,6 +226,36 @@ export function ProctoredInterviewGuard({
       microphoneTrack?.removeEventListener("ended", microphoneLost);
       cameraTrack?.removeEventListener("ended", cameraLost);
       screenTrack?.removeEventListener("ended", screenLost);
+    };
+  }, [session, violate, t]);
+
+  useEffect(() => {
+    if (session.camera.getVideoTracks().length === 0) {
+      setFaceStatus("unavailable");
+      return;
+    }
+    let active = true;
+    let handle: { stop: () => void } | null = null;
+    void watchFacePresence({
+      stream: session.camera,
+      onStatus: (next) => {
+        if (active) setFaceStatus(next);
+      },
+      onViolation: (reason) => {
+        if (!active || autoSubmitted.current) return;
+        if (reason === "multi") {
+          violate("MULTI_FACE", t("candidate.assess.proctorGuard.violations.multiFace"));
+        } else {
+          violate("LOST_FACE", t("candidate.assess.proctorGuard.violations.lostFace"));
+        }
+      },
+    }).then((started) => {
+      if (active) handle = started;
+      else started.stop();
+    });
+    return () => {
+      active = false;
+      handle?.stop();
     };
   }, [session, violate, t]);
 
@@ -318,9 +351,13 @@ export function ProctoredInterviewGuard({
             <span>{t("candidate.assess.interviews.proctor.cameraOff")}</span>
           </div>}
       <div className="mt-2 flex items-center justify-between text-[11px]">
-        <span className="inline-flex items-center gap-1.5 font-medium text-emerald-400">
-          <span className="size-2 animate-pulse rounded-full bg-emerald-400" />
-          {t("candidate.assess.interviews.proctor.monitoringActive")}
+        <span className={`inline-flex items-center gap-1.5 font-medium ${faceStatus === "multi" || faceStatus === "absent" ? "text-rose-400" : "text-emerald-400"}`}>
+          <span className={`size-2 animate-pulse rounded-full ${faceStatus === "multi" || faceStatus === "absent" ? "bg-rose-400" : "bg-emerald-400"}`} />
+          {faceStatus === "multi"
+            ? t("candidate.assess.proctorGuard.face.multi")
+            : faceStatus === "absent"
+              ? t("candidate.assess.proctorGuard.face.absent")
+              : t("candidate.assess.interviews.proctor.monitoringActive")}
           {isRecordingScreen && (
             <span className="ml-1 inline-flex items-center gap-1 rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-300">
               <span className="size-1.5 animate-pulse rounded-full bg-rose-400" />
