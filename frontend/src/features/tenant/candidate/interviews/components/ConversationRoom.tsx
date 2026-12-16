@@ -223,33 +223,41 @@ export function ConversationRoom({ id, active, disabled, voiceEnabled, recording
 
   const autoSubmittedRef = useRef(false);
   const [autoSubmitting, setAutoSubmitting] = useState(false);
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
+  const stopPlaybackRef = useRef(stopPlayback);
+  stopPlaybackRef.current = stopPlayback;
+  const voiceRef = useRef(voice);
+  voiceRef.current = voice;
+  const liveVoiceRef = useRef(liveVoice);
+  liveVoiceRef.current = liveVoice;
+  const aiStillSpeaking = speaking !== null || liveVoice.state === "speaking";
 
   // Auto-complete session when candidate finishes all turns and AI wraps up
   useEffect(() => {
     if (!active || disabled || !session.data?.dialogueComplete || autoSubmittedRef.current) return;
 
     // Stop mic immediately once dialogue is complete
-    if (voice.status !== "idle") {
-      voice.stop();
+    if (voiceRef.current.status !== "idle") {
+      voiceRef.current.stop();
     }
 
-    const aiStillSpeaking = speaking !== null || liveVoice.state === "speaking";
     // Auto-submit after AI finishes closing words (max 3.5s if speaking, or 1.2s if idle)
     const delay = aiStillSpeaking ? 3500 : 1200;
     const timer = setTimeout(() => {
-      if (!autoSubmittedRef.current && onComplete) {
+      if (!autoSubmittedRef.current && onCompleteRef.current) {
         autoSubmittedRef.current = true;
         setAutoSubmitting(true);
-        stopPlayback();
-        if (liveVoice.state !== "idle") {
-          liveVoice.stop();
+        stopPlaybackRef.current();
+        if (liveVoiceRef.current.state !== "idle") {
+          liveVoiceRef.current.stop();
         }
-        onComplete();
+        onCompleteRef.current();
       }
     }, delay);
 
     return () => clearTimeout(timer);
-  }, [active, disabled, session.data?.dialogueComplete, speaking, liveVoice.state, liveVoice.stop, onComplete, voice]);
+  }, [active, disabled, session.data?.dialogueComplete, aiStillSpeaking]);
 
   function toggleAutoPlay() {
     setAutoPlayVoice(prev => {

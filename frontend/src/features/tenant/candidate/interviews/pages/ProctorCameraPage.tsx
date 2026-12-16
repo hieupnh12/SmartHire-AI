@@ -94,11 +94,164 @@ export function ProctorCameraPage() {
     if (!interviewId || !token || infoError) return;
     let cancelled = false;
     let pingTimer: number | undefined;
+    let reconnectTimer: number | undefined;
+    let terminalStop = false;
+    const pendingIceMap = new Map<string, RTCIceCandidateInit[]>();
+    const remoteDescMap = new Set<string>();
 
     const closeAllPeers = () => {
       peersRef.current.forEach((pc) => pc.close());
       peersRef.current.clear();
+      pendingIceMap.clear();
+      remoteDescMap.clear();
       setViewerCount(0);
+    };
+
+    const connectSignaling = (media: MediaStream) => {
+      if (cancelled || terminalStop) return;
+      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+      const ws = new WebSocket(`${protocol}//${window.location.host}/ws/proctor?token=${encodeURIComponent(token)}`);
+      wsRef.current = ws;
+
+      const createPeerForViewer = async (viewerId: string) => {
+        const existing = peersRef.current.get(viewerId);
+        if (existing) existing.close();
+        pendingIceMap.delete(viewerId);
+        remoteDescMap.delete(viewerId);
+
+        const pc = new RTCPeerConnection(PROCTOR_ICE_CONFIG);
+        peersRef.current.set(viewerId, pc);
+        setViewerCount(peersRef.current.size);
+
+        media.getTracks().forEach((track) => pc.addTrack(track, media));
+
+        pc.onicecandidate = (iceEvent) => {
+          if (iceEvent.candidate && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({
+              type: "ice-candidate",
+              viewerId,
+              candidate: iceEvent.candidate.toJSON(),
+            }));
+          }
+        };
+
+        pc.onconnectionstatechange = () => {
+          if (cancelled || terminalStop) return;
+          if (pc.connectionState === "failed" && ws.readyState === WebSocket.OPEN) {
+            void createPeerForViewer(viewerId);
+          }
+        };
+
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: "offer", viewerId, sdp: offer }));
+        }
+      };
+
+      ws.onopen = () => {
+        if (pingTimer) window.clearInterval(pingTimer);
+        pingTimer = window.setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "ping" }));
+          }
+        }, 25000);
+      };
+
+      ws.onmessage = async (event) => {
+        let msg: { type?: string; viewerId?: string; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit };
+        try {
+          msg = JSON.parse(event.data);
+        } catch {
+          return;
+        }
+
+        if (msg.type === "viewer-joined" && msg.viewerId) {
+          await createPeerForViewer(msg.viewerId);
+          return;
+        }
+
+        if (msg.type === "viewer-left" && msg.viewerId) {
+          const pc = peersRef.current.get(msg.viewerId);
+          if (pc) {
+            pc.close();
+            peersRef.current.delete(msg.viewerId);
+            pendingIceMap.delete(msg.viewerId);
+            remoteDescMap.delete(msg.viewerId);
+            setViewerCount(peersRef.current.size);
+          }
+          return;
+        }
+
+        if (msg.type === "answer" && msg.viewerId && msg.sdp) {
+          const pc = peersRef.current.get(msg.viewerId);
+          if (pc) {
+            await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+            remoteDescMap.add(msg.viewerId);
+            const queued = pendingIceMap.get(msg.viewerId) ?? [];
+            pendingIceMap.delete(msg.viewerId);
+            for (const candidate of queued) {
+              try {
+                await pc.addIceCandidate(new RTCIceCandidate(candidate));
+              } catch {
+                // Ignore stale ICE
+              }
+            }
+          }
+          return;
+        }
+
+        if (msg.type === "ice-candidate" && msg.viewerId && msg.candidate) {
+          const pc = peersRef.current.get(msg.viewerId);
+          if (pc) {
+            if (!remoteDescMap.has(msg.viewerId)) {
+              const list = pendingIceMap.get(msg.viewerId) ?? [];
+              list.push(msg.candidate);
+              pendingIceMap.set(msg.viewerId, list);
+              return;
+            }
+            try {
+              await pc.addIceCandidate(new RTCIceCandidate(msg.candidate));
+            } catch {
+              // Ignore stale ICE
+            }
+          }
+          return;
+        }
+
+        if (msg.type === "proctor-note" && typeof (msg as { message?: unknown }).message === "string") {
+          const noteText = (msg as { message: string; sentAt?: string }).message.trim();
+          if (noteText) {
+            setProctorNote({
+              message: noteText,
+              sentAt: (msg as { sentAt?: string }).sentAt,
+            });
+            playProctorNoteChime();
+            navigator.vibrate?.([140, 70, 140]);
+          }
+          return;
+        }
+
+        if (msg.type === "proctor-terminated") {
+          terminalStop = true;
+          closeAllPeers();
+          setInfoError("Phiên phỏng vấn đã bị chấm dứt.");
+        }
+
+        if (msg.type === "proctor-completed") {
+          terminalStop = true;
+          closeAllPeers();
+          setInfoError("Phiên phỏng vấn đã hoàn thành. Bạn có thể đóng trang này.");
+        }
+      };
+
+      ws.onclose = () => {
+        if (pingTimer) window.clearInterval(pingTimer);
+        closeAllPeers();
+        if (!cancelled && !terminalStop) {
+          reconnectTimer = window.setTimeout(() => connectSignaling(media), 3000);
+        }
+      };
     };
 
     const startCameraAndSignaling = async () => {
@@ -131,112 +284,7 @@ export function ProctorCameraPage() {
           videoRef.current.srcObject = media;
         }
         setCameraState("streaming");
-
-        const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-        const ws = new WebSocket(`${protocol}//${window.location.host}/ws/proctor?token=${encodeURIComponent(token)}`);
-        wsRef.current = ws;
-
-        const createPeerForViewer = async (viewerId: string) => {
-          const existing = peersRef.current.get(viewerId);
-          if (existing) existing.close();
-
-          const pc = new RTCPeerConnection(PROCTOR_ICE_CONFIG);
-          peersRef.current.set(viewerId, pc);
-          setViewerCount(peersRef.current.size);
-
-          media.getTracks().forEach((track) => pc.addTrack(track, media));
-
-          pc.onicecandidate = (iceEvent) => {
-            if (iceEvent.candidate && ws.readyState === WebSocket.OPEN) {
-              ws.send(JSON.stringify({
-                type: "ice-candidate",
-                viewerId,
-                candidate: iceEvent.candidate.toJSON(),
-              }));
-            }
-          };
-
-          const offer = await pc.createOffer();
-          await pc.setLocalDescription(offer);
-          if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: "offer", viewerId, sdp: offer }));
-          }
-        };
-
-        ws.onopen = () => {
-          pingTimer = window.setInterval(() => {
-            if (ws.readyState === WebSocket.OPEN) {
-              ws.send(JSON.stringify({ type: "ping" }));
-            }
-          }, 25000);
-        };
-
-        ws.onmessage = async (event) => {
-          let msg: { type?: string; viewerId?: string; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit };
-          try {
-            msg = JSON.parse(event.data);
-          } catch {
-            return;
-          }
-
-          if (msg.type === "viewer-joined" && msg.viewerId) {
-            await createPeerForViewer(msg.viewerId);
-            return;
-          }
-
-          if (msg.type === "viewer-left" && msg.viewerId) {
-            const pc = peersRef.current.get(msg.viewerId);
-            if (pc) {
-              pc.close();
-              peersRef.current.delete(msg.viewerId);
-              setViewerCount(peersRef.current.size);
-            }
-            return;
-          }
-
-          if (msg.type === "answer" && msg.viewerId && msg.sdp) {
-            const pc = peersRef.current.get(msg.viewerId);
-            if (pc) {
-              await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
-            }
-            return;
-          }
-
-          if (msg.type === "ice-candidate" && msg.viewerId && msg.candidate) {
-            const pc = peersRef.current.get(msg.viewerId);
-            if (pc) {
-              try {
-                await pc.addIceCandidate(new RTCIceCandidate(msg.candidate));
-              } catch {
-                // Ignore stale ICE
-              }
-            }
-            return;
-          }
-
-          if (msg.type === "proctor-note" && typeof (msg as { message?: unknown }).message === "string") {
-            const noteText = (msg as { message: string; sentAt?: string }).message.trim();
-            if (noteText) {
-              setProctorNote({
-                message: noteText,
-                sentAt: (msg as { sentAt?: string }).sentAt,
-              });
-              playProctorNoteChime();
-              navigator.vibrate?.([140, 70, 140]);
-            }
-            return;
-          }
-
-          if (msg.type === "proctor-terminated") {
-            closeAllPeers();
-            setInfoError("Phiên phỏng vấn đã bị chấm dứt.");
-          }
-        };
-
-        ws.onclose = () => {
-          if (pingTimer) window.clearInterval(pingTimer);
-          closeAllPeers();
-        };
+        connectSignaling(media);
       } catch (err) {
         if (!cancelled) {
           setCameraState("error");
@@ -253,6 +301,7 @@ export function ProctorCameraPage() {
 
     return () => {
       cancelled = true;
+      if (reconnectTimer) window.clearTimeout(reconnectTimer);
       if (pingTimer) window.clearInterval(pingTimer);
       if (wsRef.current) {
         wsRef.current.close();

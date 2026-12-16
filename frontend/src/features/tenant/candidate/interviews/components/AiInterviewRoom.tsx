@@ -366,10 +366,21 @@ export function AiInterviewRoom({ id }: { id: number }) {
 
         <div className="flex flex-wrap items-center gap-2 xl:justify-end">
           {!inProgress && (
-            <Link to="/interviews" className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[var(--color-border-default)] px-3 text-sm font-semibold hover:bg-[var(--color-surface-container-low)] transition-colors">
-              <ArrowLeft className="size-4" aria-hidden="true" />
-              {t("candidate.assess.interviews.room.backToList")}
-            </Link>
+            screenRecorder.uploadState === "uploading" ? (
+              <button
+                type="button"
+                onClick={() => toast.info("Đang tải lên video quay màn hình, vui lòng đợi hoàn tất trước khi rời trang.")}
+                className="inline-flex min-h-10 cursor-not-allowed items-center gap-2 rounded-lg border border-[var(--color-border-default)] px-3 text-sm font-semibold text-slate-400 opacity-75"
+              >
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                {t("candidate.assess.interviews.room.backToList")}
+              </button>
+            ) : (
+              <Link to="/interviews" className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[var(--color-border-default)] px-3 text-sm font-semibold hover:bg-[var(--color-surface-container-low)] transition-colors">
+                <ArrowLeft className="size-4" aria-hidden="true" />
+                {t("candidate.assess.interviews.room.backToList")}
+              </Link>
+            )
           )}
 
           <span className={`inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-xs font-semibold ${inProgress ? "bg-emerald-50 text-emerald-700" : data.status === "ERROR" ? "bg-[var(--color-error-container)] text-[var(--color-on-error-container)]" : "bg-[var(--color-surface-container)] text-[var(--color-on-surface-variant)]"}`}>
@@ -413,6 +424,7 @@ export function AiInterviewRoom({ id }: { id: number }) {
               </span>
             ) : (
               <Button
+                data-proctor-allowed="true"
                 variant="ghost"
                 className="text-xs text-slate-500 hover:text-rose-600 hover:bg-rose-50 border border-slate-200/80"
                 disabled={!canSubmit}
