@@ -1,13 +1,12 @@
 import { useRecruitmentJob } from "../../jobs/components/JobRecruitmentWorkspace";
 import { JobKnowledgeSection } from "../../jobs/components/JobKnowledgeSection";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
   Ban,
   Bot,
-  Building2,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -15,7 +14,6 @@ import {
   ChevronsLeft,
   ChevronsRight,
   Clock,
-  Copy,
   Download,
   Eye,
   Filter,
@@ -24,18 +22,15 @@ import {
   Kanban,
   LayoutList,
   ListFilter,
-  MoreVertical,
   PlusCircle,
   Search,
   SlidersHorizontal,
   Sparkles,
-  Type,
   Upload,
   Verified,
   Video,
   X,
 } from "lucide-react";
-import { aiInterviewApi } from "@/api/tenant/aiInterviewApi";
 import { companyApi } from "@/api/tenant/companyApi";
 import type { AiInterviewStatus } from "@/api/types/aiInterview";
 import { AssessmentError } from "@/components/ux/assessmentUi";
@@ -44,10 +39,8 @@ import { formatDate, useLocale, useT, type Locale, type TranslateFn } from "@/i1
 import { AiInterviewConfigPanel } from "../components/AiInterviewConfigPanel";
 import { AiInterviewErrorBoundary } from "../components/AiInterviewErrorBoundary";
 import { AiInterviewSubNav, type AiInterviewTab } from "../components/AiInterviewSubNav";
-import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { toast } from "@/stores/toastStore";
-import { useUiStore } from "@/stores/uiStore";
 import {
   AI_INTERVIEW_STATUSES,
   AiStatusBadge,
@@ -209,7 +202,7 @@ function scheduleOf(row: AiInterviewRow, t: TranslateFn, locale: Locale) {
   if (row.completedAt) {
     return {
       label: formatDateTime(row.completedAt, locale),
-      hint: t("recruiter.interviews.ai.sessions.completedHint"),
+      hint: "",
     };
   }
   if (row.startedAt) {
@@ -320,67 +313,12 @@ function ScoreCell({ row }: { row: AiInterviewRow }) {
   );
 }
 
-function ActionMenu({
-  open,
-  onClose,
-  items,
-}: {
-  open: boolean;
-  onClose: () => void;
-  items: { label: string; icon: typeof Copy; danger?: boolean; disabled?: boolean; title?: string; onClick: () => void }[];
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDoc = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
-    };
-    document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
-  }, [open, onClose]);
-
-  if (!open) return null;
-  return (
-    <div
-      ref={ref}
-      className="absolute right-0 top-10 z-40 flex w-52 flex-col rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-800 dark:bg-slate-900 animate-in fade-in-50 zoom-in-95"
-    >
-      {items.map((item) => {
-        const Icon = item.icon;
-        return (
-          <button
-            key={item.label}
-            type="button"
-            disabled={item.disabled}
-            title={item.title}
-            className={cn(
-              "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-left transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-50",
-              item.danger
-                ? "text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50"
-                : "text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
-            )}
-            onClick={() => {
-              item.onClick();
-              onClose();
-            }}
-          >
-            <Icon className="size-4 shrink-0" aria-hidden="true" />
-            <span>{item.label}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 export function AiInterviewsPage() {
   const t = useT();
   const locale = useLocale();
   const job = useRecruitmentJob();
   const navigate = useNavigate();
   const location = useLocation();
-  const client = useQueryClient();
-  const askConfirm = useUiStore((s) => s.askConfirm);
   const [params, setParams] = useSearchParams();
   const { interviews, applicants, rows } = useJobAiInterviews(job.id);
 
@@ -392,7 +330,6 @@ export function AiInterviewsPage() {
   const [statusFilter, setStatusFilter] = useState<AiInterviewStatus | "all">("all");
   const [timeRange, setTimeRange] = useState<TimeRange>("all");
   const [viewMode, setViewMode] = useState<"table" | "kanban">("table");
-  const [menuId, setMenuId] = useState<number | null>(null);
   const [pageSize, setPageSize] = useState<number>(20);
   const [page, setPage] = useState<number>(1);
   const [jumpVal, setJumpVal] = useState("");
@@ -647,19 +584,6 @@ export function AiInterviewsPage() {
   const toggleOne = (id: number) => {
     setSelected((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
   };
-
-  const confirmDelete = (row: AiInterviewRow) =>
-    askConfirm({
-      title: t("recruiter.interviews.ai.sessions.deleteTitle", { id: row.id }),
-      description: t("recruiter.interviews.ai.sessions.deleteDesc"),
-      confirmLabel: t("recruiter.interviews.ai.sessions.deleteConfirm"),
-      danger: true,
-      onConfirm: async () => {
-        await aiInterviewApi.remove(row.id);
-        await client.invalidateQueries({ queryKey: queryKeys.aiInterviews.byJob(job.id) });
-        toast.success(t("recruiter.interviews.ai.sessions.deleteToast"));
-      },
-    });
 
   const tabsConfig: { id: QuickTab; label: string; count: number; live?: boolean }[] = [
     { id: "ALL", label: t("recruiter.interviews.ai.sessions.tabAll"), count: counts.all },
@@ -1686,8 +1610,7 @@ export function AiInterviewsPage() {
                           </th>
                           <th className="px-4 py-2">{t("recruiter.interviews.ai.sessions.colSession")}</th>
                           <th className="px-4 py-2">{t("recruiter.interviews.ai.sessions.colCandidate")}</th>
-                          <th className="px-4 py-2">{t("recruiter.interviews.ai.sessions.colPosition")}</th>
-                          <th className="px-4 py-2">{t("recruiter.interviews.ai.sessions.colFormat")}</th>
+                          <th className="px-4 py-2">Điểm đạt</th>
                           <th className="px-4 py-2">{t("recruiter.interviews.ai.sessions.colTime")}</th>
                           <th className="px-4 py-2">{t("recruiter.interviews.ai.sessions.colStatus")}</th>
                           <th className="px-4 py-2">{t("recruiter.interviews.ai.sessions.colScore")}</th>
@@ -1720,22 +1643,13 @@ export function AiInterviewsPage() {
                                 />
                               </td>
                               <td className="px-4 py-2">
-                                <div className="flex flex-col">
-                                  <button
-                                    type="button"
-                                    onClick={() => openSessionDetail(row.id, "auto")}
-                                    className="text-left text-xs font-semibold tracking-tight text-slate-900 hover:text-[var(--color-primary)] dark:text-slate-100 transition-colors cursor-pointer"
-                                  >
-                                    {t("recruiter.interviews.ai.sessions.sessionTitle", { jobTitle: job.title })}
-                                  </button>
-                                  <div className="flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
-                                    <span>
-                                      {t("recruiter.interviews.ai.sessions.passingThresholdMeta", {
-                                        score: row.passingScore ?? "—",
-                                      })}
-                                    </span>
-                                  </div>
-                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => openSessionDetail(row.id, "auto")}
+                                  className="text-left text-xs font-semibold tracking-tight text-slate-900 hover:text-[var(--color-primary)] dark:text-slate-100 transition-colors cursor-pointer"
+                                >
+                                  {t("recruiter.interviews.ai.sessions.sessionTitle", { jobTitle: job.title })}
+                                </button>
                               </td>
                               <td className="px-4 py-2">
                                 <div className="flex items-center gap-2">
@@ -1753,26 +1667,16 @@ export function AiInterviewsPage() {
                                 </div>
                               </td>
                               <td className="px-4 py-2">
-                                <div className="flex flex-col">
-                                  <span className="font-medium text-xs text-slate-800 dark:text-slate-200">
-                                    {row.application?.jobTitle ?? job.title}
-                                  </span>
-                                  <span className="inline-flex items-center gap-1 text-[11px] text-slate-400 dark:text-slate-500">
-                                    <Building2 className="size-3" aria-hidden="true" />
-                                    {[row.application?.jobDepartment, row.application?.jobLocation].filter(Boolean).join(" · ") || "—"}
-                                  </span>
-                                </div>
-                              </td>
-                              <td className="px-4 py-2">
-                                <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
-                                  <Type className="size-2.5 text-slate-400" aria-hidden="true" />
-                                  {t("recruiter.interviews.ai.sessions.formatText")}
+                                <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 tabular-nums dark:bg-slate-800 dark:text-slate-200">
+                                  Đạt {row.passingScore ?? "—"}/100
                                 </span>
                               </td>
                               <td className="px-4 py-2">
                                 <div className="flex flex-col">
                                   <span className="text-xs font-medium text-slate-800 dark:text-slate-200">{schedule.label}</span>
-                                  <span className="text-[10px] text-slate-400 dark:text-slate-500">{schedule.hint}</span>
+                                  {schedule.hint && (
+                                    <span className="text-[10px] text-slate-400 dark:text-slate-500">{schedule.hint}</span>
+                                  )}
                                 </div>
                               </td>
                               <td className="px-4 py-2">
@@ -1782,49 +1686,15 @@ export function AiInterviewsPage() {
                                 <ScoreCell row={row} />
                               </td>
                               <td className="px-4 py-2 text-right">
-                                <div className="relative flex items-center justify-end gap-1.5">
+                                <div className="flex items-center justify-end">
                                   <button
                                     type="button"
                                     onClick={() => openSessionDetail(row.id, "auto")}
                                     className="inline-flex h-7 items-center gap-1 rounded-lg bg-[var(--color-primary-soft)] px-2.5 text-xs font-semibold text-[var(--color-primary-hover)] hover:bg-[var(--color-primary-subtle)] transition-colors cursor-pointer"
                                   >
-                                    <span>
-                                      {row.status === "SCORED" || row.status === "PASSED" || row.status === "FAILED"
-                                        ? t("recruiter.interviews.ai.sessions.viewFeedback")
-                                        : t("recruiter.interviews.ai.sessions.viewDetails")}
-                                    </span>
+                                    <span>Xem</span>
                                     <ArrowRight className="size-3" aria-hidden="true" />
                                   </button>
-                                  <button
-                                    type="button"
-                                    className="flex size-7 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200 transition-colors cursor-pointer"
-                                    aria-label={t("recruiter.interviews.ai.sessions.moreActionsAria")}
-                                    onClick={() => setMenuId(menuId === row.id ? null : row.id)}
-                                  >
-                                    <MoreVertical className="size-3.5" aria-hidden="true" />
-                                  </button>
-                                  <ActionMenu
-                                    open={menuId === row.id}
-                                    onClose={() => setMenuId(null)}
-                                    items={[
-                                      {
-                                        label: t("recruiter.interviews.ai.sessions.copySessionCode"),
-                                        icon: Copy,
-                                        onClick: () => {
-                                          void navigator.clipboard.writeText(String(row.id));
-                                          toast.success(t("recruiter.interviews.ai.sessions.copiedSessionCodeToast"));
-                                        },
-                                      },
-                                      {
-                                        label: t("recruiter.interviews.ai.sessions.deleteSessionMenu"),
-                                        icon: Ban,
-                                        danger: true,
-                                        disabled: !!row.startedAt || !["CREATED", "QUESTIONS_READY", "ERROR"].includes(row.status),
-                                        title: t("recruiter.interviews.ai.sessions.deleteDisabledTitle"),
-                                        onClick: () => confirmDelete(row),
-                                      },
-                                    ]}
-                                  />
                                 </div>
                               </td>
                             </tr>
