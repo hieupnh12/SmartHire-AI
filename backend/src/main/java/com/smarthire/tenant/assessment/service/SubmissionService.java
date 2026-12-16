@@ -624,7 +624,10 @@ public class SubmissionService {
 
     @Transactional(readOnly = true)
     public String issueProctorCameraToken(long id) {
-        Submission submission = owned(id, candidate());
+        Candidate currentCandidate = candidate();
+        Submission submission = submissions.findById(id)
+                .filter(s -> s.getCandidate() != null && s.getCandidate().getId().equals(currentCandidate.getId()))
+                .orElseThrow(this::notFound);
         if (submission.getStatus() != TestSubmissionStatus.NOT_STARTED && submission.getStatus() != TestSubmissionStatus.IN_PROGRESS) {
             throw conflict("Lượt thi đã kết thúc", "SUBMISSION_CLOSED");
         }
@@ -632,7 +635,7 @@ public class SubmissionService {
         if (proctorTokens == null || tenantId == null || tenantId.isBlank()) {
             throw conflict("Không thể khởi tạo phiên giám sát camera", "PROCTOR_UNAVAILABLE");
         }
-        String subject = submission.getCandidate() != null ? "candidate:" + submission.getCandidate().getId() : "candidate";
+        String subject = "candidate:" + currentCandidate.getId();
         return proctorTokens.createToken(
                 tenantId,
                 submission.getId(),
