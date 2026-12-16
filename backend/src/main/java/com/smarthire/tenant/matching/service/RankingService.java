@@ -34,6 +34,7 @@ public class RankingService {
     private final RankingWebSocketHandler realtime;
     private final CvAccess access;
     private com.smarthire.tenant.workflow.service.RecruitmentWorkflowService workflow;
+    private com.smarthire.tenant.applicant.service.ApplicantService applicantService;
     @org.springframework.beans.factory.annotation.Autowired
     public RankingService(RankingDataRepository data, RankingCalculator calculator, SkillScoringService skills,
                           ExperienceScoringService experience, ObjectMapper mapper,
@@ -50,6 +51,10 @@ public class RankingService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setWorkflow(com.smarthire.tenant.workflow.service.RecruitmentWorkflowService workflow) {
         this.workflow = workflow;
+    }
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setApplicantService(com.smarthire.tenant.applicant.service.ApplicantService applicantService) {
+        this.applicantService = applicantService;
     }
     /** The evaluation flow finishes as PASSED/FAILED; both carry the official overall score. */
     private static final Set<AiInterviewStatus> INTERVIEW_SCORED = Set.of(
@@ -269,6 +274,57 @@ public class RankingService {
                 row.experienceMonths(), List.of(), row.notices(), row.sources(), null, List.of(), null);
     }
     public Board recompute(long jobId) { return notifyUpdated(compute(authorize(jobId, true), true)); }
+
+    /**
+     * AUTO-mode only: advances the top-ranked complete candidates from the Ranking board
+     * into HUMAN_INTERVIEW, respecting the job's remaining headcount (or explicit limit).
+     * Candidates ranked below the cut-off remain in the waitlist instead of being rejected.
+     */
+    public ShortlistTopResult shortlistTop(long jobId, Integer requestedLimit) {
+        Job job = authorize(jobId, true);
+        if (job.getScreeningMode() != com.smarthire.domain.enums.ScreeningMode.AUTO) {
+            throw new BusinessException(
+                    "Chức năng tự động chốt Top ứng viên chỉ áp dụng cho vị trí ở chế độ Tự động (AUTO)",
+                    HttpStatus.CONFLICT,
+                    "RANKING_AUTO_ONLY");
+        }
+        if (workflow != null && !workflow.isEnabled(job, com.smarthire.domain.enums.RecruitmentStageCode.HUMAN_INTERVIEW)) {
+            throw new BusinessException(
+                    "Vị trí này không bật vòng Phỏng vấn trực tiếp. Vui lòng gửi Offer trực tiếp cho các ứng viên Top đầu",
+                    HttpStatus.CONFLICT,
+                    "STAGE_DISABLED");
+        }
+        if (applicantService == null) {
+            throw new IllegalStateException("ApplicantService is not available");
+        }
+        Board board = compute(job, false);
+        long hiredCount = board.rows().stream().filter(r -> "HIRED".equals(r.status())).count();
+        int headcount = job.getHeadcount() == null ? 0 : job.getHeadcount();
+        if (headcount > 0 && hiredCount >= headcount) {
+            throw new BusinessException(
+                    "Vị trí này đã tuyển đủ số lượng yêu cầu (" + hiredCount + "/" + headcount + ")",
+                    HttpStatus.CONFLICT,
+                    "JOB_HEADCOUNT_FILLED");
+        }
+        int remainingSlots = headcount > 0 ? Math.max(0, headcount - (int) hiredCount) : 5;
+        int limit = requestedLimit != null && requestedLimit > 0 ? requestedLimit : Math.max(1, remainingSlots);
+        Set<String> excludedStatuses = Set.of("HUMAN_INTERVIEW", "OFFER", "HIRED", "REJECTED", "FAILED", "WITHDRAWN");
+        List<Row> candidates = board.rows().stream()
+                .filter(r -> r.result().complete() && r.rank() != null && !excludedStatuses.contains(r.status()))
+                .sorted(Comparator.comparingInt(Row::rank).thenComparingLong(Row::applicationId))
+                .limit(limit)
+                .toList();
+        List<Long> advancedIds = new ArrayList<>();
+        String note = "Tự động chọn vào Top " + limit + " từ Bảng xếp hạng để phỏng vấn trực tiếp";
+        for (Row candidate : candidates) {
+            applicantService.changeStatus(candidate.applicationId(), com.smarthire.domain.enums.ApplicationStatus.HUMAN_INTERVIEW.name(), note);
+            advancedIds.add(candidate.applicationId());
+        }
+        if (!advancedIds.isEmpty()) {
+            notifyUpdated(compute(job, true));
+        }
+        return new ShortlistTopResult(jobId, limit, advancedIds.size(), List.copyOf(advancedIds), remainingSlots, "HUMAN_INTERVIEW");
+    }
     public Board recomputeFromWorker(long jobId) {
         Job job = data.job(jobId, true);
         if (job == null || job.getDeletedAt() != null)

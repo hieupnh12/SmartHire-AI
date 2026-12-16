@@ -10,6 +10,7 @@ import { LanguageSwitcher } from "@/components/ux/LanguageSwitcher";
 import { Tooltip } from "@/components/ux/Tooltip";
 import { authApi } from "@/api/tenant/authApi";
 import { companyApi } from "@/api/tenant/companyApi";
+import { jobApi } from "@/api/tenant/jobApi";
 import { landingApi } from "@/api/tenant/landingApi";
 import { notificationApi } from "@/api/tenant/notificationApi";
 import type { Notification } from "@/api/types/notification";
@@ -21,6 +22,7 @@ import { JobNavigationDrawer } from "@/features/tenant/recruiter/jobs/components
 import { AdminGlobalSearch } from "@/features/tenant/admin/components/AdminGlobalSearch";
 import { RecruiterGlobalSearch } from "@/features/tenant/recruiter/components/RecruiterGlobalSearch";
 import { formatDateTime, useLocale, useT } from "@/i18n";
+import { queryKeys } from "@/lib/query-keys";
 import { getTenantIdFromWindow } from "@/lib/tenant";
 import { getLandingThemeStyle, getTenantTheme } from "@/lib/tenantTheme";
 import { cn } from "@/lib/utils";
@@ -129,6 +131,19 @@ export function RoleShell({ brandKey, basePath, links }: RoleShellProps) {
   const tenantDisplayName = companyProfile?.companyName?.trim() || tenantTheme.name;
   const showTenantLogo = !!tenantLogoUrl && failedTenantLogoUrl !== tenantLogoUrl;
   const recruiterJobId = isRecruiterWorkspace ? location.pathname.match(/^\/recruiter\/jobs\/(\d+)(?:\/|$)/)?.[1] : undefined;
+  const recruiterJobQuery = useQuery({
+    queryKey: queryKeys.jobs.detail(Number(recruiterJobId ?? 0)),
+    queryFn: () => jobApi.get(Number(recruiterJobId!)),
+    enabled: isRecruiterWorkspace && Boolean(recruiterJobId) && !!accessToken,
+    staleTime: 30_000,
+    retry: false,
+  });
+  const recruiterJobStages = recruiterJobQuery.data?.data?.stages;
+  const navStageRequirement: Record<string, string> = {
+    "/assessments": "ASSESSMENT",
+    "/ai-interviews": "INTERVIEW",
+    "/interviews": "HUMAN_INTERVIEW",
+  };
   // Recruitment modules use the selected job.
   const jobScopedNav = new Set([
     "/applicants",
@@ -144,7 +159,16 @@ export function RoleShell({ brandKey, basePath, links }: RoleShellProps) {
   const displayedLinks = isRecruiterWorkspace
     ? isRecruiterJobForm || (accessToken && !user) || !recruiterJobId
       ? []
-      : visibleRecruiterNav(user?.permissions).filter((item) => item.to !== "").map((item) => {
+      : visibleRecruiterNav(user?.permissions)
+          .filter((item) => {
+            if (item.to === "") return false;
+            const requiredStage = navStageRequirement[item.to];
+            if (requiredStage && recruiterJobStages && recruiterJobStages.length > 0) {
+              return recruiterJobStages.some((s) => s.stageCode === requiredStage && s.active);
+            }
+            return true;
+          })
+          .map((item) => {
           let to: string = item.to;
           if (item.to === "/jobs") {
             to = `/jobs/${recruiterJobId}`;

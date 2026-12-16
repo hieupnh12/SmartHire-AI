@@ -48,4 +48,7 @@ public final class RankingModels {
     public record BoardPage(long jobId, String jobTitle, Config config, String rankingVersion,
                             Instant calculatedAt, List<Row> rows, List<String> skillCategories,
                             List<String> cohorts, Summary summary, PageInfo page) {}
+    public record ShortlistTopRequest(@Min(1) @Max(500) Integer limit) {}
+    public record ShortlistTopResult(long jobId, int requestedLimit, int advancedCount,
+                                     List<Long> advancedApplicationIds, int remainingSlots, String targetStage) {}
 }

@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowRight,
@@ -9,6 +9,7 @@ import {
   FilterX,
   Search,
   SlidersHorizontal,
+  Sparkles,
 } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -22,6 +23,8 @@ import { getTenantIdFromWindow } from "@/lib/tenant";
 import { LoadingState, Skeleton } from "@/components/ux/Skeleton";
 import { keepPreviousForScope, TableRefreshBar } from "@/components/ux/TableRefresh";
 import { cn } from "@/lib/utils";
+import { toast } from "@/stores/toastStore";
+import { useUiStore } from "@/stores/uiStore";
 import { getRankingPreview, PREVIEW_JOB_ID } from "../data/rankingPreview";
 import { applicationStatusLabel, button, getRankingLabel, scoreText } from "../components/rankingUi";
 import { useRankingStore } from "../stores/useRankingStore";
@@ -665,6 +668,8 @@ export function RankingPage() {
   const t = useT();
   const locale = useLocale();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const askConfirm = useUiStore((s) => s.askConfirm);
   const state = useRankingStore();
   const { id } = useParams<{ id: string }>();
   const token = useAuthStore((store) => store.accessToken);
@@ -717,7 +722,8 @@ export function RankingPage() {
   const board = isPreview ? previewBoard : query.data?.data;
   const isRefreshing = !isPreview && query.isFetching && !query.isPending;
 
-  const jobStages = jobQuery.data?.data?.stages;
+  const jobData = jobQuery.data?.data;
+  const jobStages = jobData?.stages;
   const hasStage = (code: string, fallback: boolean) =>
     jobStages && jobStages.length > 0
       ? jobStages.some((s) => s.stageCode === code && s.active)
@@ -725,6 +731,35 @@ export function RankingPage() {
   const assessmentEnabled = isPreview ? true : hasStage("ASSESSMENT", (board?.config.weights.assessment ?? 0) > 0);
   const interviewEnabled = isPreview ? true : hasStage("INTERVIEW", (board?.config.weights.interview ?? 0) > 0);
   const humanInterviewEnabled = isPreview ? true : hasStage("HUMAN_INTERVIEW", true);
+  const headcount = jobData?.headcount ?? 0;
+  const isAutoMode = jobData?.screeningMode === "AUTO";
+  const showAutoShortlistBar = !isPreview && isAutoMode && humanInterviewEnabled && headcount > 0;
+
+  const shortlistMutation = useMutation({
+    mutationFn: (limit?: number) => matchingApi.shortlistTop(jobId, limit),
+    onSuccess: (res) => {
+      const data = res.data;
+      if (data.advancedCount > 0) {
+        toast.success(`Đã chuyển Top ${data.advancedCount} ứng viên dẫn đầu sang vòng Phỏng vấn trực tiếp.`);
+      } else {
+        toast.info("Không có thêm ứng viên nào đủ điều kiện để chuyển sang Phỏng vấn trực tiếp.");
+      }
+      void queryClient.invalidateQueries({ queryKey: ["rankings", tenantKey, jobId] });
+      void queryClient.invalidateQueries({ queryKey: ["applicants"] });
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err, "Không thể chốt danh sách Top ứng viên.")),
+  });
+
+  const handleAutoShortlist = () => {
+    askConfirm({
+      title: `Chốt Top ${headcount} ứng viên vào Phỏng vấn trực tiếp?`,
+      description: `Hệ thống sẽ lấy tối đa ${headcount} ứng viên có điểm xếp hạng cao nhất (đã hoàn tất các vòng trước) chuyển sang Phỏng vấn trực tiếp. Các ứng viên đạt ngưỡng còn lại vẫn được giữ ở danh sách dự phòng.`,
+      confirmLabel: `Chốt Top ${headcount}`,
+      onConfirm: async () => {
+        await shortlistMutation.mutateAsync(headcount);
+      },
+    });
+  };
 
   useEffect(() => {
     if (validJobId && state.jobId !== jobId) state.setJob(jobId);
@@ -777,6 +812,26 @@ export function RankingPage() {
             <div role="alert" className="animate-ranking-in flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-800">
               <AlertTriangle className="size-4 shrink-0 text-amber-600" />
               <span>{t("recruiter.screening.ranking.skillsChangedAlert")}</span>
+            </div>
+          )}
+
+          {showAutoShortlistBar && (
+            <div className="animate-ranking-in flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-4 py-3 text-xs text-emerald-950">
+              <div className="flex items-center gap-2.5">
+                <Sparkles className="size-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                <span>
+                  <strong>Chế độ Tự động · Chỉ tiêu tuyển {headcount} người:</strong> Chốt nhanh Top {headcount} ứng viên điểm cao nhất sang vòng <strong>Phỏng vấn trực tiếp</strong> (các ứng viên ngoài Top {headcount} được giữ làm danh sách dự phòng).
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={shortlistMutation.isPending}
+                onClick={handleAutoShortlist}
+                className="inline-flex h-8.5 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
+              >
+                <Sparkles className="size-3.5" aria-hidden="true" />
+                {shortlistMutation.isPending ? "Đang xử lý..." : `Chốt Top ${headcount} vào Phỏng vấn`}
+              </button>
             </div>
           )}
 
@@ -872,7 +927,14 @@ export function RankingPage() {
                         }}
                       >
                         <td className="py-3.5 pl-6 pr-3">
-                          <RankBadge rank={row.rank} />
+                          <div className="flex items-center gap-1.5">
+                            <RankBadge rank={row.rank} />
+                            {headcount > 0 && row.rank != null && row.rank <= headcount && (
+                              <span className="rounded-full bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                Top {headcount}
+                              </span>
+                            )}
+                          </div>
                         </td>
 
                         <td className="px-4 py-3.5">

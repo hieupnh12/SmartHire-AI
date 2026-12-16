@@ -14,6 +14,7 @@ import {
   Trash2,
   XCircle,
 } from "lucide-react";
+import { applicantApi } from "@/api/tenant/applicantApi";
 import { cvApi } from "@/api/tenant/cvApi";
 import { jobApi } from "@/api/tenant/jobApi";
 import { useLocale, useT, type Locale, type TranslateFn } from "@/i18n";
@@ -100,6 +101,14 @@ export function CvDetailPage() {
     refetchInterval: 5_000,
   });
 
+  const applicationIdForCv = detail.data?.data?.applicationId ?? null;
+  const appQuery = useQuery({
+    queryKey: queryKeys.applicants.detail(applicationIdForCv ?? 0),
+    queryFn: () => applicantApi.get(applicationIdForCv!),
+    enabled: applicationIdForCv !== null,
+    refetchInterval: 5_000,
+  });
+
   const jobQuery = useQuery({
     queryKey: ["jobs", "detail", String(jobId ?? "")],
     queryFn: () => jobApi.get(String(jobId!)),
@@ -179,7 +188,12 @@ export function CvDetailPage() {
   const match = cv.match;
   const breakdown = match?.breakdown;
   const hasMatch = match != null;
-  const passed = breakdown?.passed === true;
+  const cvDecision = appQuery.data?.data?.cvScreeningStatus;
+  const passed = cvDecision === "PASSED"
+    ? true
+    : cvDecision === "FAILED"
+      ? false
+      : breakdown?.passed === true;
   const threshold = breakdown?.passThreshold;
   const canAnalyze = cv.status === "UPLOADED" || cv.status === "FAILED" || cv.status === "ANALYZED";
   const analyzed = cv.status === "ANALYZED";
@@ -255,7 +269,7 @@ export function CvDetailPage() {
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="truncate text-base font-semibold text-slate-900 sm:text-lg">{cv.candidateName}</h1>
               <CvStatusBadge status={cv.status} />
-              {hasMatch && (
+              {(hasMatch || cvDecision === "PASSED" || cvDecision === "FAILED") && (
                 <span
                   className={cn(
                     "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium",
