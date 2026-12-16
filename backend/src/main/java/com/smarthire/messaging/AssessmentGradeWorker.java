@@ -28,10 +28,11 @@ public class AssessmentGradeWorker {
     // Coding queue is already declared by RabbitMqConfig.
     @TransactionalEventListener
     public void publish(AssessmentGradeEvent event) {
-        log.info("Enqueuing assessment grading tasks for submission {} in tenant {}", event.submissionId(), event.tenant());
+        log.info("Enqueuing assessment grading task for submission {} in tenant {}", event.submissionId(), event.tenant());
         try {
-            for (String queue : new String[]{ESSAY_QUEUE, codeQueue}) rabbit.convertAndSend(queue, event.submissionId(), message -> {
-                message.getMessageProperties().setHeader("X-Tenant-ID", event.tenant()); return message;
+            rabbit.convertAndSend(codeQueue, event.submissionId(), message -> {
+                message.getMessageProperties().setHeader("X-Tenant-ID", event.tenant());
+                return message;
             });
         } catch (org.springframework.amqp.AmqpException unavailable) {
             log.warn("RabbitMQ unavailable when enqueuing grading for submission {}: {}. Falling back to async virtual thread.",
@@ -44,12 +45,15 @@ public class AssessmentGradeWorker {
     }
     @RabbitListener(queues = ESSAY_QUEUE, concurrency = "3-10")
     public void essay(long id, @Header(name = "X-Tenant-ID", required = false) String tenant) {
-        log.info("Received essay grading task for submission {} (tenant: {})", id, tenant);
+        log.info("Received legacy essay grading task for submission {} (tenant: {})", id, tenant);
         executor.execute(tenant, () -> grading.suggest(id, "ESSAY"));
     }
     @RabbitListener(queues = "${app.rabbitmq.queues.assessment-code-grade}", concurrency = "3-10")
     public void code(long id, @Header(name = "X-Tenant-ID", required = false) String tenant) {
-        log.info("Received code grading task for submission {} (tenant: {})", id, tenant);
-        executor.execute(tenant, () -> grading.suggest(id, "CODING"));
+        log.info("Received assessment grading task (ESSAY + CODING) for submission {} (tenant: {})", id, tenant);
+        executor.execute(tenant, () -> {
+            grading.suggest(id, "ESSAY");
+            grading.suggest(id, "CODING");
+        });
     }
 }
