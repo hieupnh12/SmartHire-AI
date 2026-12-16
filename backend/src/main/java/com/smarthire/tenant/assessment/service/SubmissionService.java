@@ -251,7 +251,8 @@ public class SubmissionService {
         Instant now = Instant.now();
         var totals = new java.util.HashMap<Long, Integer>();
         return submissions.findByJobId(jobId).stream()
-                .filter(s -> !AssessmentDemoSeedService.isDemoPaper(s.getTest()))
+                // TEMP_DEMO_PROCTOR_TEST: include strict-proctored demo submissions for WebRTC + AI grading test
+                .filter(s -> !AssessmentDemoSeedService.isDemoPaper(s.getTest()) || s.getTest().isStrictProctorEnabled())
                 .map(submission -> {
             JobTest test = submission.getTest();
             int totalPoints = totals.computeIfAbsent(test.getId(), id ->
