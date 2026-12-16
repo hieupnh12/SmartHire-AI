@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFieldArray, useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ClipboardList, Plus, Settings2, Trash2, AlertCircle, Code2, FileText, ListChecks, Sliders, Check, CheckCircle2, Scale, BookOpen, GitCompare, Network, AlertTriangle, HelpCircle, RotateCcw, Save, ShieldCheck, Sparkles, Video } from "lucide-react";
+import { ClipboardList, Plus, Settings2, Trash2, AlertCircle, Code2, FileText, ListChecks, Sliders, Check, CheckCircle2, Scale, BookOpen, GitCompare, Network, AlertTriangle, HelpCircle, RotateCcw, Save, ShieldCheck, Sparkles } from "lucide-react";
 import { assessmentGenerationApi } from "@/api/tenant/assessmentGenerationApi";
 import type { AssessmentConfiguration, RubricCriterionConfig } from "@/api/types/assessmentGeneration";
 import { AssessmentError } from "@/components/ux/assessmentUi";
@@ -556,15 +556,6 @@ export function ConfigurationForm({
           hidden={tab !== "general"}
           className="space-y-5"
         >
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 text-[11px] font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-300">
-            <span className="text-slate-400">Trình tự cấu hình:</span>
-            <span className="rounded-md bg-white px-2 py-0.5 border border-slate-200 dark:bg-slate-900 dark:border-slate-700">1. Tiêu chuẩn &amp; Thời lượng</span>
-            <span className="text-slate-300">→</span>
-            <span className="rounded-md bg-white px-2 py-0.5 border border-slate-200 dark:bg-slate-900 dark:border-slate-700">2. Giao đề &amp; Giám sát</span>
-            <span className="text-slate-300">→</span>
-            <span className="rounded-md bg-white px-2 py-0.5 border border-slate-200 dark:bg-slate-900 dark:border-slate-700">3. Chấm bài &amp; Trả kết quả</span>
-          </div>
-
           {!jobSkills.length && (
             <div className="flex items-center gap-2 rounded-xl border border-amber-200/80 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300" role="alert">
               <AlertCircle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
@@ -779,29 +770,6 @@ export function ConfigurationForm({
                       </span>
                     </Tooltip>
                   </label>
-
-                  {strictProctorEnabled && (
-                    <div className="space-y-1.5 pt-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <label htmlFor="cfg-proctor-meet-url" className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
-                          <Video className="size-3.5 text-slate-400" aria-hidden="true" />
-                          {t("recruiter.assessments.config.proctorMeetUrlLabel")}
-                        </label>
-                        <span className="text-xs text-slate-400">{t("recruiter.assessments.common.optional")}</span>
-                      </div>
-                      <input
-                        id="cfg-proctor-meet-url"
-                        type="url"
-                        {...register("proctorMeetUrl")}
-                        disabled={mutation.isPending}
-                        placeholder={t("recruiter.assessments.config.proctorMeetUrlPlaceholder")}
-                        className={inputClass}
-                      />
-                      {errors.proctorMeetUrl && (
-                        <span className="text-xs text-[var(--color-error)]">{errors.proctorMeetUrl.message}</span>
-                      )}
-                    </div>
-                  )}
                 </div>
               )}
             </div>

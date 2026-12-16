@@ -310,17 +310,6 @@ export function InterviewConfigurationTabs({
 
       {tab === "general" && (
         <div role="tabpanel" className="space-y-5">
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 text-[11px] font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-300">
-            <span className="text-slate-400">Trình tự cấu hình:</span>
-            <span className="rounded-md bg-white px-2 py-0.5 border border-slate-200 dark:bg-slate-900 dark:border-slate-700">1. Thiết lập phiên</span>
-            <span className="text-slate-300">→</span>
-            <span className="rounded-md bg-white px-2 py-0.5 border border-slate-200 dark:bg-slate-900 dark:border-slate-700">2. Chọn kỹ năng</span>
-            <span className="text-slate-300">→</span>
-            <span className="rounded-md bg-white px-2 py-0.5 border border-slate-200 dark:bg-slate-900 dark:border-slate-700">3. Tiêu chí &amp; Trọng tâm</span>
-            <span className="text-slate-300">→</span>
-            <span className="rounded-md bg-white px-2 py-0.5 border border-slate-200 dark:bg-slate-900 dark:border-slate-700">4. Cơ chế chấm điểm</span>
-          </div>
-
           <fieldset className={card}>
             <legend className="px-1 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
               Bước 1 · {t("recruiter.interviews.ai.configTabs.sessionSettingsLegend")}
