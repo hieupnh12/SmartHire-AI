@@ -149,8 +149,10 @@ public class GateScreeningService {
         Submission assessment = latestAssessmentAny(application.getId());
         Boolean cvPassed = cvRoundPassed(application, match);
         Boolean interviewPassed = interviewRoundPassed(interview);
-        BigDecimal assessmentThreshold = assessment == null || assessment.getTest() == null ? null : assessment.getTest().getPassingScore();
-        Boolean assessmentPassed = assessmentRoundPassed(assessment, assessmentThreshold);
+        BigDecimal assessmentThresholdRaw = assessment == null || assessment.getTest() == null ? null : assessment.getTest().getPassingScore();
+        BigDecimal assessmentScorePercent = assessment == null ? null : ranking.assessmentPercent(assessment);
+        BigDecimal assessmentThresholdPercent = assessment == null ? null : ranking.assessmentPassingPercent(assessment);
+        Boolean assessmentPassed = assessmentRoundPassed(assessment, assessmentThresholdRaw);
         return new ScreeningRoundsView(
                 new RoundItemView(
                         cvPassed == null ? "MISSING" : (cvPassed ? "PASSED" : "FAILED"),
@@ -168,8 +170,8 @@ public class GateScreeningService {
                         config.getGateInterviewWeight()),
                 new RoundItemView(
                         assessment == null ? "MISSING" : assessment.getStatus().name(),
-                        assessment == null ? null : assessment.getScore(),
-                        assessmentThreshold,
+                        assessmentScorePercent != null ? assessmentScorePercent : (assessment == null ? null : assessment.getScore()),
+                        assessmentThresholdPercent != null ? assessmentThresholdPercent : assessmentThresholdRaw,
                         assessmentPassed,
                         config.getGateAssessmentWeight()),
                 application.getAiInterviewInvitedAt());
