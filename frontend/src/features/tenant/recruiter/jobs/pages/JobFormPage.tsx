@@ -49,6 +49,7 @@ import { input, panel } from "@/features/tenant/recruiter/matching/components/ra
 import { SKILL_CATALOG } from "@/features/tenant/recruiter/jobs/skillCatalog";
 import { useAuthStore } from "@/features/tenant/auth/stores/authStore";
 import { toast } from "@/stores/toastStore";
+import { useUiStore } from "@/stores/uiStore";
 
 const CURRENCIES = ["VND", "USD", "EUR", "JPY"];
 const EDUCATION_LEVEL_OPTIONS = [
@@ -135,6 +136,7 @@ export function JobFormPage() {
   const editing = Boolean(jobId);
   const navigate = useNavigate();
   const client = useQueryClient();
+  const askConfirm = useUiStore((s) => s.askConfirm);
   const user = useAuthStore((s) => s.user);
   const isAdmin = user?.role === "TENANT_ADMIN" || user?.role === "ADMIN" || user?.role === "SUPER_ADMIN";
   const canCreateJob = isAdmin || (user?.permissions?.includes("JOBS_CREATE") ?? false) || (user?.permissions?.includes("JOBS") ?? false);
@@ -286,8 +288,17 @@ export function JobFormPage() {
   }, [locationDepts, directory.data]);
 
   const canEditWorkflow = editing
-    ? (existing.data?.data?.canEditRecruitmentWorkflow ?? true)
+    ? (existing.data?.data?.canEditRecruitmentWorkflow ?? false)
     : (recruitmentPolicy.data?.data?.allowJobOverride ?? true);
+  const workflowLockReason = editing ? existing.data?.data?.workflowLockReason : undefined;
+  const workflowReadOnlyNotice = (() => {
+    if (editing && workflowLockReason && workflowLockReason !== "NONE") {
+      const key = `recruiter.ops.jobs.stagesPanel.lockReasons.${workflowLockReason}`;
+      const translated = t(key);
+      if (translated && translated !== key) return translated;
+    }
+    return "Quản trị viên công ty đã khóa tính năng chỉnh sửa quy trình tuyển dụng riêng trên từng vị trí.";
+  })();
   const activeStages = useMemo(() => normalizeStageInputs(form.stages), [form.stages]);
   const isStageActive = (code: StageItemInput["stageCode"]) =>
     activeStages.find((s) => s.stageCode === code)?.active ?? true;
@@ -295,6 +306,22 @@ export function JobFormPage() {
   const aiRoundActive = isStageActive("INTERVIEW");
   const assessmentRoundActive = isStageActive("ASSESSMENT");
   const anyAutoRoundActive = cvRoundActive || aiRoundActive || assessmentRoundActive;
+  const assessmentNeedsConfig =
+    assessmentRoundActive &&
+    (!editing ||
+      Boolean(
+        existing.data?.data?.publishReadiness?.items?.some(
+          (item) => item.code === "ASSESSMENT_CONFIG" && !item.ready,
+        ),
+      ));
+  const interviewUnconfigured =
+    aiRoundActive &&
+    (!editing ||
+      Boolean(
+        existing.data?.data?.publishReadiness?.items?.some(
+          (item) => item.code === "AI_INTERVIEW_CONFIG" && !item.ready,
+        ),
+      ));
 
   const cv = form.cvScreening ?? INITIAL_CV;
   const gate = form.gateScreening ?? INITIAL_GATE;
@@ -304,15 +331,18 @@ export function JobFormPage() {
   const gateTotal = weightSum([gate.cvWeight, gate.aiInterviewWeight, gate.assessmentWeight]);
 
   const save = useMutation({
-    mutationFn: async (publish: boolean) => {
+    mutationFn: async (opts: { publish: boolean; afterPath?: (savedId: number) => string }) => {
       const body = payload(form, canEditWorkflow);
       const saved = editing ? await jobApi.update(id!, body) : await jobApi.create(body);
-      if (!publish || saved.data.status === "PUBLISHED") return saved;
-      return jobApi.publish(saved.data.id);
+      if (!opts.publish || saved.data.status === "PUBLISHED") {
+        return { saved, afterPath: opts.afterPath };
+      }
+      const published = await jobApi.publish(saved.data.id);
+      return { saved: published, afterPath: opts.afterPath };
     },
-    onSuccess: (response) => {
+    onSuccess: ({ saved, afterPath }) => {
       void client.invalidateQueries({ queryKey: queryKeys.jobs.all });
-      navigate(`/recruiter/jobs/${response.data.id}`);
+      navigate(afterPath ? afterPath(saved.data.id) : `/recruiter/jobs/${saved.data.id}`);
     },
     onError: (err) => {
       toast.danger(getApiErrorMessage(err, t("recruiter.ops.jobs.form.saveError")));
@@ -374,8 +404,8 @@ export function JobFormPage() {
     { step: 0, key: "title", message: t("recruiter.ops.jobs.form.validation.title"), invalid: !form.title.trim() },
     { step: 0, key: "headcount", message: t("recruiter.ops.jobs.form.validation.headcount"), invalid: !(Number(form.headcount) >= 1) },
     { step: 1, key: "salary", message: t("recruiter.ops.jobs.form.validation.salary"), invalid: salaryInvalid },
-    { step: 3, key: "cv", message: t("recruiter.ops.jobs.form.validation.cv"), invalid: cvTotal !== 100 },
-    { step: 3, key: "gate", message: t("recruiter.ops.jobs.form.validation.gate"), invalid: gateTotal !== 100 },
+    { step: 3, key: "cv", message: t("recruiter.ops.jobs.form.validation.cv"), invalid: cvRoundActive && cvTotal !== 100 },
+    { step: 3, key: "gate", message: t("recruiter.ops.jobs.form.validation.gate"), invalid: anyAutoRoundActive && gateTotal !== 100 },
   ];
   const publishIssues: Issue[] = [
     ...draftIssues,
@@ -405,7 +435,7 @@ export function JobFormPage() {
     setStep((current) => Math.min(current + 1, LAST_STEP));
   };
 
-  const submit = (publish: boolean) => {
+  const submit = (publish: boolean, afterPath?: (savedId: number) => string) => {
     const strict = publish || alreadyPublished;
     const issues = (strict ? publishIssues : draftIssues).filter((issue) => issue.invalid);
     if (issues.length > 0) {
@@ -413,7 +443,26 @@ export function JobFormPage() {
       setStep(Math.min(...issues.map((issue) => issue.step)));
       return;
     }
-    save.mutate(publish);
+    if (publish && status === "DRAFT") {
+      const stageSummary = [...activeStages]
+        .filter((s) => s.active)
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .map((s) => t(`recruiter.ops.jobs.stagesPanel.stageNames.${s.stageCode}`))
+        .join(" → ");
+      const warningText = interviewUnconfigured
+        ? "\n\nLưu ý: Vòng Phỏng vấn AI đang bật và chưa tùy chỉnh chính sách riêng (hệ thống sẽ áp dụng mặc định 5 câu hỏi, điểm đạt 70)."
+        : "";
+      askConfirm({
+        title: "Xác nhận xuất bản tin tuyển dụng",
+        description: `Sau khi xuất bản, quy trình các vòng tuyển dụng sẽ được khóa cố định và không thể thay đổi:\n${stageSummary}${warningText}`,
+        confirmLabel: t("recruiter.ops.jobs.form.publishBtn"),
+        onConfirm: async () => {
+          await save.mutateAsync({ publish: true, afterPath });
+        },
+      });
+      return;
+    }
+    save.mutate({ publish, afterPath });
   };
 
   const query = skillQuery.trim().toLowerCase();
@@ -687,15 +736,15 @@ export function JobFormPage() {
                   title="Quy trình vòng tuyển dụng"
                   description={
                     canEditWorkflow
-                      ? "Chọn các vòng áp dụng cho vị trí này và kéo thả để sắp xếp thứ tự. Các trọng số đánh giá sẽ tự động cân bằng theo các vòng đang bật."
-                      : "Quy trình tuyển dụng đang khóa theo cấu hình mặc định của công ty."
+                      ? "Chọn các vòng áp dụng cho vị trí này và kéo thả để sắp xếp thứ tự. Bạn có thể điều chỉnh khi tin còn Nháp; quy trình sẽ khóa cố định ngay khi Xuất bản."
+                      : workflowReadOnlyNotice
                   }
                 >
                   <StageWorkflowConfigurator
                     value={activeStages}
                     onChange={setStages}
                     editable={canEditWorkflow}
-                    readOnlyNotice="Quản trị viên công ty đã khóa tính năng chỉnh sửa vòng tuyển dụng riêng trên từng vị trí."
+                    readOnlyNotice={workflowReadOnlyNotice}
                   />
                 </FieldGroup>
 
@@ -776,9 +825,12 @@ export function JobFormPage() {
             {step === 4 && (
               <ReviewStep
                 form={form}
+                stages={activeStages}
                 employmentTypes={employmentTypes}
                 workModes={workModes}
                 screeningModes={screeningModes}
+                assessmentNeedsConfig={assessmentNeedsConfig}
+                interviewUnconfigured={interviewUnconfigured}
                 onEdit={setStep}
               />
             )}
@@ -789,7 +841,7 @@ export function JobFormPage() {
               <Link to={cancelTo} className="inline-flex min-h-10 items-center justify-center rounded-[var(--radius-md)] px-3 text-sm font-medium text-[var(--color-on-surface-variant)] transition-colors hover:bg-[var(--color-surface-container-low)] hover:text-[var(--color-on-surface)]">
                 {t("recruiter.ops.common.cancel")}
               </Link>
-              {step < LAST_STEP && (
+              {(step < LAST_STEP || status === "DRAFT") && (
                 <Button variant="secondary" disabled={save.isPending} onClick={() => submit(false)}>
                   <Save className="size-4" aria-hidden="true" />
                   {editing ? t("recruiter.ops.jobs.form.saveChangesBtn") : t("recruiter.ops.jobs.form.saveDraftBtn")}
@@ -818,6 +870,14 @@ export function JobFormPage() {
                 <Button disabled={save.isPending} onClick={() => submit(false)}>
                   <Save className="size-4" aria-hidden="true" />
                   {save.isPending ? t("recruiter.ops.common.saving") : t("recruiter.ops.jobs.form.saveChangesBtn")}
+                </Button>
+              ) : assessmentNeedsConfig ? (
+                <Button
+                  disabled={save.isPending}
+                  onClick={() => submit(false, (savedId) => `/recruiter/jobs/${savedId}/assessments?tab=config`)}
+                >
+                  <SlidersHorizontal className="size-4" aria-hidden="true" />
+                  {save.isPending ? t("recruiter.ops.common.saving") : "Lưu nháp & Cấu hình Assessment"}
                 </Button>
               ) : (
                 <Button disabled={save.isPending} onClick={() => submit(true)}>
@@ -981,17 +1041,32 @@ function PreviewCard({ form, employmentTypes, workModes }: {
   );
 }
 
-function ReviewStep({ form, employmentTypes, workModes, screeningModes, onEdit }: {
+function ReviewStep({
+  form,
+  stages,
+  employmentTypes,
+  workModes,
+  screeningModes,
+  assessmentNeedsConfig,
+  interviewUnconfigured,
+  onEdit,
+}: {
   form: JobUpsertRequest;
+  stages: StageItemInput[];
   employmentTypes: { value: string; label: string }[];
   workModes: { value: string; label: string }[];
   screeningModes: { value: string; label: string; description: string; icon: LucideIcon }[];
+  assessmentNeedsConfig: boolean;
+  interviewUnconfigured: boolean;
   onEdit: (step: number) => void;
 }) {
   const t = useT();
   const locale = useLocale();
   const skills = form.skills ?? [];
   const mode = screeningModes.find((item) => item.value === form.screeningMode) ?? screeningModes[0];
+  const orderedActiveStages = [...stages]
+    .filter((s) => s.active)
+    .sort((a, b) => a.sortOrder - b.sortOrder);
   return (
     <div className="flex flex-col gap-4">
       <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-container-low)] p-5">
@@ -1043,6 +1118,36 @@ function ReviewStep({ form, employmentTypes, workModes, screeningModes, onEdit }
             </span>
           ))}
         </div>
+      </ReviewSection>
+      <ReviewSection title="Quy trình vòng tuyển dụng" onEdit={() => onEdit(3)}>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {orderedActiveStages.map((stage, idx) => (
+            <span
+              key={stage.stageCode}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-surface-container-low)] px-3 py-1 text-xs font-medium text-[var(--color-on-surface)]"
+            >
+              <span className="font-semibold text-[var(--color-primary)]">{idx + 1}.</span>
+              {t(`recruiter.ops.jobs.stagesPanel.stageNames.${stage.stageCode}`)}
+            </span>
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-[var(--color-on-surface-variant)]">
+          Quy trình các vòng sẽ được khóa cố định ngay khi tin tuyển dụng được xuất bản.
+        </p>
+        {(assessmentNeedsConfig || interviewUnconfigured) && (
+          <div className="mt-3 space-y-1.5 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-900">
+            {assessmentNeedsConfig && (
+              <p className="font-medium">
+                • Vòng Đánh giá kỹ thuật (Assessment) đang bật nhưng chưa có cấu hình đề thi. Hãy lưu nháp và thiết lập bài Assessment trước khi đăng tuyển.
+              </p>
+            )}
+            {interviewUnconfigured && (
+              <p>
+                • Vòng Phỏng vấn AI đang bật và chưa tùy chỉnh chính sách riêng (mặc định 5 câu hỏi, điểm đạt 70/100). Bạn có thể tùy chỉnh thêm ở trang chi tiết tin sau khi lưu.
+              </p>
+            )}
+          </div>
+        )}
       </ReviewSection>
       <ReviewSection title={t("recruiter.ops.jobs.form.reviewScreeningTitle")} onEdit={() => onEdit(3)}>
         <p className="flex items-center gap-2 text-sm font-medium">

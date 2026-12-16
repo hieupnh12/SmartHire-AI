@@ -33,7 +33,7 @@ from build_traceability import MAIN, SUBJECT_SUFFIXES, TEST, guess_kind, norm_pa
 from fill_test_report import HISTORY_KEYS, load_content, next_version  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-REPORT = ROOT / "docs" / "test" / "Report5_Unit Test.xls"
+REPORT = ROOT / "docs" / "test" / "Report5_Unit_Test.xls"
 CONTENT_DIR = Path(__file__).resolve().parent / "content" / "unit_test"
 SUREFIRE = ROOT / "backend" / "target" / "surefire-reports"
 JACOCO_CSV = ROOT / "backend" / "target" / "site" / "jacoco" / "jacoco.csv"

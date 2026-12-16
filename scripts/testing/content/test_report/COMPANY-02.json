@@ -1,0 +1,55 @@
+{
+  "feature_name": "Invite Tenant Staff",
+  "actor": "Tenant Admin",
+  "test_requirement": "Verify tenant staff invitation RBAC, candidate exclusion, pending invitation resend, expiration/revocation handling, SMTP fallback acceptUrl, and safe staff locking with atomic job ownership transfer.",
+  "cases": {
+    "COMPANY-02-TC01": {
+      "rule": "Chỉ admin tenant được mời. Role mời: mọi role trong bảng roles trừ CANDIDATE (gồm TENANT_ADMIN, ADMIN, HR, RECRUITER và role custom). Không mời CANDIDATE.",
+      "function": "Invitation RBAC",
+      "description": "Verify only tenant admins can invite staff and CANDIDATE role cannot be invited.",
+      "procedure": "1. Invite staff as Recruiter.\n2. Invite with role=CANDIDATE as Tenant Admin.\n3. Invite with HR/custom role as Tenant Admin.",
+      "expected": "Step 1: HTTP 403.\nStep 2: HTTP 400.\nStep 3: HTTP 200/201.",
+      "precondition": "Tenant Admin and Recruiter exist."
+    },
+    "COMPANY-02-TC02": {
+      "rule": "Bảng quản lý nhân viên (GET /api/v1/tenant/users) không gồm tài khoản CANDIDATE.",
+      "function": "Staff Listing",
+      "description": "Verify GET /api/v1/tenant/users excludes CANDIDATE accounts.",
+      "procedure": "1. Query GET /api/v1/tenant/users.",
+      "expected": "Returned list includes staff accounts only and omits CANDIDATE users.",
+      "precondition": "Tenant A has staff and candidates."
+    },
+    "COMPANY-02-TC03": {
+      "rule": "Email đã có user thì 409. Email đang PENDING thì cấp lại token, gia hạn 72 giờ và gửi lại mail, không trả 409.",
+      "function": "Duplicate & Resend",
+      "description": "Verify inviting an existing user returns 409 while re-inviting a PENDING email regenerates token and extends 72h.",
+      "procedure": "1. Invite an already active user email.\n2. Invite an email that already has a PENDING invitation.",
+      "expected": "Step 1: HTTP 409.\nStep 2: HTTP 200 with rotated token and +72h expiration.",
+      "precondition": "Active user and PENDING invitation exist."
+    },
+    "COMPANY-02-TC04": {
+      "rule": "User chỉ tạo khi accept. Token hết hạn / đã dùng / đã thu hồi (REVOKED) → 400.",
+      "function": "Token Lifecycle",
+      "description": "Verify user is created only upon acceptance and expired/used/REVOKED tokens return HTTP 400.",
+      "procedure": "1. Inspect users table before acceptance.\n2. Accept with expired, already-used, and REVOKED tokens.",
+      "expected": "User does not exist prior to acceptance; invalid tokens return HTTP 400.",
+      "precondition": "Expired, used, and revoked invitations exist."
+    },
+    "COMPANY-02-TC05": {
+      "rule": "SMTP tùy chọn: Gmail công ty và SMTP nền tảng đều lỗi thì API vẫn trả acceptUrl để copy. Lời mời PENDING được giữ.",
+      "function": "SMTP Fallback",
+      "description": "Verify invitation API returns acceptUrl and preserves PENDING state even if SMTP sending fails.",
+      "procedure": "1. Simulate SMTP failure and send staff invitation.",
+      "expected": "API succeeds, preserves PENDING invitation in DB, and returns acceptUrl for manual copy.",
+      "precondition": "Tenant Admin is authenticated."
+    },
+    "COMPANY-02-TC06": {
+      "rule": "Khóa / vô hiệu hóa nhân viên (PATCH /api/v1/tenant/users/{id}/status): / Không thể tự khóa/vô hiệu hóa chính mình (400 CANNOT_LOCK_SELF). / Không thể khóa/vô hiệu hóa TENANT_ADMIN đang ACTIVE cuối cùng (409 LAST_TENANT_ADMIN). / Nếu nhân viên đang là chủ sở hữu (OWNER / createdBy) của job chưa xóa, phải truyền transferToUserId để chuyển giao quyền chủ sở hữu nguyên tử trong cùng transaction; nếu thiếu trả 409 OWNER_TRANSFER_REQUIRED. / Khi chuyển trạng thái sang LOCKED hoặc DISABLED, các refresh session trong Redis bị xóa và JwtAuthenticationFilter từ chối ngay access token còn hạn.",
+      "function": "Locking & Ownership Transfer",
+      "description": "Verify staff lock prevents self-lock, last TENANT_ADMIN lock, requires transferToUserId for job owners, and invalidates JWT/Redis sessions.",
+      "procedure": "1. Attempt self-lock and locking last active TENANT_ADMIN.\n2. Lock a job owner without transferToUserId, then retry with transferToUserId.\n3. Use locked user's existing JWT.",
+      "expected": "Self-lock returns 400 CANNOT_LOCK_SELF; last admin returns 409 LAST_TENANT_ADMIN; missing transfer returns 409 OWNER_TRANSFER_REQUIRED; with transfer, jobs reassign atomically and old JWT/refresh tokens are rejected immediately.",
+      "precondition": "Multiple staff and owned jobs exist."
+    }
+  }
+}

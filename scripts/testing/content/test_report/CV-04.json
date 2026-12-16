@@ -1,0 +1,23 @@
+{
+  "feature_name": "AI Skill Analysis",
+  "actor": "System",
+  "test_requirement": "Verify Redis distributed lock prevents concurrent double-runs of skill analysis and persists model_version.",
+  "cases": {
+    "CV-04-TC01": {
+      "rule": "Redis lock chống double-run.",
+      "function": "Concurrency Lock",
+      "description": "Verify Redis lock prevents concurrent duplicate AI skill analysis runs for the same CV.",
+      "procedure": "1. Trigger two concurrent skill analysis requests for the same cvId.",
+      "expected": "Redis lock serializes/skips the second run so analysis executes once.",
+      "precondition": "Redis is running."
+    },
+    "CV-04-TC02": {
+      "rule": "Lưu model_version.",
+      "function": "Model Versioning",
+      "description": "Verify skill analysis persists the AI model_version used for traceability.",
+      "procedure": "1. Run skill analysis on a parsed CV.\n2. Inspect cv_analyses.model_version.",
+      "expected": "model_version column is populated with the active model identifier.",
+      "precondition": "Parsed CV exists."
+    }
+  }
+}

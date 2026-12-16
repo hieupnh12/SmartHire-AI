@@ -1,0 +1,71 @@
+{
+  "feature_name": "GitHub Profile Analysis during CV Screening",
+  "actor": "Recruiter",
+  "test_requirement": "Verify safe null fallback on missing/private GitHub repos, dependency/author safeguards, incremental commit/architecture caching, prompt/strategy versioning, resource bounds, optional GITHUB_TOKEN, and admin task config.",
+  "cases": {
+    "CV-06-GitHub-Analysis-TC01": {
+      "rule": "Không có GitHub, URL sai, repository private, lỗi API, thiếu file nguồn hoặc Trust Gate skip: score là null. Không gán 0 và không làm CV fail.",
+      "function": "Graceful Skip",
+      "description": "Verify missing/invalid URL, private repo, API failure, or Trust Gate skip yields null score without failing CV.",
+      "procedure": "1. Analyze CVs with no GitHub URL, private repo URL, and simulated GitHub 403 error.",
+      "expected": "github_analyses score is null and CV screening score is unaffected.",
+      "precondition": "Candidate CV exists."
+    },
+    "CV-06-GitHub-Analysis-TC02": {
+      "rule": "Không kết luận thành thạo một kỹ năng chỉ vì có dependency hoặc README.",
+      "function": "Evidence Rule",
+      "description": "Verify skill proficiency is never concluded solely from dependency files or README mentions.",
+      "procedure": "1. Analyze a repo listing 'Kubernetes' only in README/package.json with zero related code files.",
+      "expected": "Analyzer does not claim verified Kubernetes proficiency from README/dependency alone.",
+      "precondition": "Sample GitHub repository data exists."
+    },
+    "CV-06-GitHub-Analysis-TC03": {
+      "rule": "Không kết luận ứng viên là tác giả toàn bộ repository; hiển thị rõ số commit khớp / mẫu commit và danh sách tác giả.",
+      "function": "Authorship Attribution",
+      "description": "Verify report displays matched commit count/sample and author list without assuming sole authorship.",
+      "procedure": "1. Analyze a multi-contributor GitHub repository.",
+      "expected": "Output displays matched candidate commit ratio and contributor list explicitly.",
+      "precondition": "Multi-author repo metadata is mocked/fetched."
+    },
+    "CV-06-GitHub-Analysis-TC04": {
+      "rule": "Commit mới chỉ đọc lại file liên quan đã đổi. Đổi file kiến trúc (pom.xml, cấu hình, security) thì chọn lại bộ file, không gửi cả repository.",
+      "function": "Incremental Analysis",
+      "description": "Verify new commits re-read only changed relevant files unless architectural config files change.",
+      "procedure": "1. Trigger re-analysis after a single service file commit, then after a pom.xml commit.",
+      "expected": "Single file commit fetches only changed file; pom.xml change re-selects core file set without dumping entire repo.",
+      "precondition": "Cached GitHub analysis exists."
+    },
+    "CV-06-GitHub-Analysis-TC05": {
+      "rule": "Đổi app.github.strategy-version (github-v2) hoặc prompt-version (github-prompt-v2) / model trong fingerprint thì không dùng cache cũ.",
+      "function": "Cache Fingerprint",
+      "description": "Verify bumping strategy-version, prompt-version, or model invalidates prior GitHub analysis cache.",
+      "procedure": "1. Change app.github.strategy-version or prompt-version and re-run analysis for same repo.",
+      "expected": "Cache fingerprint misses and triggers fresh analysis.",
+      "precondition": "Cached GitHub analysis exists."
+    },
+    "CV-06-GitHub-Analysis-TC06": {
+      "rule": "Giới hạn mặc định: 2 repository, 6 file/repo, 8 KB/file, 28 KB tổng, 28.000 ký tự prompt, README tối đa 600 ký tự, timeout 12 giây, retry GitHub 2 lần, listener 1-2.",
+      "function": "Resource Limits",
+      "description": "Verify analyzer caps at 2 repos, 6 files/repo, 8KB/file, 28KB total, 28k prompt chars, 600-char README, 12s timeout, 2 retries.",
+      "procedure": "1. Analyze a profile with 5 repos and 20 large files.",
+      "expected": "Analyzer truncates strictly within configured bounds without exceeding limits.",
+      "precondition": "Large repo fixture is available."
+    },
+    "CV-06-GitHub-Analysis-TC07": {
+      "rule": "Token GitHub tuỳ chọn (GITHUB_TOKEN) chỉ để tăng rate limit. Không nhận token của ứng viên.",
+      "function": "GitHub Token Policy",
+      "description": "Verify optional server GITHUB_TOKEN boosts rate limit while candidate-supplied tokens are never accepted.",
+      "procedure": "1. Run analysis with server GITHUB_TOKEN configured.\n2. Pass a token field in candidate CV payload.",
+      "expected": "Server token is used for GitHub API headers; candidate-provided token is ignored.",
+      "precondition": "GITHUB_TOKEN env var is configured."
+    },
+    "CV-06-GitHub-Analysis-TC08": {
+      "rule": "Task model GITHUB_ANALYSIS được quản trị tại /admin/system/ai-config.",
+      "function": "AI Task Configuration",
+      "description": "Verify GITHUB_ANALYSIS task model is configurable at /admin/system/ai-config.",
+      "procedure": "1. Open /admin/system/ai-config and update GITHUB_ANALYSIS model routing.",
+      "expected": "Updated model configuration persists and is used by GitHub analyzer.",
+      "precondition": "Workspace Admin is authenticated."
+    }
+  }
+}

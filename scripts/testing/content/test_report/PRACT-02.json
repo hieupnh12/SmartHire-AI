@@ -1,0 +1,23 @@
+{
+  "feature_name": "AI Feedback Generation",
+  "actor": "Candidate",
+  "test_requirement": "Verify practice feedback tone and answer privacy rules (To Do feature: not included in current release).",
+  "cases": {
+    "PRACT-02-TC01": {
+      "rule": "Tone constructive.",
+      "function": "Constructive Tone",
+      "description": "Verify generated practice feedback uses constructive coaching tone.",
+      "procedure": "1. Generate feedback on a completed practice session.",
+      "expected": "Feedback highlights strengths and actionable improvements.",
+      "precondition": "Practice session exists."
+    },
+    "PRACT-02-TC02": {
+      "rule": "Không lộ đáp án ideal nguyên văn nếu policy.",
+      "function": "Answer Policy",
+      "description": "Verify ideal answers remain hidden verbatim when disclosure policy is off.",
+      "procedure": "1. Fetch practice feedback with revealIdeal=false.",
+      "expected": "Feedback omits verbatim ideal answer text.",
+      "precondition": "Practice feedback exists."
+    }
+  }
+}

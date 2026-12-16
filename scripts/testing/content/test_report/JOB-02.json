@@ -1,0 +1,31 @@
+{
+  "feature_name": "Job Publishing",
+  "actor": "Recruiter",
+  "test_requirement": "Verify publishing prerequisites (title, description, >=1 skill), PUBLISHED + non-expired deadline application guard, and legacy DATE deadline normalization to 23:59:59 UTC.",
+  "cases": {
+    "JOB-02-TC01": {
+      "rule": "Publish cần title, description và ít nhất 1 skill.",
+      "function": "Publish Prerequisites",
+      "description": "Verify publishing a job requires non-empty title, description, and at least one skill requirement.",
+      "procedure": "1. Attempt to publish a draft job missing description or skills.\n2. Add skill and publish.",
+      "expected": "Step 1: HTTP 400.\nStep 2: Job transitions to PUBLISHED.",
+      "precondition": "Draft job exists."
+    },
+    "JOB-02-TC02": {
+      "rule": "Chỉ PUBLISHED (và deadline còn sau thời điểm hiện tại, hoặc null) nhận application / CV candidate.",
+      "function": "Application Deadline Gate",
+      "description": "Verify candidates can apply only when job is PUBLISHED and deadline is null or in the future.",
+      "procedure": "1. Apply to DRAFT, CLOSED, and past-deadline PUBLISHED jobs.\n2. Apply to future-deadline PUBLISHED job.",
+      "expected": "Step 1: HTTP 400/409.\nStep 2: Application succeeds.",
+      "precondition": "Jobs with past and future deadlines exist."
+    },
+    "JOB-02-TC03": {
+      "rule": "Recruiter set deadline datetime trên form job. Job cũ kiểu DATE được đưa về 23:59:59 UTC.",
+      "function": "Deadline Normalization",
+      "description": "Verify legacy DATE-only job deadlines normalize to 23:59:59 UTC while datetime deadlines preserve exact timestamp.",
+      "procedure": "1. Inspect/apply near boundary of a legacy date-only job and a datetime job.",
+      "expected": "Legacy date deadline stays open until 23:59:59 UTC; datetime deadline closes at exact time.",
+      "precondition": "Legacy and datetime jobs exist."
+    }
+  }
+}

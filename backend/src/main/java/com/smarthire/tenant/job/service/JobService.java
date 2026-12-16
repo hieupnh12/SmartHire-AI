@@ -16,6 +16,7 @@ import com.smarthire.domain.tenant.repository.ApplicationRepository;
 import com.smarthire.domain.tenant.repository.JobRepository;
 import com.smarthire.domain.tenant.repository.JobSkillRepository;
 import com.smarthire.domain.tenant.repository.JobScreeningConfigRepository;
+import com.smarthire.domain.tenant.repository.JobTestRepository;
 import com.smarthire.domain.tenant.repository.RecruitmentStageRepository;
 import com.smarthire.tenant.cv.dto.CvModels.JobCreateRequest;
 import com.smarthire.tenant.cv.dto.CvModels.JobOption;
@@ -32,6 +33,8 @@ import com.smarthire.tenant.job.dto.JobModels.FunnelSummary;
 import com.smarthire.tenant.job.dto.JobModels.JobPage;
 import com.smarthire.tenant.job.dto.JobModels.JobUpsertRequest;
 import com.smarthire.tenant.job.dto.JobModels.PublicJob;
+import com.smarthire.tenant.job.dto.JobModels.PublishReadiness;
+import com.smarthire.tenant.job.dto.JobModels.PublishReadinessItem;
 import com.smarthire.tenant.job.dto.JobModels.StageItem;
 import com.smarthire.tenant.job.dto.JobModels.StageView;
 import com.smarthire.tenant.job.dto.JobModels.StagesRequest;
@@ -122,6 +125,12 @@ public class JobService {
     private org.springframework.beans.factory.ObjectProvider<JobAlertService> jobAlerts;
     private com.smarthire.tenant.knowledge.service.JobKnowledgeService jobKnowledgeService;
     private TenantRecruitmentPolicyService recruitmentPolicy;
+    private JobTestRepository jobTests;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setJobTests(JobTestRepository jobTests) {
+        this.jobTests = jobTests;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setRecruitmentPolicy(TenantRecruitmentPolicyService recruitmentPolicy) {
@@ -200,12 +209,17 @@ public class JobService {
             AssignmentRole roleEnum = jobAccess.currentRole(id);
             String currentUserRole = roleEnum == null ? null : roleEnum.name();
             boolean overrideAllowed = recruitmentPolicy == null || recruitmentPolicy.isJobOverrideAllowed();
-            boolean canEditWorkflow = overrideAllowed && (jobAccess.isAdmin() || roleEnum == AssignmentRole.OWNER);
+            long applicationCount = applications.countByJob_Id(id);
+            String lockReason = workflowLockReason(job, applicationCount, roleEnum, overrideAllowed);
+            boolean canEditWorkflow = "NONE".equals(lockReason);
             boolean canEdit = jobAccess.canEditJob(id);
             boolean canManage = jobAccess.canManagePermissions(id);
-            return mapper.detail(job, skillViews(id), stageViews(id), applications.countByJob_Id(id),
+            List<JobSkillView> skillList = skillViews(id);
+            List<StageView> stageList = stageViews(id);
+            PublishReadiness readiness = buildPublishReadiness(job, !skillList.isEmpty(), stageList);
+            return mapper.detail(job, skillList, stageList, applicationCount,
                     screeningConfigs.findById(id).orElse(null), canEditWorkflow, currentUserRole,
-                    canEdit, canManage);
+                    canEdit, canManage, lockReason, readiness);
         } catch (BusinessException ex) {
             throw ex;
         } catch (RuntimeException ex) {
@@ -265,7 +279,7 @@ public class JobService {
                 null, null, null, "FULL_TIME", "HYBRID", null, ScreeningMode.MANUAL, 1, null,
                 null, null, "VND", true, null, null,
                 skillsOrDefault(request.skills()), null, null, null));
-        JobDetail published = publish(created.id());
+        JobDetail published = publishInternal(created.id(), false);
         return new JobOption(published.id(), published.title(), published.status());
     }
 
@@ -308,6 +322,12 @@ public class JobService {
             List<StageItem> requestedNormalized = StageCatalogRules.validateAndNormalize(request.stages());
             List<StageItem> existingNormalized = StageCatalogRules.normalizeWithFallback(currentStages);
             if (!existingNormalized.equals(requestedNormalized)) {
+                if (isWorkflowLocked(job)) {
+                    throw new BusinessException(
+                            "Quy trình vòng tuyển dụng đã được cố định sau khi xuất bản tin hoặc có ứng viên, không thể thay đổi",
+                            HttpStatus.CONFLICT,
+                            "JOB_STAGES_LOCKED");
+                }
                 // Only OWNER (or admin) may reconfigure recruitment stages when tenant allows job override.
                 jobAccess.requireOwner(id);
                 if (recruitmentPolicy != null && !recruitmentPolicy.isJobOverrideAllowed()) {
@@ -386,6 +406,10 @@ public class JobService {
 
     @Transactional
     public JobDetail publish(long id) {
+        return publishInternal(id, true);
+    }
+
+    private JobDetail publishInternal(long id, boolean enforceReadinessBlockers) {
         jobAccess.requireOwnerOrCollaborator(id);
         Job job = managed(id);
         if (job.getStatus() == JobStatus.PUBLISHED) {
@@ -407,6 +431,19 @@ public class JobService {
             jobAccess.requireOwner(id);
         }
         ensureCatalogStages(job);
+        if (enforceReadinessBlockers) {
+            PublishReadiness readiness = buildPublishReadiness(job, !requiredSkills.isEmpty(), stageViews(id));
+            if (readiness.hasBlockers()) {
+                PublishReadinessItem blocker = readiness.items().stream()
+                        .filter(item -> !item.ready() && "BLOCKER".equals(item.severity()))
+                        .findFirst()
+                        .orElseThrow();
+                String code = "ASSESSMENT_CONFIG".equals(blocker.code())
+                        ? "ASSESSMENT_NOT_CONFIGURED"
+                        : blocker.code() + "_REQUIRED";
+                throw new BusinessException(blocker.message(), HttpStatus.UNPROCESSABLE_ENTITY, code);
+            }
+        }
         boolean firstPublish = job.getPublishedAt() == null;
         job.setStatus(JobStatus.PUBLISHED);
         job.setPublishedAt(firstPublish ? Instant.now() : job.getPublishedAt());
@@ -515,15 +552,21 @@ public class JobService {
 
     @Transactional
     public List<StageView> replaceStages(long jobId, StagesRequest request) {
-        // Only OWNER (or admin) may replace the full stage configuration.
+        // Only OWNER (or admin) may replace the full stage configuration while job is unpublished and has no applicants.
         jobAccess.requireOwner(jobId);
+        Job job = managed(jobId);
+        if (isWorkflowLocked(job)) {
+            throw new BusinessException(
+                    "Quy trình vòng tuyển dụng đã được cố định sau khi xuất bản tin hoặc có ứng viên, không thể thay đổi",
+                    HttpStatus.CONFLICT,
+                    "JOB_STAGES_LOCKED");
+        }
         if (recruitmentPolicy != null && !recruitmentPolicy.isJobOverrideAllowed()) {
             throw new BusinessException(
                     "Công ty không cho phép chỉnh sửa quy trình tuyển dụng riêng cho từng vị trí",
                     HttpStatus.CONFLICT,
                     "JOB_STAGE_OVERRIDE_DISABLED");
         }
-        Job job = managed(jobId);
         List<StageItem> normalized = replaceStagesInternal(job, request.stages());
         jobs.save(job);
         screening.syncGateWeightsForStages(job, normalized);
@@ -892,6 +935,116 @@ public class JobService {
             return LocalDateTime.parse(value).toInstant(ZoneOffset.UTC);
         }
         return Instant.parse(value);
+    }
+
+    private boolean isWorkflowLocked(Job job) {
+        return isWorkflowLocked(job, job == null || job.getId() == null ? 0 : applications.countByJob_Id(job.getId()));
+    }
+
+    private boolean isWorkflowLocked(Job job, long applicationCount) {
+        if (job == null || job.getId() == null) return false;
+        return job.getPublishedAt() != null
+                || job.getStatus() == JobStatus.PUBLISHED
+                || job.getStatus() == JobStatus.PAUSED
+                || job.getStatus() == JobStatus.CLOSED
+                || job.getStatus() == JobStatus.ARCHIVED
+                || applicationCount > 0;
+    }
+
+    private String workflowLockReason(Job job, long applicationCount, AssignmentRole roleEnum, boolean overrideAllowed) {
+        if (job.getStatus() == JobStatus.CLOSED || job.getStatus() == JobStatus.ARCHIVED) {
+            return "JOB_CLOSED";
+        }
+        if (job.getPublishedAt() != null
+                || job.getStatus() == JobStatus.PUBLISHED
+                || job.getStatus() == JobStatus.PAUSED) {
+            return "JOB_PUBLISHED";
+        }
+        if (applicationCount > 0) {
+            return "JOB_HAS_APPLICANTS";
+        }
+        if (!overrideAllowed) {
+            return "TENANT_POLICY_LOCKED";
+        }
+        if (!jobAccess.isAdmin() && roleEnum != AssignmentRole.OWNER) {
+            return "NO_PERMISSION";
+        }
+        return "NONE";
+    }
+
+    private PublishReadiness buildPublishReadiness(Job job, boolean hasRequiredSkills, List<StageView> stageViews) {
+        if (job == null || job.getId() == null) {
+            return new PublishReadiness(false, true, false, List.of());
+        }
+        long jobId = job.getId();
+        List<PublishReadinessItem> items = new ArrayList<>();
+
+        boolean basicReady = job.getTitle() != null && !job.getTitle().isBlank()
+                && job.getDescription() != null && !job.getDescription().isBlank();
+        items.add(new PublishReadinessItem(
+                "BASIC_INFO",
+                null,
+                "BLOCKER",
+                basicReady,
+                basicReady ? "Đã có tiêu đề và mô tả công việc" : "Cần nhập đầy đủ tiêu đề và mô tả công việc",
+                "/recruiter/jobs/" + jobId + "/edit"));
+
+        items.add(new PublishReadinessItem(
+                "SKILLS",
+                null,
+                "BLOCKER",
+                hasRequiredSkills,
+                hasRequiredSkills ? "Đã thiết lập kỹ năng yêu cầu" : "Cần thêm ít nhất 1 kỹ năng yêu cầu trước khi xuất bản",
+                "/recruiter/jobs/" + jobId + "/edit"));
+
+        if (isStageEnabledInViews(stageViews, RecruitmentStageCode.ASSESSMENT)) {
+            boolean assessmentReady = job.getAssessmentConfigJson() != null
+                    || (jobTests != null && !jobTests.findByJob_IdOrderByIdDesc(jobId).isEmpty());
+            items.add(new PublishReadinessItem(
+                    "ASSESSMENT_CONFIG",
+                    RecruitmentStageCode.ASSESSMENT.name(),
+                    "BLOCKER",
+                    assessmentReady,
+                    assessmentReady
+                            ? "Đã cấu hình bài đánh giá kỹ thuật (Assessment)"
+                            : "Vòng Đánh giá kỹ thuật đang bật nhưng chưa cấu hình đề thi/cấu trúc bài test",
+                    "/recruiter/jobs/" + jobId + "/assessments?tab=config"));
+        }
+
+        if (isStageEnabledInViews(stageViews, RecruitmentStageCode.INTERVIEW)) {
+            boolean interviewConfigured = job.getAiInterviewPolicyJson() != null;
+            items.add(new PublishReadinessItem(
+                    "AI_INTERVIEW_CONFIG",
+                    RecruitmentStageCode.INTERVIEW.name(),
+                    "WARNING",
+                    interviewConfigured,
+                    interviewConfigured
+                            ? "Đã thiết lập chính sách Phỏng vấn AI"
+                            : "Vòng Phỏng vấn AI chưa tùy chỉnh chính sách riêng (sẽ dùng mặc định 5 câu hỏi, điểm đạt 70)",
+                    "/recruiter/jobs/" + jobId + "/ai-interviews?tab=config"));
+        }
+
+        boolean hasBlockers = items.stream().anyMatch(item -> !item.ready() && "BLOCKER".equals(item.severity()));
+        boolean hasWarnings = items.stream().anyMatch(item -> !item.ready() && "WARNING".equals(item.severity()));
+        return new PublishReadiness(!hasBlockers, hasBlockers, hasWarnings, List.copyOf(items));
+    }
+
+    private boolean isStageEnabledInViews(List<StageView> stageViews, RecruitmentStageCode code) {
+        if (stageViews != null && !stageViews.isEmpty()) {
+            return stageViews.stream()
+                    .filter(s -> code.name().equalsIgnoreCase(s.stageCode()))
+                    .findFirst()
+                    .map(StageView::active)
+                    .orElse(true);
+        }
+        List<StageItem> fallback = recruitmentPolicy != null
+                ? recruitmentPolicy.getPolicy().stages()
+                : StageCatalogRules.defaultCatalog();
+        return fallback.stream()
+                .filter(s -> code.name().equalsIgnoreCase(s.stageCode()))
+                .findFirst()
+                .map(StageItem::active)
+                .orElse(true);
     }
 
     private static String blankToNull(String value) {

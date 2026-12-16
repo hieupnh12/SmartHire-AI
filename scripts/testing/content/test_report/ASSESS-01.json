@@ -1,0 +1,159 @@
+{
+  "feature_name": "Multiple Choice Test",
+  "actor": "Recruiter",
+  "test_requirement": "Verify MCQ/MULTIPLE_CHOICE/ESSAY support, serialized single-attempt official tests vs repeatable Demo UI, application-bound assignment, invitation/reminder preconditions, SMTP outbox behavior, staff RBAC, draft/publish lock, passingScore, question/option limits, metadata privacy, candidate ownership, upsert save atomicity, server-side deadline expiry, and field validation.",
+  "cases": {
+    "ASSESS-01-TC01": {
+      "rule": "Backend và màn hình làm bài Candidate hỗ trợ MCQ (một đáp án, mặc định khi bỏ questionType), MULTIPLE_CHOICE (nhiều đáp án), ESSAY (tự luận). Candidate dùng radio/checkbox/textarea theo loại câu hỏi; lưu, khôi phục và tính tiến độ theo dữ liệu tương ứng. Form biên soạn thủ công của recruiter vẫn là MCQ. Coding, randomize và cấp quyền thi lại chưa triển khai.",
+      "function": "Question Types",
+      "description": "Verify candidate test runner supports MCQ, MULTIPLE_CHOICE, and ESSAY while rejecting unimplemented coding creation in MCQ flow.",
+      "procedure": "1. Create and take an assessment containing MCQ, MULTIPLE_CHOICE, and ESSAY questions.\n2. Save and reload answers.",
+      "expected": "UI renders radio, checkboxes, and textarea respectively; answers persist and restore accurately.",
+      "precondition": "Assessment with all 3 types exists."
+    },
+    "ASSESS-01-TC02": {
+      "rule": "Start được tuần tự hóa bằng khóa hàng đề. Đề chính thức trả đúng lượt đã có của cặp test/application, kể cả đã hoàn thành, và không tạo lượt thi lại.",
+      "function": "Serialized Start",
+      "description": "Verify official assessment start is row-locked and returns existing submission without creating retakes.",
+      "procedure": "1. Call start twice concurrently for the same official test/application.\n2. Call start again after completion.",
+      "expected": "Both calls return the same submission record; no second official attempt is created.",
+      "precondition": "Official test is assigned to application."
+    },
+    "ASSESS-01-TC03": {
+      "rule": "Ứng viên chỉ bắt đầu đề đã gắn đúng hồ sơ. Ngoại lệ: đề [Demo UI] Bài kiểm tra kỹ thuật là mẫu giao diện, hiện thêm trong danh sách, làm lại được nhiều lần, và không dùng để chuyển vòng hay tính điểm cổng. Đề này được tạo khi ứng viên mở danh sách bài.",
+      "function": "Demo UI vs Official",
+      "description": "Verify candidate can only start tests assigned to their application except repeatable '[Demo UI]' sample test.",
+      "procedure": "1. Attempt to start an unassigned published test.\n2. Open assessment list and start '[Demo UI]' multiple times.",
+      "expected": "Unassigned official test returns 409/404; '[Demo UI]' is auto-seeded, repeatable, and excluded from workflow gating.",
+      "precondition": "Candidate has an active application."
+    },
+    "ASSESS-01-TC04": {
+      "rule": "Gửi assessment (send_assessment) chỉ nhắc đề đã gắn đúng hồ sơ. Đề published không gắn hồ sơ trả 409 ASSESSMENT_NOT_ASSIGNED. Ứng viên không mở được catalog mọi đề của job.",
+      "function": "Assignment Gate",
+      "description": "Verify send_assessment rejects published tests not assigned to the target application (409 ASSESSMENT_NOT_ASSIGNED).",
+      "procedure": "1. Call send_assessment with a published test belonging to a different application or catalog.",
+      "expected": "HTTP 409, code ASSESSMENT_NOT_ASSIGNED.",
+      "precondition": "Staff and published unassigned test exist."
+    },
+    "ASSESS-01-TC05": {
+      "rule": "Điều kiện gửi: staff được gán job; đề PUBLISHED, job chưa xóa; đơn cùng job, chưa lưu trữ/rút, trạng thái INTERVIEW hoặc ASSESSMENT. Không yêu cầu AI Interview PASSED. Lỗi: 403 ASSESSMENT_FORBIDDEN, 404 ASSESSMENT_NOT_FOUND, 409 TEST_UNAVAILABLE / APPLICATION_JOB_MISMATCH / APPLICATION_NOT_ELIGIBLE / ASSESSMENT_ALREADY_COMPLETED.",
+      "function": "Send Preconditions",
+      "description": "Verify send_assessment enforces job assignment, PUBLISHED test, eligible application status (INTERVIEW/ASSESSMENT), and returns exact error codes.",
+      "procedure": "1. Send as unassigned recruiter (403 ASSESSMENT_FORBIDDEN).\n2. Send archived/draft test (409 TEST_UNAVAILABLE) or mismatched job (409 APPLICATION_JOB_MISMATCH) or ineligible status (409 APPLICATION_NOT_ELIGIBLE).",
+      "expected": "Each invalid precondition returns its exact HTTP status and error code; valid INTERVIEW/ASSESSMENT succeeds.",
+      "precondition": "Applications and tests in various states exist."
+    },
+    "ASSESS-01-TC06": {
+      "rule": "Được gửi lại (nhắc) khi ứng viên chưa hoàn thành đề; lượt gần nhất đã SUBMITTED/GRADED/EXPIRED thì từ chối. Đơn đã ở ASSESSMENT không ghi thêm lịch sử trạng thái.",
+      "function": "Resend Reminder",
+      "description": "Verify reminder succeeds for unfinished attempts without duplicating status history, and rejects SUBMITTED/GRADED/EXPIRED.",
+      "procedure": "1. Resend invitation while submission is IN_PROGRESS/unstarted.\n2. Resend after submission is SUBMITTED/GRADED/EXPIRED.",
+      "expected": "Step 1 succeeds without extra status history row.\nStep 2 returns 409 ASSESSMENT_ALREADY_COMPLETED.",
+      "precondition": "Application in ASSESSMENT exists."
+    },
+    "ASSESS-01-TC07": {
+      "rule": "Email gửi trực tiếp qua SMTP và ghi email_outbox (purpose = ASSESSMENT_INVITATION, SENT/FAILED, không retry). Email lỗi không làm hỏng request; thông báo trong hệ thống vẫn được tạo, response trả emailSent = false.",
+      "function": "Invitation Email Outbox",
+      "description": "Verify assessment invitation logs email_outbox (ASSESSMENT_INVITATION) and still creates notification if SMTP fails.",
+      "procedure": "1. Trigger send_assessment with SMTP failing.",
+      "expected": "Request succeeds with emailSent=false, email_outbox records FAILED without retry, and in-app notification is created.",
+      "precondition": "Staff is authenticated."
+    },
+    "ASSESS-01-TC08": {
+      "rule": "Staff (RECRUITER, HR, ADMIN, TENANT_ADMIN) trong đúng tenant được tạo, xem và sửa đề. Candidate không được gọi các API quản lý đề.",
+      "function": "Staff RBAC",
+      "description": "Verify only staff roles can create, view, and edit assessments while candidates receive 403.",
+      "procedure": "1. Call test management CRUD endpoints as Candidate vs Recruiter/HR/Admin.",
+      "expected": "Candidate receives HTTP 403 FORBIDDEN; staff roles succeed.",
+      "precondition": "Staff and Candidate accounts exist."
+    },
+    "ASSESS-01-TC09": {
+      "rule": "Tạo đề luôn ở trạng thái DRAFT; chỉ sửa/xóa câu hỏi và sửa thông tin đề trong bản nháp, không đổi job. Publish khóa nội dung và thời lượng. Job đã xóa không được dùng để tạo/sửa đề hoặc bắt đầu lượt mới.",
+      "function": "Draft & Publish Lock",
+      "description": "Verify tests start as DRAFT, lock content/duration once PUBLISHED, and block edits on deleted jobs.",
+      "procedure": "1. Create test (verify DRAFT) and edit questions.\n2. Publish test and attempt to edit questions or duration.\n3. Attempt to create/edit test on soft-deleted job.",
+      "expected": "DRAFT edits succeed; post-PUBLISH edits and deleted-job edits are rejected (HTTP 409).",
+      "precondition": "Staff is authenticated."
+    },
+    "ASSESS-01-TC10": {
+      "rule": "passingScore tùy chọn, tính theo điểm thô; publish kiểm tra từ 0 đến tổng điểm. Không có ngưỡng thì response passed là null.",
+      "function": "Passing Score",
+      "description": "Verify optional passingScore validates 0..totalPoints on publish and returns passed=null when omitted.",
+      "procedure": "1. Publish a 10-point test with passingScore=15.\n2. Publish and grade a test with passingScore=null.",
+      "expected": "Step 1 returns HTTP 400.\nStep 2 grades with passed=null.",
+      "precondition": "Draft test exists."
+    },
+    "ASSESS-01-TC11": {
+      "rule": "Tối đa 100 câu/đề, mỗi câu 1–10000 điểm, 2–10 options và đúng một option đúng. Option được quản lý cùng Question; PUT thay toàn bộ options và sinh ID mới. Không publish đề có coding ở luồng MCQ này.",
+      "function": "Question & Option Bounds",
+      "description": "Verify max 100 questions/test, 1-10000 points, 2-10 options with 1 correct option for MCQ, and PUT option replacement.",
+      "procedure": "1. Add 101st question, 0-point question, 1-option question, or 2 correct options on MCQ.\n2. Update question options via PUT.",
+      "expected": "Out-of-bound inputs return HTTP 400; PUT replaces options cleanly with new IDs.",
+      "precondition": "Draft test exists."
+    },
+    "ASSESS-01-TC12": {
+      "rule": "Metadata biên soạn tùy chọn trên câu hỏi: difficulty (Easy/Medium/Hard), skill, explanation. Excel import bắt buộc difficulty+skill trước khi lưu; API chấp nhận null. explanation chỉ trả cho staff, không lộ cho candidate.",
+      "function": "Metadata & Import Privacy",
+      "description": "Verify Excel import requires difficulty+skill, API allows null, and explanation is stripped from candidate responses.",
+      "procedure": "1. Import Excel missing difficulty/skill.\n2. Fetch test questions as Candidate vs Staff.",
+      "expected": "Import rejects missing metadata; Candidate response omits explanation field.",
+      "precondition": "Staff and Candidate exist."
+    },
+    "ASSESS-01-TC13": {
+      "rule": "tests.created_by ghi user staff tạo đề; updated_at cập nhật khi sửa metadata đề. Danh sách recruiter hiển thị tên người tạo và thời điểm cập nhật.",
+      "function": "Audit Metadata",
+      "description": "Verify tests.created_by and updated_at are persisted and displayed in recruiter test list.",
+      "procedure": "1. Create and later update a test.\n2. Fetch recruiter test list.",
+      "expected": "Creator name and updated timestamp reflect latest modification.",
+      "precondition": "Staff is authenticated."
+    },
+    "ASSESS-01-TC14": {
+      "rule": "Candidate chỉ đọc/lưu/nộp submission của mình; lấy candidate từ token, không từ request. Trả 404 khi tài nguyên không thuộc ứng viên; không lộ đáp án đúng, kể cả sau khi nộp.",
+      "function": "Submission Ownership",
+      "description": "Verify candidate accesses only own submissions via JWT and never sees correct answers even after submit.",
+      "procedure": "1. Candidate B requests Candidate A's submission.\n2. Candidate A fetches submitted/graded result.",
+      "expected": "Step 1: HTTP 404.\nStep 2: Result omits correctOption flags.",
+      "precondition": "Two candidates exist."
+    },
+    "ASSESS-01-TC15": {
+      "rule": "Save là upsert từng questionId, không xóa câu ngoài payload; MCQ gửi selectedOptionId, nhiều đáp án gửi selectedOptionIds, tự luận gửi answerText (tối đa 10.000 ký tự), không trộn trường giữa các loại. null/[]/chuỗi rỗng dùng để xóa đáp án tương ứng. Question phải thuộc đề, option phải thuộc question. Payload có questionId lặp bị từ chối; lỗi một câu rollback cả nhóm.",
+      "function": "Atomic Answer Save",
+      "description": "Verify save upserts by questionId, validates type-specific fields, rejects duplicates, and rolls back group on single error.",
+      "procedure": "1. Save MCQ selectedOptionId, MULTIPLE_CHOICE selectedOptionIds, ESSAY answerText (>10k chars rejected).\n2. Submit payload with duplicate questionId or invalid optionId alongside valid ones.",
+      "expected": "Valid save upserts cleanly; error in one item rolls back entire batch.",
+      "precondition": "Active submission exists."
+    },
+    "ASSESS-01-TC16": {
+      "rule": "Khóa hàng submission và transaction READ_COMMITTED tuần tự hóa save/submit; nộp lại trả cùng kết quả. Bỏ trống/sai được 0 điểm, đúng được toàn bộ điểm câu. Không tin điểm từ client.",
+      "function": "Serialized Grading",
+      "description": "Verify submission save/submit uses READ_COMMITTED row lock, idempotent re-submit, and server-side scoring.",
+      "procedure": "1. Submit assessment twice and include forged score in body.\n2. Inspect graded score.",
+      "expected": "Client score is ignored; unanswered/wrong answers get 0, correct get full points; re-submit returns same result.",
+      "precondition": "Active submission exists."
+    },
+    "ASSESS-01-TC17": {
+      "rule": "Deadline = startedAt + durationMinutes, dùng giờ server. Lưu sau hạn trả 409 SUBMISSION_EXPIRED và vẫn commit EXPIRED/điểm của đáp án đã lưu. GET/start/submit/result cũng hoàn tất lượt quá hạn khi được truy cập; chưa có worker quét hết hạn chủ động.",
+      "function": "Server Deadline Expiry",
+      "description": "Verify saving after startedAt+durationMinutes returns 409 SUBMISSION_EXPIRED and commits EXPIRED status with saved answers.",
+      "procedure": "1. Advance time past startedAt + durationMinutes.\n2. Call save endpoint, then GET/submit/result.",
+      "expected": "Save returns 409 SUBMISSION_EXPIRED while persisting EXPIRED status and previously saved answers.",
+      "precondition": "In-progress submission exists."
+    },
+    "ASSESS-01-TC18": {
+      "rule": "Start mới và save/submit khi đang làm yêu cầu đơn còn ở ASSESSMENT, chưa lưu trữ/rút, job chưa xóa. Điểm tổng được trả candidate sau hoàn tất; thay đổi chính sách công bố cần cập nhật contract.",
+      "function": "Active Application Guard",
+      "description": "Verify start/save/submit require application in ASSESSMENT, non-archived, non-withdrawn, and active job.",
+      "procedure": "1. Archive or withdraw application and attempt start/save/submit.",
+      "expected": "All operations are rejected with HTTP 409.",
+      "precondition": "Application with assessment exists."
+    },
+    "ASSESS-01-TC19": {
+      "rule": "Tên đề bắt buộc, tối đa 255 ký tự; thời lượng là số phút nguyên dương; điểm đạt không âm, tối đa 8 chữ số nguyên và 2 chữ số thập phân.",
+      "function": "Test Metadata Validation",
+      "description": "Verify test title required (<=255 chars), positive integer durationMinutes, and non-negative passingScore (8,2 digits).",
+      "procedure": "1. Submit empty title, 256-char title, duration=0, and negative passingScore.",
+      "expected": "All invalid metadata requests return HTTP 400.",
+      "precondition": "Staff is authenticated."
+    }
+  }
+}

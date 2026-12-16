@@ -63,6 +63,21 @@ public class AiInterviewConfigService {
     @Transactional
     public AiInterviewConfigRequest update(long id, AiInterviewConfigRequest request) {
         Job job = job(id);
+        if (workflow != null) {
+            boolean stageEnabled = workflow.isEnabled(job, RecruitmentStageCode.INTERVIEW);
+            if (request.enabled() != stageEnabled) {
+                if (!stageEnabled) {
+                    throw new BusinessException(
+                            "Vòng Phỏng vấn AI chưa được kích hoạt trong quy trình tuyển dụng của tin này",
+                            HttpStatus.CONFLICT,
+                            "AI_INTERVIEW_STAGE_DISABLED");
+                }
+                throw new BusinessException(
+                        "Không thể tắt Phỏng vấn AI tại đây vì vòng này đang bật trong quy trình tuyển dụng của tin",
+                        HttpStatus.CONFLICT,
+                        "AI_INTERVIEW_STAGE_LOCKED");
+            }
+        }
         boolean relative = InterviewPolicies.relativeAvailability(request.policy());
         if (!relative && request.enabled() && request.availableUntil() != null && !request.availableUntil().isAfter(Instant.now())) {
             throw new BusinessException("Availability deadline must be in the future", HttpStatus.BAD_REQUEST, "AI_INTERVIEW_BAD_CONFIG");
@@ -137,6 +152,19 @@ public class AiInterviewConfigService {
         return job;
     }
     private AiInterviewConfigRequest view(Job job) {
-        return InterviewPolicies.config(job);
+        AiInterviewConfigRequest config = InterviewPolicies.config(job);
+        if (workflow != null) {
+            boolean stageEnabled = workflow.isEnabled(job, RecruitmentStageCode.INTERVIEW);
+            if (config.enabled() != stageEnabled) {
+                return new AiInterviewConfigRequest(
+                        stageEnabled,
+                        config.passingScore(),
+                        config.questionCount(),
+                        config.availableFrom(),
+                        config.availableUntil(),
+                        config.policy());
+            }
+        }
+        return config;
     }
 }

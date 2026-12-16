@@ -1,0 +1,47 @@
+{
+  "feature_name": "Recruitment Stage Management",
+  "actor": "Recruiter",
+  "test_requirement": "Verify fixed 7 standard RecruitmentStageCode values, immutable APPLIED/OFFER/HIRED positions, blocking hide of occupied stages, allowJobOverride=false lock, and skipping SCREENING to NEW.",
+  "cases": {
+    "JOB-04-TC01": {
+      "rule": "Không thêm/xóa/đổi mã giai đoạn ngoài 7 mã chuẩn (RecruitmentStageCode).",
+      "function": "Standard Stage Codes",
+      "description": "Verify stages are constrained to the 7 standard RecruitmentStageCode values without arbitrary codes.",
+      "procedure": "1. Attempt to create/rename a stage code outside the 7 standard enum codes.",
+      "expected": "HTTP 400 validation error.",
+      "precondition": "Tenant Admin / Recruiter is authenticated."
+    },
+    "JOB-04-TC02": {
+      "rule": "Không ẩn hoặc đổi vị trí APPLIED (đầu tiên), OFFER (liền trước HIRED), HIRED (cuối cùng, terminal).",
+      "function": "Anchor Stage Order",
+      "description": "Verify APPLIED (first), OFFER (before HIRED), and HIRED (last terminal) cannot be hidden or reordered.",
+      "procedure": "1. Attempt to hide or reorder APPLIED, OFFER, or HIRED.",
+      "expected": "HTTP 400/409; anchor positions remain fixed.",
+      "precondition": "Tenant/Job stages exist."
+    },
+    "JOB-04-TC03": {
+      "rule": "Không ẩn giai đoạn đang còn ứng viên (applications.stage_id hoặc applications.status).",
+      "function": "Occupied Stage Guard",
+      "description": "Verify a stage that currently holds active applications cannot be hidden.",
+      "procedure": "1. Place an application in ASSESSMENT.\n2. Attempt to hide ASSESSMENT stage.",
+      "expected": "HTTP 409 conflict; stage remains visible.",
+      "precondition": "Application in ASSESSMENT exists."
+    },
+    "JOB-04-TC04": {
+      "rule": "Nếu allowJobOverride = false, API PUT /api/v1/jobs/{id}/stages và tham số stages khi cập nhật Job bị khóa (409 JOB_STAGE_OVERRIDE_DISABLED).",
+      "function": "Job Stage Override Lock",
+      "description": "Verify when allowJobOverride=false, PUT /api/v1/jobs/{id}/stages and job stage payload return 409 JOB_STAGE_OVERRIDE_DISABLED.",
+      "procedure": "1. Set tenant allowJobOverride=false.\n2. Call PUT /api/v1/jobs/{id}/stages.",
+      "expected": "HTTP 409, code JOB_STAGE_OVERRIDE_DISABLED.",
+      "precondition": "allowJobOverride is false."
+    },
+    "JOB-04-TC05": {
+      "rule": "Nếu tắt vòng Sàng lọc CV (SCREENING), ứng viên mới nộp đơn giữ nguyên trạng thái NEW chờ Recruiter bấm Bắt đầu quy trình (POST /api/v1/applications/{id}/start-workflow).",
+      "function": "Disabled Screening Workflow",
+      "description": "Verify disabling SCREENING keeps new applications at NEW until recruiter calls POST /api/v1/applications/{id}/start-workflow.",
+      "procedure": "1. Disable SCREENING on a job and submit a candidate application.\n2. Call start-workflow as Recruiter.",
+      "expected": "Application stays NEW on submit, then advances cleanly on start-workflow.",
+      "precondition": "Job with SCREENING disabled exists."
+    }
+  }
+}

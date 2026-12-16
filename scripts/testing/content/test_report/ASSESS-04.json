@@ -1,0 +1,23 @@
+{
+  "feature_name": "Timer Control",
+  "actor": "Candidate",
+  "test_requirement": "Verify server-authoritative deadline enforcement and immunity to client clock tampering or page refreshes.",
+  "cases": {
+    "ASSESS-04-TC01": {
+      "rule": "Không tin timer client.",
+      "function": "Server Authority",
+      "description": "Verify submission timer relies strictly on server timestamps rather than client-supplied remaining seconds.",
+      "procedure": "1. Manipulate client timer payload/request headers and submit after server deadline.",
+      "expected": "Backend enforces server clock deadline and rejects late submission with 409 SUBMISSION_EXPIRED.",
+      "precondition": "Timed submission is active."
+    },
+    "ASSESS-04-TC02": {
+      "rule": "Giờ máy client không ảnh hưởng deadline. Không cộng thêm thời gian khi refresh hoặc start lại.",
+      "function": "Refresh & Clock Skew",
+      "description": "Verify changing client OS clock or refreshing/re-calling start does not extend assessment deadline.",
+      "procedure": "1. Change client browser clock backward, refresh page, and re-call start.",
+      "expected": "Deadline remains fixed at startedAt + durationMinutes.",
+      "precondition": "Timed submission is active."
+    }
+  }
+}

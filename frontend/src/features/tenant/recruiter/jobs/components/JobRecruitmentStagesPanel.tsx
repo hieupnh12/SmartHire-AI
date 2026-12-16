@@ -17,6 +17,7 @@ type Props = {
   jobId: number;
   stages: StageView[];
   editable: boolean;
+  lockReason?: string;
   onSaved?: () => void;
 };
 
@@ -30,7 +31,7 @@ function toInputs(stages: StageView[]): StageItemInput[] {
   );
 }
 
-export function JobRecruitmentStagesPanel({ jobId, stages, editable, onSaved }: Props) {
+export function JobRecruitmentStagesPanel({ jobId, stages, editable, lockReason, onSaved }: Props) {
   const t = useT();
   const queryClient = useQueryClient();
   const initialPayload = useMemo(() => toInputs(stages), [stages]);
@@ -41,6 +42,10 @@ export function JobRecruitmentStagesPanel({ jobId, stages, editable, onSaved }: 
   }, [stages]);
 
   const dirty = JSON.stringify(normalizeStageInputs(draft)) !== JSON.stringify(initialPayload);
+  const lockKey = lockReason && lockReason !== "NONE" ? `recruiter.ops.jobs.stagesPanel.lockReasons.${lockReason}` : "";
+  const lockText = lockKey ? t(lockKey) : "";
+  const resolvedNotice =
+    lockText && lockText !== lockKey ? lockText : t("recruiter.ops.jobs.stagesPanel.readOnlyNotice");
 
   const save = useMutation({
     mutationFn: () => jobApi.updateStages(jobId, { stages: normalizeStageInputs(draft) }),
@@ -57,7 +62,7 @@ export function JobRecruitmentStagesPanel({ jobId, stages, editable, onSaved }: 
     <div className="space-y-4">
       {editable && (
         <p className={`text-sm ${muted}`}>
-          {t("recruiter.ops.jobs.stagesPanel.editableHint")}
+          {t("recruiter.ops.jobs.stagesPanel.editableDraftHint")}
         </p>
       )}
 
@@ -65,7 +70,7 @@ export function JobRecruitmentStagesPanel({ jobId, stages, editable, onSaved }: 
         value={draft}
         onChange={setDraft}
         editable={editable}
-        readOnlyNotice={t("recruiter.ops.jobs.stagesPanel.readOnlyNotice")}
+        readOnlyNotice={resolvedNotice}
       />
 
       {editable && (

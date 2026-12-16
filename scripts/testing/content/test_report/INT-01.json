@@ -1,0 +1,167 @@
+{
+  "feature_name": "AI Question Generation",
+  "actor": "Recruiter",
+  "test_requirement": "Verify AI interview default auto-invite config, Process V2 generation contract, slot/rubric validation, V2 choice answer parsing, follow-up depth, stage visibility, competency scoring, preview/STT constraints, CV-pass trigger, roadmap validation, snapshot isolation, pre-start hiding, manual edit restrictions, retries, error recovery, prompt-injection safety, and PII-free logging.",
+  "cases": {
+    "INT-01-TC01": {
+      "rule": "Job chưa lưu cấu hình AI Interview mặc định bật tự tạo lời mời khi CV đạt. API cấu hình và luồng mời/kiểm tra điều kiện dùng cùng mặc định này. Sau khi lưu, enabled được tôn trọng (kể cả false); không tự ghi đè lựa chọn đã lưu hoặc snapshot phiên cũ.",
+      "function": "Default Config",
+      "description": "Verify unconfigured jobs default to auto-inviting AI interviews on CV pass while respecting saved enabled=false and existing snapshots.",
+      "procedure": "1. Pass CV screening on a job with no saved AI interview config.\n2. Save enabled=false and pass another candidate.",
+      "expected": "Step 1 auto-invites AI interview; Step 2 honors enabled=false without overwriting prior session snapshots.",
+      "precondition": "Jobs with and without saved AI config exist."
+    },
+    "INT-01-TC02": {
+      "rule": "Process V2 — cấu hình là hợp đồng sinh bài: tổng câu hỏi chính lấy từ các process bật (1–30 toàn phiên, 1–10/process), không chỉnh số tổng độc lập. Cấu hình chuẩn hóa loại bỏ metadata DOM/UI (__fields, nhãn form), chuyển số/boolean về đúng kiểu; giữ snapshot của phiên. Technical Knowledge dùng single/multiple/mixed thực sự: 4 phương án, Single có 1 đáp án đúng, Multiple có 2–3, Mixed luân phiên; tắt Multiple Correct Answers thì Mixed chỉ sinh Single, chọn Multiple mà tắt quyền này bị từ chối. Xáo trộn phương án phải ánh xạ lại đáp án chuẩn.",
+      "function": "Process V2 Generation",
+      "description": "Verify Process V2 normalizes config, bounds 1-30 total / 1-10 per process, enforces Single/Multiple/Mixed options, and remaps shuffled answers.",
+      "procedure": "1. Generate questions with Single, Multiple (when allowed vs disallowed), and Mixed options.\n2. Inspect normalized config and shuffled answer indices.",
+      "expected": "Disallowed Multiple choice is rejected; shuffled options remap correctOptions accurately; DOM metadata is stripped.",
+      "precondition": "Process V2 config is enabled."
+    },
+    "INT-01-TC03": {
+      "rule": "Mỗi slot có chỉ số, loại bài, độ khó và Job Skills đã chọn (phân bổ bao phủ danh sách). Context Job/CV được chốt vào context_snapshot_json; AI nhận JD, trách nhiệm, kinh nghiệm tối thiểu, cấu hình chung và cấu hình process đã chuẩn hóa. verifyAgainstCV=false ở Practical Experience loại bằng chứng CV khỏi yêu cầu sinh/chấm. Communication dùng ngôn ngữ đã chọn; các yêu cầu solution/explanation/STAR/role/result/alternatives/trade-offs được gửi trong hợp đồng. Kết quả sai slot, loại bài, độ khó, số đáp án, trùng phương án/câu hỏi hoặc thiếu rubric bị từ chối trước khi lưu.",
+      "function": "Slot & Context Contract",
+      "description": "Verify context_snapshot_json binds JD/CV context, obeys verifyAgainstCV=false, and rejects malformed AI slot/option/rubric output.",
+      "procedure": "1. Generate questions with verifyAgainstCV=false in Practical Experience.\n2. Simulate AI returning duplicate options or missing rubric.",
+      "expected": "Practical Experience omits CV evidence requirement; invalid AI output is rejected before persistence.",
+      "precondition": "AI provider mock/stub is configured."
+    },
+    "INT-01-TC04": {
+      "rule": "Đáp án lựa chọn V2 gửi trong answerText dưới dạng JSON {\"selectedOptions\":[0,2],\"explanation\":\"...\"}; V1 giữ chuỗi chỉ số 0–3. Backend kiểm tra Single chỉ chọn 1, không trùng/ngoài 0–3, có giải thích khi yêu cầu. Không bắt buộc giải thích: đúng toàn bộ tập đáp án = 100, khác = 0, không gọi AI. Có giải thích: 70% độ chính xác lựa chọn + 30% rubric giải thích; chỉ chấm điểm cho bằng chứng trích đúng văn bản ứng viên.",
+      "function": "Choice Answer Parsing",
+      "description": "Verify V2 parses JSON {selectedOptions, explanation} (70/30 split when explanation required, 100/0 exact match otherwise) and rejects out-of-range indices.",
+      "procedure": "1. Submit valid V2 JSON choice answers with and without required explanation.\n2. Submit Single choice with 2 options or index=5.",
+      "expected": "Valid submissions score per policy with verbatim explanation check; invalid indices return HTTP 400.",
+      "precondition": "V2 interview session is active."
+    },
+    "INT-01-TC05": {
+      "rule": "Hỏi bồi V2 sinh theo câu trả lời đã lưu, theo followUpEnabled, maxFollowUp/followUpDepth (0–3 mỗi câu chính). Hỏi bồi gắn parent_question_id, nằm ngay sau câu chính và không tăng số câu chính; chỉ kết thúc process sau chuỗi hỏi bồi cuối. Câu đã chấm không được sửa, ứng viên trả lời theo thứ tự. Backend trả các chặng đã hoàn thành và chặng hiện tại; chặng tương lai chưa mở vẫn kín.",
+      "function": "Follow-up Questions",
+      "description": "Verify follow-up depth (0-3) attaches parent_question_id without inflating main question count and hides future unopened stages.",
+      "procedure": "1. Answer a main question on a stage with followUpDepth=2.\n2. Fetch session state before finishing current stage.",
+      "expected": "Follow-up links parent_question_id right after main question; completed/current stages show while future stages stay hidden.",
+      "precondition": "Active V2 session with follow-ups exists."
+    },
+    "INT-01-TC06": {
+      "rule": "Điểm V2 dùng trọng số năng lực trong cấu hình chung; Technical Reasoning thuộc Problem Solving. Trọng số chuẩn hóa theo các năng lực có process bật, không dùng process.weight cũ làm nguồn thứ hai. Process bật chưa làm = 0 điểm. Quyền xem đáp án/giải thích Technical Knowledge lấy từ snapshot process, các bài còn lại dùng review chung; không trả feedback/đáp án chuẩn cho candidate khi đang làm.",
+      "function": "Competency Scoring",
+      "description": "Verify V2 normalizes weights across enabled processes, scores incomplete enabled processes as 0, and hides answers/feedback during exam.",
+      "procedure": "1. Complete 1 of 2 enabled processes and score.\n2. Fetch session payload as candidate mid-interview.",
+      "expected": "Score normalizes weights across enabled processes with missing process = 0; candidate sees no feedback or answers mid-session.",
+      "precondition": "V2 session exists."
+    },
+    "INT-01-TC07": {
+      "rule": "API câu hỏi bổ sung correctOptions (chỉ trả khi có quyền sau kết quả), multipleChoice, explanationRequired, difficulty, hint, questionRole, responseMode, language. Các trường đáp án nhiều lựa chọn nằm trong rubric_json; không đổi schema/entity.",
+      "function": "Question Payload Fields",
+      "description": "Verify question API returns V2 fields (correctOptions post-result, multipleChoice, difficulty, hint, responseMode, language) using rubric_json.",
+      "procedure": "1. Inspect question DTO during interview and after completion.",
+      "expected": "Fields populate properly; correctOptions appears only when review permissions allow post-result.",
+      "precondition": "V2 session exists."
+    },
+    "INT-01-TC08": {
+      "rule": "UI hiển thị rõ ví dụ minh họa, không coi preview tĩnh là bài AI đã sinh. Thời lượng áp dụng là thời lượng chung của phiên; các mốc 15/20/3 phút trong mockup không phải timer riêng. Speech dùng nhận dạng giọng nói của trình duyệt thành văn bản để ứng viên kiểm tra và lưu; không lưu audio. Lưu file audio và hội thoại realtime chưa khả dụng: UI khóa, backend từ chối cấu hình bật; không cho lưu setting không thực hiện được.",
+      "function": "UI & Browser Speech Guard",
+      "description": "Verify static preview is not treated as generated exam, global duration applies, and unsupported audio/realtime storage settings are rejected.",
+      "procedure": "1. Attempt to enable unimplemented server audio streaming/storage in config.",
+      "expected": "Backend rejects unsupported config; UI displays global session duration and browser STT workflow.",
+      "precondition": "Recruiter is authenticated."
+    },
+    "INT-01-TC09": {
+      "rule": "Ngay khi CV Screening PASSED, hệ thống chuyển Application sang INTERVIEW, tự tạo phiên và sinh câu hỏi theo snapshot cấu hình Job. Notification và Email phải nêu thời gian có thể bắt đầu, hạn hoàn thành, thời lượng và số lần thực hiện.",
+      "function": "CV Pass Auto-Invite",
+      "description": "Verify CV Screening PASSED transitions application to INTERVIEW, creates snapshot session, and notifies with start/expiry/duration/attempts.",
+      "procedure": "1. Pass CV screening for an eligible application.\n2. Inspect application status, AI interview session, notification, and email.",
+      "expected": "Application moves to INTERVIEW, session generates from job snapshot, and notification/email include full schedule details.",
+      "precondition": "Job has AI interview enabled."
+    },
+    "INT-01-TC10": {
+      "rule": "Cấu hình hợp lệ khi: tổng trọng số = 100%; kỹ năng chọn thuộc Job; tổng số câu các chặng = questionCount; mỗi chặng chỉ dùng nhóm năng lực có trọng số > 0 và kỹ năng đã chọn; lộ trình bao phủ mọi nhóm năng lực có trọng số và mọi kỹ năng đã chọn (Communication luôn được coi là bao phủ). Mini Assessment cần Technical Knowledge > 0% và ít nhất một Job Skill. Một kỹ năng có thể nằm ở nhiều chặng.",
+      "function": "Roadmap Config Validation",
+      "description": "Verify competency weights sum to 100%, skills belong to job, stage totals match questionCount, and Mini Assessment requires Technical Knowledge > 0.",
+      "procedure": "1. Save roadmap with weights=90%, mismatching questionCount, or Mini Assessment with 0% Technical Knowledge.",
+      "expected": "All invalid roadmap configurations return HTTP 400 validation errors.",
+      "precondition": "Recruiter is authenticated."
+    },
+    "INT-01-TC11": {
+      "rule": "Số câu trắc nghiệm cấu hình riêng với số câu hỏi–đáp. Giai đoạn thử nghiệm dùng 3 câu (có thể chọn 4); cấu hình hỗ trợ 3–10.",
+      "function": "Mini Assessment Count",
+      "description": "Verify Mini Assessment question count configures independently (3-10 range).",
+      "procedure": "1. Save Mini Assessment with 2, 3, and 10 questions.",
+      "expected": "2 returns HTTP 400; 3 and 10 succeed.",
+      "precondition": "Recruiter is authenticated."
+    },
+    "INT-01-TC12": {
+      "rule": "Cấu hình và lộ trình chốt theo phiên khi tạo bộ câu hỏi; sửa Job chỉ ảnh hưởng phiên mới. Job cũ chưa có lộ trình dùng một chặng mặc định bao phủ mọi nhóm có trọng số và mọi Job Skill.",
+      "function": "Snapshot Isolation",
+      "description": "Verify editing job interview config affects only future sessions while existing sessions and legacy jobs keep their snapshots.",
+      "procedure": "1. Generate session 1, modify job roadmap, and compare session 1 vs newly created session 2.",
+      "expected": "Session 1 retains original snapshot; session 2 uses updated job roadmap.",
+      "precondition": "Existing session and job exist."
+    },
+    "INT-01-TC13": {
+      "rule": "Đáp án trắc nghiệm chỉ nằm ở backend; candidate không nhận correctOption/explanation, recruiter chỉ thấy sau khi có kết quả.",
+      "function": "Answer Key Privacy",
+      "description": "Verify MCQ correctOption/explanation are withheld from candidate and shown to recruiter only after results exist.",
+      "procedure": "1. Inspect question payload as candidate and as recruiter before/after scoring.",
+      "expected": "Candidate never receives correctOption/explanation; recruiter sees them post-result.",
+      "precondition": "Interview with MCQ exists."
+    },
+    "INT-01-TC14": {
+      "rule": "Candidate không nhận nội dung câu hỏi trước khi bấm bắt đầu (questions rỗng khi startedAt null); chỉ nhận roadmap (tên chặng, loại OPEN/MCQ, số câu) và durationMinutes từ snapshot để xem trước lộ trình.",
+      "function": "Pre-Start Question Hiding",
+      "description": "Verify candidate receives roadmap metadata and durationMinutes but empty questions list before startedAt is set.",
+      "procedure": "1. Fetch interview details as candidate prior to clicking Start.",
+      "expected": "questions array is empty while roadmap stages and durationMinutes are returned.",
+      "precondition": "Invited unstarted interview exists."
+    },
+    "INT-01-TC15": {
+      "rule": "Phiên theo lộ trình không cho thêm/xoá câu thủ công và chỉ cho sửa câu chữ của câu hỏi–đáp (AI_INTERVIEW_PLANNED), để không phá rubric. Sửa câu chữ sẽ xoá đáp án mẫu cũ; lúc chấm AI viết lại đáp án mẫu theo câu mới.",
+      "function": "Roadmap Question Editing",
+      "description": "Verify roadmap sessions disallow manual add/delete and allow editing open-ended wording (clearing stale rubric).",
+      "procedure": "1. Attempt add/delete on roadmap session.\n2. Edit wording of an AI_INTERVIEW_PLANNED open question.",
+      "expected": "Add/delete is rejected; open-question wording edit succeeds and clears old rubric for re-evaluation.",
+      "precondition": "Roadmap session in AI_INTERVIEW_PLANNED exists."
+    },
+    "INT-01-TC16": {
+      "rule": "Mỗi application có thể có nhiều lần làm (lịch sử giữ đủ); retry sinh câu/chấm điểm do lỗi hệ thống dùng lại phiên, không tiêu hao lượt.",
+      "function": "Attempts & System Retries",
+      "description": "Verify applications track multiple interview attempts while system-error retries reuse the same session without consuming an attempt.",
+      "procedure": "1. Retry generation/scoring on an ERROR session.\n2. Check attempt count.",
+      "expected": "System retry reuses the existing session without decrementing remaining candidate attempts.",
+      "precondition": "Session in ERROR exists."
+    },
+    "INT-01-TC17": {
+      "rule": "Phiên ERROR chưa có câu hỏi: candidate gọi lại bước 3 hoặc recruiter gọi POST .../questions/generate để sinh lại.",
+      "function": "Error Regeneration",
+      "description": "Verify ERROR session without questions can be regenerated by candidate retry or POST .../questions/generate.",
+      "procedure": "1. Trigger regeneration on an ERROR session with 0 questions.",
+      "expected": "New questions are generated and session recovers cleanly.",
+      "precondition": "ERROR session with no questions exists."
+    },
+    "INT-01-TC18": {
+      "rule": "Process Engine V2 giữ chặng ở PENDING cho đến khi bộ câu hỏi được kiểm tra và lưu thành công. Lỗi provider/validation không rollback trạng thái ERROR do worker ghi; retry khôi phục chặng bị kẹt GENERATING và dùng lại snapshot của chặng, không tạo thêm lượt làm.",
+      "function": "Process Engine V2 Recovery",
+      "description": "Verify V2 stages stay PENDING until validated and retry recovers stuck GENERATING stages using saved snapshot.",
+      "procedure": "1. Simulate worker failure leaving stage GENERATING/ERROR.\n2. Trigger retry.",
+      "expected": "Retry recovers stuck stage using stage snapshot without creating a duplicate attempt.",
+      "precondition": "V2 session with stuck stage exists."
+    },
+    "INT-01-TC19": {
+      "rule": "Nội dung job/CV/câu trả lời gửi cho AI được coi là dữ liệu không tin cậy; lỗi provider được làm sạch, không lộ key hay nội dung.",
+      "function": "Prompt Injection & Error Sanitization",
+      "description": "Verify untrusted job/CV/answer inputs are delimited and provider errors are sanitized without leaking API keys.",
+      "procedure": "1. Submit answer containing prompt injection text and trigger a provider error.",
+      "expected": "Untrusted text is treated as data; client receives sanitized error with no API key or raw prompt.",
+      "precondition": "AI interview session exists."
+    },
+    "INT-01-TC20": {
+      "rule": "Log không chứa nội dung câu trả lời hay dữ liệu cá nhân.",
+      "function": "PII-Free Logging",
+      "description": "Verify application logs never record candidate interview answers or PII.",
+      "procedure": "1. Complete an interview turn and inspect server log output.",
+      "expected": "Logs record session/status IDs only and contain zero answer transcripts or PII.",
+      "precondition": "Logging is active."
+    }
+  }
+}

@@ -4,11 +4,13 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { AlertTriangle, ChevronDown, ClipboardList, HelpCircle, RotateCcw, Save, Settings2, ShieldCheck } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { aiInterviewApi } from "@/api/tenant/aiInterviewApi";
+import { jobApi } from "@/api/tenant/jobApi";
 import { knowledgeApi } from "@/api/tenant/knowledgeApi";
 import { type AiInterviewConfig, type InterviewProcessConfig } from "@/api/types/aiInterview";
 import { AssessmentError, FieldError, assessmentInput, assessmentMuted } from "@/components/ux/assessmentUi";
 import { Tooltip } from "@/components/ux/Tooltip";
 import { useT } from "@/i18n";
+import { getApiErrorMessage } from "@/lib/axios";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { toast } from "@/stores/toastStore";
@@ -87,8 +89,27 @@ export function InterviewConfigurationTabs({
   const assessmentValidation = assessmentSchema.safeParse(commConfig);
   const totalWeight = criteria.reduce((total, criterion) => total + (Number(commConfig[criterion.key]) || 0), 0);
 
+  const jobDetailQuery = useQuery({
+    queryKey: queryKeys.jobs.detail(jobId),
+    queryFn: () => jobApi.get(jobId),
+    staleTime: 60_000,
+  });
+  const jobDetail = jobDetailQuery.data?.data;
+  const interviewStage = jobDetail?.stages?.find((s) => s.stageCode === "INTERVIEW");
+  const stageActive = interviewStage ? interviewStage.active : config.enabled;
+
+  useEffect(() => {
+    if (interviewStage) {
+      form.setValue("enabled", interviewStage.active, { shouldDirty: false });
+    }
+  }, [form, interviewStage]);
+
   const save = useMutation({
-    mutationFn: (values: ConfigValues) => aiInterviewApi.saveConfig(jobId, request(values, processesRef.current)),
+    mutationFn: (values: ConfigValues) =>
+      aiInterviewApi.saveConfig(
+        jobId,
+        request({ ...values, enabled: stageActive }, processesRef.current),
+      ),
     onMutate: () => setSaveMessage(t("recruiter.interviews.ai.configTabs.savingAll")),
     onSuccess: saved => {
       form.reset(toFormValues(saved));
@@ -98,17 +119,18 @@ export function InterviewConfigurationTabs({
       setSaveMessage(msg);
       toast.success(msg);
       void client.invalidateQueries({ queryKey: ["ai-interview-config", jobId] });
+      void client.invalidateQueries({ queryKey: queryKeys.jobs.detail(jobId) });
       void client.invalidateQueries({ queryKey: queryKeys.aiInterviews.byJob(jobId) });
     },
-    onError: () => {
-      const msg = t("recruiter.interviews.ai.configTabs.saveError");
+    onError: (err) => {
+      const msg = getApiErrorMessage(err, t("recruiter.interviews.ai.configTabs.saveError"));
       setSaveMessage(msg);
       toast.error(msg);
     },
   });
 
   const busy = save.isPending;
-  const aiEnabled = form.watch("enabled");
+  const aiEnabled = stageActive;
   const availabilityMode = form.watch("policy.availability.mode");
   const startDelayHours = form.watch("policy.availability.startDelayHours");
   const completionWindowHours = form.watch("policy.availability.completionWindowHours");
@@ -230,13 +252,26 @@ export function InterviewConfigurationTabs({
             <legend className="px-1 text-sm font-semibold text-[#101828] dark:text-white">
               {t("recruiter.interviews.ai.configTabs.sessionSettingsLegend")}
             </legend>
-            <label className="flex min-h-9 items-center gap-2.5 text-sm font-medium text-slate-800 dark:text-slate-200 cursor-pointer">
-              <input type="checkbox" className="size-4 accent-[var(--color-primary)] rounded cursor-pointer" {...form.register("enabled")} disabled={busy} />
-              {t("recruiter.interviews.ai.configTabs.enableAiInterview")}
-            </label>
-            {!aiEnabled && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-800/40">
+              <label className="flex min-h-8 items-center gap-2.5 text-sm font-medium text-slate-800 dark:text-slate-200 cursor-not-allowed">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-[var(--color-primary)] rounded cursor-not-allowed opacity-80"
+                  checked={stageActive}
+                  disabled
+                />
+                <span>{t("recruiter.interviews.ai.configTabs.enableAiInterview")}</span>
+              </label>
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                Đồng bộ từ Quy trình tuyển dụng của tin
+              </span>
+            </div>
+            {!stageActive && (
               <div className="rounded-lg border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
-                AI Interview đang tắt cho Job này. Bật checkbox trên để chỉnh sửa các thông số phiên và tiêu chí chấm điểm.
+                Vòng Phỏng vấn AI đang tắt trong Quy trình tuyển dụng của tin này nên không thể bật trực tiếp tại đây.
+                {jobDetail?.canEditRecruitmentWorkflow
+                  ? " Tin vẫn đang ở trạng thái Nháp — hãy chỉnh sửa quy trình các vòng của tin nếu muốn kích hoạt vòng Phỏng vấn AI."
+                  : " Quy trình của tin đã được khóa cố định."}
               </div>
             )}
             <div className={cn("grid gap-4 sm:grid-cols-2", !aiEnabled && "opacity-50 pointer-events-none select-none")}>

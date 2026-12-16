@@ -1,0 +1,23 @@
+{
+  "feature_name": "Recruitment Statistics",
+  "actor": "Recruiter",
+  "test_requirement": "Verify recruitment statistics filter by tenant org and optional jobId while denying candidate access.",
+  "cases": {
+    "DASH-01-TC01": {
+      "rule": "Scope theo org và theo jobId (khi truyền).",
+      "function": "Scope Filtering",
+      "description": "Verify recruitment statistics support org-wide summary and jobId-filtered metrics.",
+      "procedure": "1. Call GET /api/v1/dashboard/stats without jobId.\n2. Call with a specific jobId.",
+      "expected": "Org-wide call aggregates all accessible jobs; jobId call returns metrics scoped to that job only.",
+      "precondition": "Recruiter has jobs with applications."
+    },
+    "DASH-01-TC02": {
+      "rule": "Candidate 403.",
+      "function": "Authorization",
+      "description": "Verify Candidate role receives HTTP 403 on dashboard statistics endpoints.",
+      "procedure": "1. Call GET /api/v1/dashboard/stats using a Candidate token.",
+      "expected": "HTTP 403 FORBIDDEN.",
+      "precondition": "Candidate account exists in Tenant A."
+    }
+  }
+}

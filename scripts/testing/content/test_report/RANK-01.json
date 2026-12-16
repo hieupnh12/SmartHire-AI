@@ -1,0 +1,87 @@
+{
+  "feature_name": "Candidate Ranking Algorithm",
+  "actor": "Recruiter",
+  "test_requirement": "Verify job-scoped recruiter ranking RBAC, 3-step scoring pipeline, eligible source statuses, null-vs-0 missing components, cohort grouping, dense/standard ties (1,1,3), terminal exclusion, complete-first sorting, revision optimistic locking, and decision-support neutrality.",
+  "cases": {
+    "RANK-01-TC01": {
+      "rule": "Chỉ RECRUITER sở hữu Job được truy cập; Candidate và Recruiter khác không được xem. Tenant trong JWT phải khớp header/subdomain. Mọi query dùng Hibernate tenant context.",
+      "function": "Authorization & Isolation",
+      "description": "Verify only job-assigned recruiters access ranking within matching tenant context.",
+      "procedure": "1. Request ranking as Candidate, unassigned Recruiter, and cross-tenant Recruiter.",
+      "expected": "All unauthorized requests return HTTP 403/404.",
+      "precondition": "Tenant A and B exist."
+    },
+    "RANK-01-TC02": {
+      "rule": "Ba bước xử lý: chuẩn hóa/phân nhóm → tương đồng và độ bao phủ → tổng hợp có trọng số. Xem [CV-05](../CV-Screening/Matching-Score.md) và [RANK-03](Overall-Candidate-Score.md).",
+      "function": "Pipeline Execution",
+      "description": "Verify ranking executes normalization/grouping -> similarity & coverage -> weighted aggregation.",
+      "procedure": "1. Compute ranking for applications with CV, Assessment, and AI Interview scores.",
+      "expected": "Breakdown reflects normalized component scores and weighted overall score.",
+      "precondition": "Scored applications exist."
+    },
+    "RANK-01-TC03": {
+      "rule": "Chỉ CV ANALYZED, submission GRADED, AI interview đã chấm (PASSED/FAILED — kết quả của luồng chấm điểm, hoặc SCORED) mới cung cấp điểm; FAILED vẫn có overall_score hợp lệ. Interview ERROR hiển thị FAILED, các trạng thái khác là PROCESSING. Nguồn phải liên kết đúng application, Job và ứng viên.",
+      "function": "Source Eligibility",
+      "description": "Verify only ANALYZED CVs, GRADED submissions, and PASSED/FAILED/SCORED AI interviews feed scores while ERROR displays FAILED.",
+      "procedure": "1. Include applications with IN_PROGRESS assessment, ERROR interview, and FAILED interview.",
+      "expected": "IN_PROGRESS maps to PROCESSING; ERROR maps to FAILED; completed FAILED interview still supplies valid score.",
+      "precondition": "Applications in mixed states exist."
+    },
+    "RANK-01-TC04": {
+      "rule": "Thiếu điểm là null, không phải 0. Các trạng thái: MISSING, PROCESSING, FAILED, SELECT_SOURCE, NEEDS_REVIEW, READY, DISABLED.",
+      "function": "Missing vs Zero State",
+      "description": "Verify missing components remain null (status MISSING/PROCESSING/FAILED/etc.) rather than coercing to 0.",
+      "procedure": "1. Compute ranking for an application without assessment submission.",
+      "expected": "Assessment score is null with status MISSING rather than 0.",
+      "precondition": "Partial application exists."
+    },
+    "RANK-01-TC05": {
+      "rule": "Cohort là tập thành phần có trọng số > 0 và đã có kết quả, theo thứ tự skills+experience+assessment+interview. Khi lọc một cohort cụ thể, chỉ so hạng trong cùng cohort.",
+      "function": "Cohort Comparison",
+      "description": "Verify candidates are ranked within matching available-component cohorts in canonical order.",
+      "procedure": "1. Filter ranking by cohort skills+experience+assessment.",
+      "expected": "Ranks compare strictly within the selected cohort.",
+      "precondition": "Candidates across multiple cohorts exist."
+    },
+    "RANK-01-TC06": {
+      "rule": "Đồng điểm hiển thị đồng hạng kiểu 1, 1, 3; thứ tự hiển thị ổn định theo application ID tăng dần. Không dùng thời điểm cập nhật làm lợi thế.",
+      "function": "Tie-Breaking",
+      "description": "Verify equal scores share rank (1, 1, 3) and sort deterministically by ascending application ID.",
+      "procedure": "1. Create two candidates with identical overall_score and a third with lower score.",
+      "expected": "Ranks assign 1, 1, 3 ordered by application ID ascending regardless of update time.",
+      "precondition": "Tied candidates exist."
+    },
+    "RANK-01-TC07": {
+      "rule": "Hồ sơ REJECTED, WITHDRAWN, HIRED không có hạng đang xét tuyển nhưng vẫn truy cập qua bộ lọc.",
+      "function": "Terminal Exclusion",
+      "description": "Verify REJECTED, WITHDRAWN, and HIRED applications have no active rank unless queried via filter.",
+      "procedure": "1. Query default active ranking vs status-filtered ranking for a job containing REJECTED/WITHDRAWN/HIRED apps.",
+      "expected": "Terminal apps carry null active rank and appear only when filtered.",
+      "precondition": "Terminal applications exist."
+    },
+    "RANK-01-TC08": {
+      "rule": "Màn hình “Tất cả nhóm điểm”: hồ sơ đủ thành phần (complete) luôn xếp trước hồ sơ tạm tính; hạng chung chỉ gán cho hồ sơ hoàn chỉnh (điểm tạm không có hạng). Lọc “Đủ kết quả” chỉ hiện hồ sơ complete. Đặt lịch phỏng vấn tiếp theo chỉ khi complete. Phân trang/lọc xử lý phía backend.",
+      "function": "Complete-First Ordering",
+      "description": "Verify 'All cohorts' sorts complete candidates ahead of partial scores and blocks human-interview scheduling until complete.",
+      "procedure": "1. Open 'All cohorts' ranking with complete and partial candidates.\n2. Filter 'Complete results' and attempt scheduling.",
+      "expected": "Complete candidates appear first with official rank; partial candidates show no rank and cannot be scheduled.",
+      "precondition": "Complete and partial candidates exist."
+    },
+    "RANK-01-TC09": {
+      "rule": "Phiên bản rank-v1:<revision>; lưu cấu hình kiểm tra revision và khóa Job. Cấu hình cũ trả HTTP 409; tổng trọng số sai trả 400. Thay đổi danh mục nhóm Job yêu cầu xác nhận lại cấu hình, không coi nhóm mới là đã đáp ứng.",
+      "function": "Optimistic Locking",
+      "description": "Verify ranking config checks rank-v1:<revision>, returns 409 on stale revision, 400 on invalid weights, and flags group changes.",
+      "procedure": "1. Update ranking config with stale revision header/field and with weights summing to 95.",
+      "expected": "Stale revision returns HTTP 409; invalid sum returns HTTP 400.",
+      "precondition": "Job ranking config exists."
+    },
+    "RANK-01-TC10": {
+      "rule": "Điểm chỉ hỗ trợ quyết định. Không tự từ chối, gửi lời mời hoặc chuyển trạng thái.",
+      "function": "Advisory Neutrality",
+      "description": "Verify ranking recomputation never auto-rejects, auto-invites, or changes application status.",
+      "procedure": "1. Recompute ranking for a job with low and high scorers.",
+      "expected": "Application statuses remain untouched after ranking computation.",
+      "precondition": "Applications exist."
+    }
+  }
+}

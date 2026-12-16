@@ -1,0 +1,47 @@
+{
+  "feature_name": "Coding Challenge",
+  "actor": "Candidate",
+  "test_requirement": "Verify ASSESSMENT_GRADING Llama model configuration, 80/20 sandbox+AI coding grading ratio, error-safe pending review without zeroing scores, execution timeout/memory limits, and rejection of client-side grades.",
+  "cases": {
+    "ASSESS-02-TC01": {
+      "rule": "Cập nhật 16/10/2026: AI chấm tự luận và review code sau khi ứng viên nộp bài dùng task riêng ASSESSMENT_GRADING, model mặc định vanilj/llama-3-8b-instruct-32k-v0.1:Q4_K_M, dùng chung endpoint/key AI_ASSESSMENT_* với sinh câu hỏi. Không còn gọi cấu hình INTERVIEW_NLP cho bài Assessment. Temperature chấm là 0.10, timeout mặc định 120 giây; lỗi model giữ trạng thái chờ duyệt/retry, không tự đổi model hoặc cho điểm 0.",
+      "function": "AI Grading Config",
+      "description": "Verify essay/code review uses task ASSESSMENT_GRADING (Llama model, temp 0.10, 120s timeout) and never falls back to 0 on model error.",
+      "procedure": "1. Trigger AI grading with ASSESSMENT_GRADING configured.\n2. Simulate model timeout/error.",
+      "expected": "Valid run calls ASSESSMENT_GRADING with temp 0.10; model error keeps submission awaiting review/retry instead of assigning 0.",
+      "precondition": "Assessment with coding/essay exists."
+    },
+    "ASSESS-02-TC02": {
+      "rule": "Chạy testcase vẫn qua sandbox; tỷ lệ điểm code giữ 80% testcase + 20% AI review, recruiter duyệt điểm trước khi công bố. Trắc nghiệm vẫn chấm theo đáp án đúng; không gọi AI.",
+      "function": "80/20 Grading Split",
+      "description": "Verify coding questions compute 80% sandbox test-case pass rate + 20% AI review for recruiter approval while MCQ uses deterministic grading.",
+      "procedure": "1. Grade a mixed MCQ + Coding submission passing 5/5 tests and AI review.",
+      "expected": "MCQ grades deterministically without AI; coding suggestedScore equals 80% tests + 20% AI review.",
+      "precondition": "Judge sandbox and AI grading are configured."
+    },
+    "ASSESS-02-TC03": {
+      "rule": "Kiểm chứng cấu hình chấm Llama: 22 test backend đạt, gồm chấm tự luận/code, tỷ lệ 80/20, lỗi AI không thành điểm 0, HTTP contract gửi đúng model/task và hồi quy AI Interview. Kiểm tra HTTP dùng server localhost giả lập; chưa gửi bài làm ứng viên tới model thật.",
+      "function": "HTTP Contract Regression",
+      "description": "Verify Llama grading HTTP contract sends expected model/task without regressing AI Interview routing.",
+      "procedure": "1. Run grading against mock HTTP endpoint and verify request payload alongside AI Interview call.",
+      "expected": "Assessment request targets ASSESSMENT_GRADING model/task; AI Interview keeps its own routing.",
+      "precondition": "Mock HTTP server is active."
+    },
+    "ASSESS-02-TC04": {
+      "rule": "Timeout/memory limit.",
+      "function": "Sandbox Limits",
+      "description": "Verify Judge sandbox enforces execution timeout and memory limits on infinite-loop or memory-bomb submissions.",
+      "procedure": "1. Submit infinite-loop and high-memory code solutions.",
+      "expected": "Sandbox terminates execution safely with timeout/memory error without impacting backend process.",
+      "precondition": "Judge0 sandbox is running."
+    },
+    "ASSESS-02-TC05": {
+      "rule": "Không tin tưởng client-side grade.",
+      "function": "Client Grade Tampering",
+      "description": "Verify backend ignores any client-submitted score or test-pass flags on coding submission.",
+      "procedure": "1. Submit coding answer with forged score=100 in request body.",
+      "expected": "Backend executes server-side grading and ignores client-supplied score.",
+      "precondition": "Candidate has active coding submission."
+    }
+  }
+}

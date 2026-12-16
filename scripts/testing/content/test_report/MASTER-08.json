@@ -1,0 +1,63 @@
+{
+  "feature_name": "Platform Financial & AI Analytics (MRR/ARR/ARPA), Audit Logs & Lifecycle Alerts (Email + Bell)",
+  "actor": "Workspace Admin",
+  "test_requirement": "Verify append-only tenant_system_logs, SLF4J MDC trace propagation, 5xx/frontend-crash logging with throttling, Redis/DB deduplication of lifecycle alerts, encrypted system settings, and WORKSPACE_ADMIN access control.",
+  "cases": {
+    "MASTER-08-TC01": {
+      "rule": "Bảng tenant_system_logs chỉ cho phép ghi thêm (Append-only); không có API sửa hoặc xoá nhật ký kiểm toán.",
+      "function": "Audit Logs",
+      "description": "Verify tenant_system_logs is append-only with no update or delete endpoints.",
+      "procedure": "1. Review MasterAnalyticsController routes and attempt PUT/DELETE on log endpoints.",
+      "expected": "Only read/query endpoints exist; mutation/deletion of audit logs is not permitted.",
+      "precondition": "Workspace Admin is authenticated."
+    },
+    "MASTER-08-TC02": {
+      "rule": "Hệ thống tự động gắn tenant_code và trace_id qua SLF4J MDC (TenantWebInterceptor cho HTTP API và TenantJobExecutor cho RabbitMQ background worker).",
+      "function": "Observability MDC",
+      "description": "Verify TenantWebInterceptor and TenantJobExecutor attach tenant_code and trace_id to SLF4J MDC.",
+      "procedure": "1. Send a tenant HTTP request and trigger a RabbitMQ worker job.\n2. Inspect structured log output.",
+      "expected": "Log entries include tenant_code and trace_id in MDC and clean up after execution.",
+      "precondition": "Backend logging is active."
+    },
+    "MASTER-08-TC03": {
+      "rule": "Mọi ngoại lệ HTTP 5xx không kiểm soát được bắt tại GlobalExceptionHandler và tự động đẩy vào tenant_system_logs bất đồng bộ kèm vết ngăn xếp (stack_trace).",
+      "function": "Server Error Logging",
+      "description": "Verify unhandled HTTP 5xx exceptions are captured by GlobalExceptionHandler and persisted asynchronously with stack_trace.",
+      "procedure": "1. Trigger an unhandled 500 error in a tenant endpoint.\n2. Query tenant_system_logs.",
+      "expected": "A log record with stack_trace is saved asynchronously while client receives a safe generic 500 payload.",
+      "precondition": "Master DB is accessible."
+    },
+    "MASTER-08-TC04": {
+      "rule": "Lỗi crash giao diện phía client (ErrorBoundary của Frontend) được tự động gửi qua POST /api/v1/public/logs/client-crash kèm cơ chế chống gửi dồn (Throttle cooldown 60s) để lưu vào tenant_system_logs với category = 'FRONTEND_UI'.",
+      "function": "Client Crash Logging",
+      "description": "Verify frontend ErrorBoundary posts crashes to /api/v1/public/logs/client-crash with 60s throttle cooldown.",
+      "procedure": "1. POST two identical client crash payloads within 60 seconds to /api/v1/public/logs/client-crash.\n2. Query tenant_system_logs.",
+      "expected": "First crash is persisted with category='FRONTEND_UI'; duplicate within 60s is throttled without flooding the DB.",
+      "precondition": "Redis throttle cache is active."
+    },
+    "MASTER-08-TC05": {
+      "rule": "Cơ chế chống gửi trùng Redis (email_sent:sub_alert:*, web_notif:sub_alert:*, web_notif:quota:*) kết hợp kiểm tra DB (masterNotificationLogRepository.existsByTenantCodeAndTypeAndStatusAndSentAtAfter và notificationRepository.existsByUser_IdAndTypeAndCreatedAtAfter) đảm bảo mỗi mốc cảnh báo (7D/3D/1D/PAST_DUE/SUSPENDED/QUOTA_WARNING) chỉ gửi tối đa 01 lần trong chu kỳ tương ứng.",
+      "function": "Alert Deduplication",
+      "description": "Verify subscription/quota alerts (7D/3D/1D/PAST_DUE/SUSPENDED/QUOTA_WARNING) send at most once per cycle using Redis + DB checks.",
+      "procedure": "1. Run notification scheduler twice consecutively for a tenant at the 7D expiry milestone.\n2. Inspect email logs and notifications.",
+      "expected": "Alert is sent only once; Redis keys (email_sent:sub_alert:*, web_notif:*) and DB history prevent duplicates.",
+      "precondition": "An ACTIVE subscription nearing expiry exists."
+    },
+    "MASTER-08-TC06": {
+      "rule": "Các tham số nhạy cảm trong system_settings khi lưu với cờ is_encrypted = true được mã hoá AES-256-GCM với context \"SYSTEM_SETTING\".",
+      "function": "Settings Encryption",
+      "description": "Verify sensitive system_settings entries with is_encrypted=true use AES-256-GCM with context SYSTEM_SETTING.",
+      "procedure": "1. Save an encrypted system setting via Master Admin API.\n2. Inspect the database value.",
+      "expected": "Setting value is stored as AES-256-GCM ciphertext using context SYSTEM_SETTING.",
+      "precondition": "Workspace Admin is authenticated."
+    },
+    "MASTER-08-TC07": {
+      "rule": "API quản trị tài khoản Platform Admin (/api/v1/master/admin/users/) và các endpoint phân tích chỉ cho phép WORKSPACE_ADMIN.",
+      "function": "Security & RBAC",
+      "description": "Verify Platform Admin management (/api/v1/master/admin/users/) and analytics APIs require WORKSPACE_ADMIN.",
+      "procedure": "1. Call /api/v1/master/admin/users and analytics endpoints as unauthenticated and as TENANT_ADMIN.\n2. Call as WORKSPACE_ADMIN.",
+      "expected": "Step 1: HTTP 401/403.\nStep 2: HTTP 200.",
+      "precondition": "Workspace Admin and Tenant Admin tokens exist."
+    }
+  }
+}

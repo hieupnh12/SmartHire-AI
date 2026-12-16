@@ -1,0 +1,23 @@
+{
+  "feature_name": "Skill Requirement Management",
+  "actor": "Recruiter",
+  "test_requirement": "Verify job skill name normalization and weight sum validation/normalization during scoring.",
+  "cases": {
+    "JOB-03-TC01": {
+      "rule": "Skill name normalize.",
+      "function": "Skill Normalization",
+      "description": "Verify job skill names normalize aliases and whitespace consistently.",
+      "procedure": "1. Add skills like '  ReactJS  ' and 'Spring Boot' to a job.",
+      "expected": "Normalized canonical forms match taxonomy aliases accurately during CV scoring.",
+      "precondition": "Draft/open job exists."
+    },
+    "JOB-03-TC02": {
+      "rule": "Tổng weight = 100 hoặc normalize khi chấm.",
+      "function": "Skill Weight Handling",
+      "description": "Verify skill weights validate sum=100 or normalize proportionally during scoring.",
+      "procedure": "1. Configure required/preferred skill weights on a job and run scoring.",
+      "expected": "Weights validate cleanly and produce accurate proportional score.",
+      "precondition": "Job with skills exists."
+    }
+  }
+}
