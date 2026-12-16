@@ -90,7 +90,7 @@ public class SubmissionGradingDetailService {
                                 answer.getQuestion().getQuestionText(), answer.getCustomRunCount())).toList(),
                 risk.score(), risk.level(), risk.counts());
         String resultEmailStatus = emails
-                .findFirstByPurposeAndReferenceKeyOrderByIdDesc("ASSESSMENT_RESULT", "assessment-result:" + submission.getId())
+                .findTopByPurposeAndReferenceKeyOrderByIdDesc("ASSESSMENT_RESULT", "assessment-result:" + submission.getId())
                 .map(email -> email.getStatus().name())
                 .orElse(null);
         return new SubmissionGradingDetailResponse(submission.getId(), submission.getTest().getTitle(), candidate.getFullName(), candidate.getEmail(),

@@ -1,198 +1,66 @@
-import { AssessmentJobReportPanel } from "../components/AssessmentJobReportPanel";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
-  Clock3,
-  Eye,
-  LayoutGrid,
-  Loader2,
-  Pencil,
-  RefreshCw,
-  Rows3,
-  Search,
-  Send,
-  ShieldAlert,
-  SlidersHorizontal,
-  Users,
-  Video,
-  X,
-} from "lucide-react";
+import { LayoutGrid, RefreshCw, Rows3, Search, SlidersHorizontal, Users, X } from "lucide-react";
 import { assessmentApi } from "@/api/tenant/assessmentApi";
 import type { SubmissionStatus, SubmissionSummary } from "@/api/types/assessment";
 import { AssessmentError } from "@/components/ux/assessmentUi";
-import { AssessmentSubNav } from "../components/AssessmentSubNav";
 import { TableSkeleton } from "@/components/ux/Skeleton";
-import { useProctorWebRtcViewer } from "@/features/tenant/shared/proctor/useProctorWebRtcViewer";
-import { formatDate as fmtLocaleDate, formatDateTime as fmtLocaleDateTime, formatTime as fmtLocaleTime, useLocale, useT, type Locale, type TranslateFn } from "@/i18n";
+import { useT } from "@/i18n";
 import { getApiErrorMessage } from "@/lib/axios";
 import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 import { toast } from "@/stores/toastStore";
-import { isDemoAssessmentTitle } from "@/lib/assessmentTitle";
+import { useUiStore } from "@/stores/uiStore";
 import { useRecruitmentJob } from "../../jobs/components/JobRecruitmentWorkspace";
+import { AssessmentJobReportPanel } from "../components/AssessmentJobReportPanel";
+import { AssessmentProctorCameraModal } from "../components/AssessmentProctorCameraModal";
+import { AssessmentSubNav } from "../components/AssessmentSubNav";
+import {
+  AssessmentSubmissionRow,
+  canWatchProctorCamera,
+} from "../components/AssessmentSubmissionRow";
+import {
+  AssessmentSubmissionsPagination,
+  SUBMISSIONS_PAGE_SIZE_OPTIONS,
+} from "../components/AssessmentSubmissionsPagination";
 
 type StatusTab = "ALL" | "IN_PROGRESS" | "DONE" | "EXPIRED" | "VIOLATED";
 
-const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const;
 const REFRESH_MS = 5_000;
-
-function getPaginationItems(current: number, total: number): (number | "ellipsis-start" | "ellipsis-end")[] {
-  if (total <= 7) {
-    return Array.from({ length: total }, (_, i) => i + 1);
-  }
-
-  const showStartEllipsis = current > 4;
-  const showEndEllipsis = current < total - 3;
-
-  if (!showStartEllipsis && showEndEllipsis) {
-    return [1, 2, 3, 4, 5, "ellipsis-end", total];
-  }
-
-  if (showStartEllipsis && !showEndEllipsis) {
-    return [1, "ellipsis-start", total - 4, total - 3, total - 2, total - 1, total];
-  }
-
-  return [1, "ellipsis-start", current - 1, current, current + 1, "ellipsis-end", total];
-}
 
 const tabs: { id: StatusTab; labelKey: string; match: (status: SubmissionStatus, violated: boolean) => boolean }[] = [
   { id: "ALL", labelKey: "recruiter.assessments.submissions.tabs.all", match: () => true },
-  { id: "IN_PROGRESS", labelKey: "recruiter.assessments.submissions.tabs.inProgress", match: (status) => status === "IN_PROGRESS" || status === "NOT_STARTED" },
-  { id: "DONE", labelKey: "recruiter.assessments.submissions.tabs.done", match: (status) => status === "SUBMITTED" || status === "GRADED" || status === "COMPLETED" || status === "GRADING" || status === "PENDING" },
+  {
+    id: "IN_PROGRESS",
+    labelKey: "recruiter.assessments.submissions.tabs.inProgress",
+    match: (status) => status === "IN_PROGRESS" || status === "NOT_STARTED",
+  },
+  {
+    id: "DONE",
+    labelKey: "recruiter.assessments.submissions.tabs.done",
+    match: (status) =>
+      status === "SUBMITTED" ||
+      status === "GRADED" ||
+      status === "COMPLETED" ||
+      status === "GRADING" ||
+      status === "PENDING",
+  },
   { id: "EXPIRED", labelKey: "recruiter.assessments.submissions.tabs.expired", match: (status) => status === "EXPIRED" },
   { id: "VIOLATED", labelKey: "recruiter.assessments.submissions.tabs.violated", match: (_status, violated) => violated },
 ];
 
-function formatTime(iso: string | null, locale: Locale, t: TranslateFn) {
-  if (!iso) return t("recruiter.assessments.common.dash");
-  return fmtLocaleTime(iso, { hour: "2-digit", minute: "2-digit" }, locale);
+function getViolationsCount(row: SubmissionSummary, proctorMap: Map<number, number>) {
+  return Math.max(row.proctorViolationsCount ?? 0, proctorMap.get(row.id) ?? 0);
 }
 
-function formatDate(iso: string | null, locale: Locale) {
-  if (!iso) return "";
-  return fmtLocaleDate(iso, { day: "2-digit", month: "2-digit", year: "numeric" }, locale);
+function parseTab(raw: string | null): StatusTab {
+  return raw && ["ALL", "IN_PROGRESS", "DONE", "EXPIRED", "VIOLATED"].includes(raw) ? (raw as StatusTab) : "ALL";
 }
 
-function isSameDay(iso1: string | null, iso2: string | null) {
-  if (!iso1 || !iso2) return true;
-  const d1 = new Date(iso1);
-  const d2 = new Date(iso2);
-  return d1.getFullYear() === d2.getFullYear() && d1.getMonth() === d2.getMonth() && d1.getDate() === d2.getDate();
-}
-
-function computeDuration(startedAt: string | null, submittedAt: string | null, t: TranslateFn): string | null {
-  if (!startedAt || !submittedAt) return null;
-  const diffMs = new Date(submittedAt).getTime() - new Date(startedAt).getTime();
-  if (diffMs <= 0) return null;
-  const totalMinutes = Math.round(diffMs / 60000);
-  if (totalMinutes < 60) return `${Math.max(1, totalMinutes)} ${t("recruiter.assessments.common.minutesUnit")}`;
-  const hours = Math.floor(totalMinutes / 60);
-  const mins = totalMinutes % 60;
-  return mins > 0
-    ? t("recruiter.assessments.common.hoursMinutesShort", { hours, mins })
-    : t("recruiter.assessments.submissions.durationHours", { hours });
-}
-
-function formatRemaining(seconds: number, t: TranslateFn) {
-  const minutes = Math.floor(seconds / 60);
-  return minutes > 0
-    ? t("recruiter.assessments.submissions.remainingMinutes", { minutes })
-    : t("recruiter.assessments.submissions.remainingSeconds", { seconds });
-}
-
-function initials(name: string | null | undefined) {
-  const parts = (name ?? "").trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "—";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0] ?? ""}${parts[parts.length - 1][0] ?? ""}`.toUpperCase();
-}
-
-const FINISHED_SUBMISSION_STATUSES = new Set<SubmissionStatus>([
-  "SUBMITTED",
-  "PENDING",
-  "GRADING",
-  "COMPLETED",
-  "GRADED",
-  "FAILED",
-  "EXPIRED",
-]);
-
-function isProctorSessionFinished(row: SubmissionSummary) {
-  return Boolean(row.submittedAt) || FINISHED_SUBMISSION_STATUSES.has(row.status) || Boolean(row.proctorTerminatedReason);
-}
-
-function canWatchProctorCamera(row: SubmissionSummary) {
-  return (
-    !isProctorSessionFinished(row) &&
-    (row.proctorCandidateReady || row.proctorApproved || row.status === "IN_PROGRESS")
-  );
-}
-
-function statusMeta(status: SubmissionStatus, t: TranslateFn) {
-  switch (status) {
-    case "GRADED":
-    case "COMPLETED":
-      return {
-        label: t("recruiter.assessments.submissions.status.GRADED"),
-        badge: "bg-emerald-50 text-emerald-700 border border-emerald-200/70 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/40",
-        dot: "bg-emerald-500",
-      };
-    case "SUBMITTED":
-    case "PENDING":
-    case "GRADING":
-      return {
-        label: t("recruiter.assessments.submissions.status.SUBMITTED"),
-        badge: "bg-[var(--color-primary-soft)] text-[var(--color-primary-hover)] border border-[var(--color-primary)]/20",
-        dot: "bg-[var(--color-primary)]",
-      };
-    case "IN_PROGRESS":
-      return {
-        label: t("recruiter.assessments.submissions.status.IN_PROGRESS"),
-        badge: "bg-sky-50 text-sky-700 border border-sky-200/70 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/40",
-        dot: "bg-sky-500 animate-pulse",
-      };
-    case "NOT_STARTED":
-      return {
-        label: t("recruiter.assessments.submissions.status.NOT_STARTED"),
-        badge: "bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700",
-        dot: "bg-slate-400",
-      };
-    case "EXPIRED":
-      return {
-        label: t("recruiter.assessments.submissions.status.EXPIRED"),
-        badge: "bg-rose-50 text-rose-700 border border-rose-200/70 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/40",
-        dot: "bg-rose-500",
-      };
-    case "FAILED":
-      return {
-        label: t("recruiter.assessments.submissions.status.CANCELLED"),
-        badge: "bg-rose-50 text-rose-700 border border-rose-200/70 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/40",
-        dot: "bg-rose-500",
-      };
-    default:
-      return {
-        label: t("recruiter.assessments.submissions.status.CANCELLED"),
-        badge: "bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700",
-        dot: "bg-slate-400",
-      };
-  }
-}
-
-function StatusBadge({ status }: { status: SubmissionStatus }) {
-  const t = useT();
-  const meta = statusMeta(status, t);
-  return (
-    <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold", meta.badge)}>
-      <span className={cn("size-1.5 rounded-full", meta.dot)} />
-      {meta.label}
-    </span>
-  );
+function parsePageSize(raw: string | null): number {
+  const num = parseInt(raw || "10", 10);
+  return (SUBMISSIONS_PAGE_SIZE_OPTIONS as readonly number[]).includes(num) ? num : 10;
 }
 
 export function AssessmentSubmissionsPage() {
@@ -200,31 +68,22 @@ export function AssessmentSubmissionsPage() {
   const job = useRecruitmentJob();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const askConfirm = useUiStore((s) => s.askConfirm);
   const [params, setParams] = useSearchParams();
 
-  const requestedPage = Math.max(1, parseInt(params.get("page") || "1", 10) || 1);
-  const rawSize = parseInt(params.get("limit") || params.get("size") || "10", 10);
-  const requestedSize = (PAGE_SIZE_OPTIONS as readonly number[]).includes(rawSize) ? rawSize : 10;
-  const requestedQ = params.get("q") ?? "";
-  const requestedTab = (params.get("tab") as StatusTab) ?? "ALL";
-  const initialTab: StatusTab = ["ALL", "IN_PROGRESS", "DONE", "EXPIRED", "VIOLATED"].includes(requestedTab) ? requestedTab : "ALL";
-
-  const [tab, setTab] = useState<StatusTab>(initialTab);
-  const [query, setQuery] = useState(requestedQ);
+  const [tab, setTab] = useState<StatusTab>(() => parseTab(params.get("tab")));
+  const [query, setQuery] = useState(() => params.get("q") ?? "");
   const [density, setDensity] = useState<"compact" | "normal">("normal");
-  const [page, setPage] = useState(requestedPage);
-  const [pageSize, setPageSize] = useState(requestedSize);
-  const [jumpVal, setJumpVal] = useState("");
+  const [page, setPage] = useState(() => Math.max(1, parseInt(params.get("page") || "1", 10) || 1));
+  const [pageSize, setPageSize] = useState(() => parsePageSize(params.get("limit") || params.get("size")));
   const [isTableTransitioning, setIsTableTransitioning] = useState(false);
   const [watchingSubmissionId, setWatchingSubmissionId] = useState<number | null>(null);
 
   useEffect(() => {
     const p = Math.max(1, parseInt(params.get("page") || "1", 10) || 1);
-    const rs = parseInt(params.get("limit") || params.get("size") || "10", 10);
-    const s = (PAGE_SIZE_OPTIONS as readonly number[]).includes(rs) ? rs : 10;
+    const s = parsePageSize(params.get("limit") || params.get("size"));
     const q = params.get("q") ?? "";
-    const t = (params.get("tab") as StatusTab) ?? "ALL";
-    const validTab: StatusTab = ["ALL", "IN_PROGRESS", "DONE", "EXPIRED", "VIOLATED"].includes(t) ? t : "ALL";
+    const validTab = parseTab(params.get("tab"));
 
     if (p !== page) setPage(p);
     if (s !== pageSize) setPageSize(s);
@@ -238,15 +97,14 @@ export function AssessmentSubmissionsPage() {
     refetchInterval: REFRESH_MS,
   });
   const items = submissions.data ?? [];
+
   const watchingRow = useMemo(
     () => (watchingSubmissionId != null ? items.find((item) => item.id === watchingSubmissionId) ?? null : null),
     [items, watchingSubmissionId],
   );
-  const liveProctorRows = useMemo(
-    () => items.filter(canWatchProctorCamera),
-    [items],
-  );
+  const liveProctorRows = useMemo(() => items.filter(canWatchProctorCamera), [items]);
 
+  // Shares cache key with AssessmentJobReportPanel (TanStack Query deduplicates requests).
   const reportQuery = useQuery({
     queryKey: [...queryKeys.assessments.all(), "job-report", job.id],
     queryFn: () => assessmentApi.jobReport(job.id),
@@ -263,7 +121,7 @@ export function AssessmentSubmissionsPage() {
     return map;
   }, [reportQuery.data?.attempts]);
 
-  // Group attempts by candidateId + testId to accurately label "Lần 1", "Lần 2"
+  // Group attempts by candidateId + testId to label "Lần 1", "Lần 2"
   const attemptMap = useMemo(() => {
     const map = new Map<string, number[]>();
     const sorted = [...items].sort((a, b) => {
@@ -292,9 +150,7 @@ export function AssessmentSubmissionsPage() {
         tabs.map((item) => [
           item.id,
           items.filter((row) => {
-            const violated =
-              Math.max(row.proctorViolationsCount ?? 0, proctorMap.get(row.id) ?? 0) > 0 ||
-              Boolean(row.proctorTerminatedReason);
+            const violated = getViolationsCount(row, proctorMap) > 0 || Boolean(row.proctorTerminatedReason);
             return item.match(row.status, violated);
           }).length,
         ]),
@@ -306,9 +162,7 @@ export function AssessmentSubmissionsPage() {
     const matcher = tabs.find((item) => item.id === tab)!.match;
     const q = query.trim().toLowerCase();
     return items.filter((item) => {
-      const violated =
-        Math.max(item.proctorViolationsCount ?? 0, proctorMap.get(item.id) ?? 0) > 0 ||
-        Boolean(item.proctorTerminatedReason);
+      const violated = getViolationsCount(item, proctorMap) > 0 || Boolean(item.proctorTerminatedReason);
       return (
         matcher(item.status, violated) &&
         (!q ||
@@ -327,7 +181,6 @@ export function AssessmentSubmissionsPage() {
     () => filtered.slice(startIndex, startIndex + pageSize),
     [filtered, startIndex, pageSize],
   );
-  const pageItems = useMemo(() => getPaginationItems(safePage, pageCount), [safePage, pageCount]);
 
   const prefetchSubmission = (submissionId: number) => {
     queryClient.prefetchQuery({
@@ -337,38 +190,35 @@ export function AssessmentSubmissionsPage() {
     });
   };
 
-  const triggerTableTransition = (action: () => void) => {
-    setIsTableTransitioning(true);
-    action();
-    setTimeout(() => {
-      setIsTableTransitioning(false);
-    }, 200);
-  };
-
   const goToPage = (nextPage: number, nextSize: number = pageSize) => {
     const calcTotalPages = Math.max(1, Math.ceil(totalItems / nextSize));
     const target = Math.max(1, Math.min(nextPage, calcTotalPages));
-    triggerTableTransition(() => {
-      setPage(target);
-      if (nextSize !== pageSize) {
-        setPageSize(nextSize);
-      }
-      const nextParams = new URLSearchParams(params);
-      nextParams.set("page", String(target));
-      nextParams.set("limit", String(nextSize));
-      nextParams.delete("size");
-      setParams(nextParams, { replace: true });
-    });
+    setIsTableTransitioning(true);
+    setPage(target);
+    if (nextSize !== pageSize) setPageSize(nextSize);
+    const nextParams = new URLSearchParams(params);
+    nextParams.set("page", String(target));
+    nextParams.set("limit", String(nextSize));
+    nextParams.delete("size");
+    setParams(nextParams, { replace: true });
+    setTimeout(() => setIsTableTransitioning(false), 200);
   };
 
   const handleQueryChange = (newQ: string) => {
     setQuery(newQ);
     const nextParams = new URLSearchParams(params);
-    if (newQ.trim()) {
-      nextParams.set("q", newQ.trim());
-    } else {
-      nextParams.delete("q");
-    }
+    if (newQ.trim()) nextParams.set("q", newQ.trim());
+    else nextParams.delete("q");
+    nextParams.set("page", "1");
+    setParams(nextParams, { replace: true });
+    setPage(1);
+  };
+
+  const handleTabChange = (newTab: StatusTab) => {
+    setTab(newTab);
+    const nextParams = new URLSearchParams(params);
+    if (newTab !== "ALL") nextParams.set("tab", newTab);
+    else nextParams.delete("tab");
     nextParams.set("page", "1");
     setParams(nextParams, { replace: true });
     setPage(1);
@@ -397,43 +247,31 @@ export function AssessmentSubmissionsPage() {
     },
   });
 
-  const handleApproveProctor = (id: number) => {
-    approveMutation.mutate(id);
-  };
-
   const handleTerminateProctor = (id: number) => {
-    const reason = window.prompt("Nhập lý do dừng bài thi (VD: Ứng viên sử dụng tài liệu ngoài góc quay):");
-    if (reason && reason.trim()) {
-      terminateMutation.mutate({ subId: id, reason: reason.trim() });
-    }
-  };
-
-  const handleTabChange = (newTab: StatusTab) => {
-    setTab(newTab);
-    const nextParams = new URLSearchParams(params);
-    if (newTab !== "ALL") {
-      nextParams.set("tab", newTab);
-    } else {
-      nextParams.delete("tab");
-    }
-    nextParams.set("page", "1");
-    setParams(nextParams, { replace: true });
-    setPage(1);
+    askConfirm({
+      title: "Dừng bài thi khẩn cấp?",
+      description:
+        "Bài thi của ứng viên sẽ bị đình chỉ ngay lập tức do vi phạm quy chế phòng thi và không thể tiếp tục làm bài.",
+      confirmLabel: "Xác nhận dừng thi",
+      danger: true,
+      onConfirm: () =>
+        terminateMutation.mutate({
+          subId: id,
+          reason: "Giám sát viên dừng bài thi do phát hiện vi phạm quy chế phòng thi.",
+        }),
+    });
   };
 
   return (
     <section className="flex flex-col gap-4 text-[var(--color-on-surface)]">
-      {/* 1. Sub-tabs Navigation */}
       <AssessmentSubNav jobId={job.id} activeTab="submissions" />
 
       <AssessmentError error={submissions.error} retry={() => void submissions.refetch()} />
 
-      {/* 2. Visual Metric Cards with Enhanced Typography & Progress Trackers */}
       <AssessmentJobReportPanel jobId={job.id} />
 
-      {/* 3. Single-line Responsive Toolbar (Left: Status Tabs, Right: Search & Actions) */}
+      {/* Toolbar: Status Tabs + Search & Actions */}
       <div className="flex flex-col gap-2.5 rounded-2xl border border-slate-200/80 bg-white p-2.5 shadow-2xs dark:border-slate-800 dark:bg-slate-900 md:flex-row md:items-center md:justify-between">
-        {/* Left: Segmented Status Tabs (Cuộn ngang êm ái trên mobile, không vỡ layout) */}
         <div className="flex items-center gap-1 overflow-x-auto scrollbar-none rounded-xl bg-slate-100/70 p-1 dark:bg-slate-800/60 shrink-0">
           {tabs.map((item) => {
             const active = tab === item.id;
@@ -465,9 +303,7 @@ export function AssessmentSubmissionsPage() {
           })}
         </div>
 
-        {/* Right: Search & Action Icons (Làm mới & Mật độ hiển thị) */}
         <div className="flex flex-wrap items-center gap-2 flex-1 md:flex-initial justify-end min-w-0">
-          {/* Search bar co giãn linh hoạt: Tiêu chuẩn (rộng 280-320px) vs Thu gọn (rộng 200-240px) */}
           <div
             className={cn(
               "relative flex-1 transition-all duration-200 min-w-[150px]",
@@ -494,7 +330,6 @@ export function AssessmentSubmissionsPage() {
             )}
           </div>
 
-          {/* Nút Lưới giám sát nhiều ứng viên cùng lúc -> mở trang Proctor Hub riêng */}
           <button
             type="button"
             onClick={() => navigate(`/recruiter/jobs/${job.id}/assessments/proctor-hub`)}
@@ -520,7 +355,6 @@ export function AssessmentSubmissionsPage() {
             </span>
           </button>
 
-          {/* Nút Làm mới */}
           <button
             type="button"
             onClick={() => void submissions.refetch()}
@@ -532,7 +366,6 @@ export function AssessmentSubmissionsPage() {
             <RefreshCw className={cn("size-3.5", submissions.isFetching && "animate-spin text-[var(--color-primary)]")} aria-hidden="true" />
           </button>
 
-          {/* Nút Chuyển chế độ: Tiêu chuẩn / Thu gọn (Segmented Control trực quan) */}
           <div className="inline-flex shrink-0 items-center rounded-xl border border-slate-200 bg-slate-100/70 p-0.5 dark:border-slate-800 dark:bg-slate-800/60">
             <button
               type="button"
@@ -566,7 +399,7 @@ export function AssessmentSubmissionsPage() {
         </div>
       </div>
 
-      {/* 4. Main Submissions Table */}
+      {/* Main Submissions Table */}
       <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xs dark:border-slate-800 dark:bg-slate-900">
         {submissions.isPending && (
           <div className="p-4">
@@ -624,16 +457,16 @@ export function AssessmentSubmissionsPage() {
                 </thead>
                 <tbody className={cn("divide-y divide-slate-100 dark:divide-slate-800/60 transition-opacity duration-150", isTableTransitioning && "opacity-50")}>
                   {pageRows.map((row) => (
-                    <SubmissionRow
+                    <AssessmentSubmissionRow
                       key={row.id}
                       row={row}
                       attemptInfo={attemptMap.get(row.id)}
-                      violationsCount={Math.max(row.proctorViolationsCount ?? 0, proctorMap.get(row.id) ?? 0)}
+                      violationsCount={getViolationsCount(row, proctorMap)}
                       density={density}
                       onPrefetch={() => prefetchSubmission(row.id)}
                       onReview={() => navigate(`/recruiter/jobs/${job.id}/assessments/submissions/${row.id}`)}
                       onWatchCamera={(id) => setWatchingSubmissionId(id)}
-                      onApproveProctor={handleApproveProctor}
+                      onApproveProctor={(id) => approveMutation.mutate(id)}
                       onTerminateProctor={handleTerminateProctor}
                     />
                   ))}
@@ -641,178 +474,16 @@ export function AssessmentSubmissionsPage() {
               </table>
             </div>
 
-            {/* Pagination footer (Chuẩn UX Enterprise 4 nhóm theo UX_PAGINATION_LOADING.md) */}
-            <div
-              className={cn(
-                "flex flex-col gap-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 px-4 py-3 sm:px-6 lg:flex-row lg:items-center lg:justify-between transition-opacity",
-                isTableTransitioning && "opacity-50 pointer-events-none"
-              )}
-            >
-              {/* Nhóm 1: Thông tin Dữ liệu (Left) */}
-              <div className="flex items-center gap-2 text-xs sm:text-[13px] text-slate-600 dark:text-slate-400">
-                <p>
-                  {t("recruiter.assessments.common.pagination.showing")}{" "}
-                  <strong className="font-semibold text-slate-900 dark:text-slate-100">
-                    {totalItems > 0 ? startIndex + 1 : 0}–{Math.min(startIndex + pageSize, totalItems)}
-                  </strong>{" "}
-                  {t("recruiter.assessments.common.pagination.of")} <strong className="font-semibold text-slate-900 dark:text-slate-100">{totalItems}</strong> {t("recruiter.assessments.submissions.attemptsCountUnit")}
-                </p>
-                <span className="text-slate-300 dark:text-slate-700">·</span>
-                <span className="tabular-nums">{t("recruiter.assessments.common.pagination.pageOf", { current: safePage, total: pageCount })}</span>
-                {submissions.isFetching && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-brand-primary ml-1" role="status">
-                    <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                    <span className="hidden sm:inline">{t("recruiter.assessments.common.loadingEllipsis")}</span>
-                  </span>
-                )}
-              </div>
-
-              {/* Nhóm 2: Chọn số bản ghi / trang (Center) */}
-              <div className="flex items-center justify-start lg:justify-center">
-                <label className="flex items-center gap-1.5 text-xs sm:text-[13px] text-slate-600 dark:text-slate-400">
-                  <span>{t("recruiter.assessments.common.pagination.showing")}</span>
-                  <select
-                    aria-label={t("recruiter.assessments.submissions.perPageAria")}
-                    value={pageSize}
-                    onChange={(e) => {
-                      const nextSize = Number(e.target.value);
-                      goToPage(1, nextSize);
-                    }}
-                    className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs sm:text-[13px] font-semibold text-slate-800 shadow-2xs outline-none transition-colors hover:border-brand-primary focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                  >
-                    {PAGE_SIZE_OPTIONS.map((size) => (
-                      <option key={size} value={size}>
-                        {t("recruiter.assessments.common.pagination.perPage", { size })}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-
-              {/* Nhóm 3 & 4: Điều hướng & Nhảy trang (Right) */}
-              <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-                <nav className="flex items-center gap-1" aria-label={t("recruiter.assessments.submissions.paginationAria")}>
-                  {/* First Page [|<] */}
-                  <button
-                    type="button"
-                    aria-label={t("recruiter.assessments.common.pagination.firstPage")}
-                    title={t("recruiter.assessments.common.pagination.firstPageTitle")}
-                    disabled={safePage === 1}
-                    onClick={() => goToPage(1)}
-                    className="grid size-8 place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 shadow-2xs transition-colors hover:border-brand-primary hover:bg-brand-primary/5 hover:text-brand-primary disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                  >
-                    <ChevronsLeft className="size-4" aria-hidden="true" />
-                  </button>
-
-                  {/* Previous [<] */}
-                  <button
-                    type="button"
-                    aria-label={t("recruiter.assessments.common.pagination.prevPage")}
-                    title={t("recruiter.assessments.common.pagination.prevPage")}
-                    disabled={safePage === 1}
-                    onClick={() => goToPage(safePage - 1)}
-                    className="grid size-8 place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 shadow-2xs transition-colors hover:border-brand-primary hover:bg-brand-primary/5 hover:text-brand-primary disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                  >
-                    <ChevronLeft className="size-4" aria-hidden="true" />
-                  </button>
-
-                  {/* Page Numbers with Ellipsis */}
-                  {pageItems.map((item, idx) => {
-                    if (typeof item === "string") {
-                      return (
-                        <span
-                          key={`${item}-${idx}`}
-                          className="grid size-8 place-items-center text-xs text-slate-400 select-none dark:text-slate-500"
-                          aria-hidden="true"
-                        >
-                          …
-                        </span>
-                      );
-                    }
-                    const isActive = item === safePage;
-                    return (
-                      <button
-                        key={item}
-                        type="button"
-                        aria-label={t("recruiter.assessments.common.pagination.pageNumberAria", { page: item })}
-                        aria-current={isActive ? "page" : undefined}
-                        onClick={() => goToPage(item)}
-                        className={cn(
-                          "grid size-8 place-items-center rounded-lg text-xs font-semibold transition-all cursor-pointer",
-                          isActive
-                            ? "bg-brand-primary text-white shadow-xs font-bold"
-                            : "border border-slate-200 bg-white text-slate-700 hover:border-brand-primary hover:bg-brand-primary/5 hover:text-brand-primary dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-brand-primary"
-                        )}
-                      >
-                        {item}
-                      </button>
-                    );
-                  })}
-
-                  {/* Next [>] */}
-                  <button
-                    type="button"
-                    aria-label={t("recruiter.assessments.common.pagination.nextPage")}
-                    title={t("recruiter.assessments.common.pagination.nextPage")}
-                    disabled={safePage >= pageCount}
-                    onClick={() => goToPage(safePage + 1)}
-                    className="grid size-8 place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 shadow-2xs transition-colors hover:border-brand-primary hover:bg-brand-primary/5 hover:text-brand-primary disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                  >
-                    <ChevronRight className="size-4" aria-hidden="true" />
-                  </button>
-
-                  {/* Last Page [>|] */}
-                  <button
-                    type="button"
-                    aria-label={t("recruiter.assessments.common.pagination.lastPage")}
-                    title={t("recruiter.assessments.common.pagination.lastPageTitle", { total: pageCount })}
-                    disabled={safePage >= pageCount}
-                    onClick={() => goToPage(pageCount)}
-                    className="grid size-8 place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 shadow-2xs transition-colors hover:border-brand-primary hover:bg-brand-primary/5 hover:text-brand-primary disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                  >
-                    <ChevronsRight className="size-4" aria-hidden="true" />
-                  </button>
-                </nav>
-
-                <div className="hidden h-4 w-px bg-slate-300 sm:block dark:bg-slate-700" />
-
-                {/* Nhóm 4: Nhảy trang nhanh (Jump To Page) */}
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const target = parseInt(jumpVal, 10);
-                    if (!Number.isNaN(target)) {
-                      goToPage(target);
-                      setJumpVal("");
-                    }
-                  }}
-                  className="flex items-center gap-1.5 text-xs sm:text-[13px] text-slate-600 dark:text-slate-400"
-                >
-                  <label htmlFor="submission-jump-page" className="whitespace-nowrap">
-                    {t("recruiter.assessments.common.pagination.goTo")}
-                  </label>
-                  <input
-                    id="submission-jump-page"
-                    type="number"
-                    min={1}
-                    max={pageCount}
-                    value={jumpVal}
-                    onChange={(e) => setJumpVal(e.target.value)}
-                    placeholder={String(safePage)}
-                    aria-label={t("recruiter.assessments.common.pagination.jumpInputAria")}
-                    className="h-8 w-14 rounded-lg border border-slate-200 bg-white px-2 text-center text-xs sm:text-[13px] font-semibold text-slate-800 shadow-2xs outline-none transition-colors hover:border-brand-primary focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                  />
-                  <span>{t("recruiter.assessments.common.pagination.pageWord")}</span>
-                  <button
-                    type="submit"
-                    disabled={!jumpVal || Number(jumpVal) < 1 || Number(jumpVal) > pageCount}
-                    className="h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-xs sm:text-[13px] font-semibold text-slate-700 shadow-2xs transition-colors hover:border-brand-primary hover:bg-brand-primary/5 hover:text-brand-primary disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                  >
-                    {t("recruiter.assessments.common.pagination.goBtn")}
-                  </button>
-                </form>
-              </div>
-            </div>
+            <AssessmentSubmissionsPagination
+              totalItems={totalItems}
+              startIndex={startIndex}
+              pageSize={pageSize}
+              safePage={safePage}
+              pageCount={pageCount}
+              isFetching={submissions.isFetching}
+              isTransitioning={isTableTransitioning}
+              onGoToPage={goToPage}
+            />
           </>
         )}
       </div>
@@ -821,550 +492,10 @@ export function AssessmentSubmissionsPage() {
         <AssessmentProctorCameraModal
           row={watchingRow}
           onClose={() => setWatchingSubmissionId(null)}
-          onApproveProctor={handleApproveProctor}
+          onApproveProctor={(id) => approveMutation.mutate(id)}
           onTerminateProctor={handleTerminateProctor}
         />
       )}
     </section>
-  );
-}
-
-function SubmissionRow({
-  row,
-  attemptInfo,
-  violationsCount = 0,
-  density,
-  onPrefetch,
-  onReview,
-  onWatchCamera,
-  onApproveProctor,
-  onTerminateProctor,
-}: {
-  row: SubmissionSummary;
-  attemptInfo?: { attempt: number; totalAttempts: number };
-  violationsCount?: number;
-  density: "compact" | "normal";
-  onPrefetch?: () => void;
-  onReview: () => void;
-  onWatchCamera?: (id: number) => void;
-  onApproveProctor?: (id: number) => void;
-  onTerminateProctor?: (id: number) => void;
-}) {
-  const t = useT();
-  const locale = useLocale();
-  const inProgress = row.status === "IN_PROGRESS";
-  const isNotStarted = row.status === "NOT_STARTED";
-  const isProctorTerminated = Boolean(row.proctorTerminatedReason);
-  const isPendingGrading =
-    !isProctorTerminated && (row.status === "SUBMITTED" || (!inProgress && !isNotStarted && row.score == null));
-  const canReview =
-    ["SUBMITTED", "GRADED", "COMPLETED", "EXPIRED", "FAILED", "GRADING", "PENDING"].includes(row.status) ||
-    isProctorTerminated ||
-    row.submittedAt != null;
-  const durationText = computeDuration(row.startedAt, row.submittedAt, t);
-  const sameDay = isSameDay(row.startedAt, row.submittedAt);
-
-  const padY = density === "compact" ? "py-1.5" : "py-3.5";
-
-  return (
-    <tr
-      className="group transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/30"
-      onMouseEnter={onPrefetch}
-    >
-      {/* 1. Candidate Info */}
-      <td className={cn("px-4", padY)}>
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div
-            className={cn(
-              "grid shrink-0 place-items-center rounded-full bg-[var(--color-primary-subtle)] font-bold text-[var(--color-primary)]",
-              density === "compact" ? "size-6.5 text-[10px]" : "size-8.5 text-xs",
-            )}
-          >
-            {initials(row.candidateName)}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span
-                className={cn(
-                  "font-semibold text-slate-900 dark:text-slate-100",
-                  density === "compact" ? "text-xs" : "text-[13.5px]",
-                )}
-                title={row.candidateName}
-              >
-                {row.candidateName}
-              </span>
-              {(violationsCount > 0 || row.proctorTerminatedReason) && (
-                <span
-                  className="inline-flex shrink-0 items-center justify-center size-5 rounded-full bg-rose-100 text-rose-600 border border-rose-300 dark:bg-rose-950 dark:border-rose-900 dark:text-rose-400"
-                  title={row.proctorTerminatedReason || `${violationsCount} cảnh báo gian lận (đổi tab / rời màn hình)`}
-                  aria-label={row.proctorTerminatedReason ? "Đình chỉ gian lận" : `${violationsCount} cảnh báo gian lận`}
-                >
-                  <ShieldAlert className="size-3" />
-                </span>
-              )}
-              {row.screenRecordingUrl && (
-                <span
-                  className="inline-flex items-center gap-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.2 text-[10px] font-semibold dark:bg-blue-950/40 dark:border-blue-800 dark:text-blue-300"
-                  title="Có video quay màn hình bài làm"
-                >
-                  <Video className="size-2.5" />
-                  Video
-                </span>
-              )}
-            </div>
-            <span
-              className={cn(
-                "block truncate text-slate-500 dark:text-slate-400",
-                density === "compact" ? "text-[11px]" : "text-xs mt-0.5",
-              )}
-              title={row.candidateEmail}
-            >
-              {row.candidateEmail}
-            </span>
-          </div>
-        </div>
-      </td>
-
-      {/* 2. Assessment Name & Attempt / Retry Badge */}
-      <td className={cn("px-4", padY)}>
-        <div className="flex flex-col min-w-0">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span
-              className={cn(
-                "truncate font-medium text-slate-900 dark:text-slate-100",
-                density === "compact" ? "text-xs" : "text-sm",
-              )}
-              title={row.testTitle}
-            >
-              {row.testTitle}
-            </span>
-            {isDemoAssessmentTitle(row.testTitle) && (
-              <span className="shrink-0 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-700">
-                Thi thử
-              </span>
-            )}
-          </div>
-          <div className={cn("flex items-center gap-1.5", density === "compact" ? "text-[10px]" : "mt-0.5 text-[11px]")}>
-            <span className="font-mono text-slate-400 dark:text-slate-500">ASM-{row.testId}</span>
-            <span className="text-slate-300 dark:text-slate-600">•</span>
-            {attemptInfo && attemptInfo.totalAttempts > 1 ? (
-              <span className="inline-flex items-center rounded bg-amber-50 px-1.5 py-0.2 text-[10px] font-bold text-amber-700 border border-amber-200/60 dark:bg-amber-950/40 dark:text-amber-300">
-                {t("recruiter.assessments.submissions.attemptRatio", { attempt: attemptInfo.attempt, total: attemptInfo.totalAttempts })}
-              </span>
-            ) : (
-              <span className="text-slate-400 dark:text-slate-500">{t("recruiter.assessments.submissions.attemptFirst")}</span>
-            )}
-          </div>
-        </div>
-      </td>
-
-      {/* 3. Status Badge */}
-      <td className={cn("whitespace-nowrap px-4", padY)}>
-        <div className="flex flex-col gap-1 items-start">
-          <StatusBadge status={row.status} />
-          {!isProctorSessionFinished(row) && row.proctorCandidateReady && !row.proctorApproved && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 text-[10px] font-bold border border-amber-300 animate-pulse">
-              Chờ duyệt Meet
-            </span>
-          )}
-          {row.proctorApproved && inProgress && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 text-indigo-800 px-2 py-0.5 text-[10px] font-bold border border-indigo-300">
-              Đang giám sát Meet
-            </span>
-          )}
-          {row.proctorTerminatedReason && (
-            <span
-              className="inline-flex items-center gap-1 rounded-full bg-rose-100 text-rose-800 px-2 py-0.5 text-[10px] font-bold border border-rose-300"
-              title={row.proctorTerminatedReason}
-            >
-              Đình chỉ gian lận
-            </span>
-          )}
-        </div>
-      </td>
-
-      {/* 4. Combined Time Column (Bắt đầu - Nộp bài / Thời lượng) */}
-      <td className={cn("px-4 text-xs", padY)}>
-        {inProgress ? (
-          density === "compact" ? (
-            <div className="truncate text-xs text-sky-600 dark:text-sky-400 font-medium inline-flex items-center gap-1">
-              <Clock3 className="size-3 shrink-0" />
-              <span>{formatTime(row.startedAt, locale, t)} · {formatRemaining(row.remainingSeconds, t)}</span>
-            </div>
-          ) : (
-            <div className="flex flex-col min-w-0">
-              <span className="truncate font-semibold text-slate-800 dark:text-slate-200 text-xs sm:text-[13px]">
-                {formatTime(row.startedAt, locale, t)} ({formatDate(row.startedAt, locale)})
-              </span>
-              <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-sky-600 dark:text-sky-400">
-                <Clock3 className="size-3 shrink-0" aria-hidden="true" />
-                {formatRemaining(row.remainingSeconds, t)}
-              </span>
-            </div>
-          )
-        ) : row.submittedAt ? (
-          density === "compact" ? (
-            <div
-              className="truncate text-xs text-slate-700 dark:text-slate-300"
-              title={t("recruiter.assessments.submissions.timeTooltip", {
-                started: `${formatTime(row.startedAt, locale, t)} (${formatDate(row.startedAt, locale)})`,
-                submitted: `${formatTime(row.submittedAt, locale, t)} (${formatDate(row.submittedAt, locale)})`,
-                duration: durationText ?? t("recruiter.assessments.common.dash"),
-              })}
-            >
-              <span>{formatTime(row.startedAt, locale, t)} ({formatDate(row.startedAt, locale)})</span>
-              <span className="text-slate-400 mx-1">·</span>
-              <strong className="font-semibold text-slate-900 dark:text-slate-100">{durationText ?? t("recruiter.assessments.common.dash")}</strong>
-            </div>
-          ) : (
-            <div
-              className="flex flex-col min-w-0"
-              title={t("recruiter.assessments.submissions.timeRangeTooltip", {
-                started: row.startedAt ? fmtLocaleDateTime(row.startedAt, undefined, locale) : t("recruiter.assessments.common.dash"),
-                submitted: fmtLocaleDateTime(row.submittedAt, undefined, locale),
-              })}
-            >
-              <span className="truncate font-semibold text-slate-800 dark:text-slate-200 text-xs sm:text-[13px]">
-                {sameDay ? (
-                  <>
-                    {formatTime(row.startedAt, locale, t)} - {formatTime(row.submittedAt, locale, t)}{" "}
-                    <span className="font-normal text-slate-500 dark:text-slate-400">({formatDate(row.submittedAt, locale)})</span>
-                  </>
-                ) : (
-                  <>
-                    {formatTime(row.startedAt, locale, t)} {formatDate(row.startedAt, locale)} - {formatTime(row.submittedAt, locale, t)} {formatDate(row.submittedAt, locale)}
-                  </>
-                )}
-              </span>
-              <span className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                {t("recruiter.assessments.submissions.durationLabel")} <strong className="font-medium text-slate-700 dark:text-slate-300">{durationText ?? t("recruiter.assessments.common.dash")}</strong>
-              </span>
-            </div>
-          )
-        ) : (
-          <div className="flex flex-col min-w-0">
-            <span className="truncate font-semibold text-slate-800 dark:text-slate-200 text-xs sm:text-[13px]">
-              {formatTime(row.startedAt, locale, t)} ({formatDate(row.startedAt, locale)})
-            </span>
-            <span className="mt-0.5 text-[11px] text-slate-400 italic">{t("recruiter.assessments.submissions.notSubmittedYet")}</span>
-          </div>
-        )}
-      </td>
-
-      {/* 5. Score & Passed / Failed */}
-      <td className={cn("whitespace-nowrap px-4", padY)}>
-        {inProgress || row.status === "NOT_STARTED" ? (
-          <span className="inline-flex items-center gap-1 text-xs text-sky-600 dark:text-sky-400 font-medium">
-            <Clock3 className="size-3" /> {t("recruiter.assessments.submissions.takingTest")}
-          </span>
-        ) : row.status === "SUBMITTED" && row.score == null ? (
-          <span className="inline-flex items-center gap-1 rounded-md bg-[var(--color-primary-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--color-primary-hover)] border border-[var(--color-primary)]/20">
-            {t("recruiter.assessments.submissions.pendingGrading")}
-          </span>
-        ) : row.status === "EXPIRED" && row.score == null ? (
-          <span className="inline-flex items-center gap-1 rounded-md bg-rose-50 dark:bg-rose-950/40 px-2 py-0.5 text-xs font-semibold text-rose-700 dark:text-rose-300 border border-rose-200/60 dark:border-rose-800/40">
-            {t("recruiter.assessments.submissions.expiredZero")}
-          </span>
-        ) : row.score != null ? (
-          density === "compact" ? (
-            <div className="flex items-center gap-1.5">
-              <span className="font-bold text-slate-900 dark:text-slate-100 text-xs">
-                {row.score}/{row.totalPoints ?? t("recruiter.assessments.common.dash")}{t("recruiter.assessments.common.pointsShort")}
-              </span>
-              {row.passed != null && (
-                <span
-                  className={cn(
-                    "text-[10px] font-bold px-1.5 py-0.2 rounded",
-                    row.passed
-                      ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
-                      : "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300",
-                  )}
-                >
-                  {row.passed ? t("recruiter.assessments.submissions.passedShort") : t("recruiter.assessments.submissions.failedShort")}
-                </span>
-              )}
-            </div>
-          ) : (
-            <div className="flex flex-col">
-              <span className="font-bold text-slate-900 dark:text-slate-100 text-sm">
-                {row.score} <span className="text-xs font-normal text-slate-500">/ {row.totalPoints ?? t("recruiter.assessments.common.dash")}{t("recruiter.assessments.common.pointsShort")}</span>
-              </span>
-              {row.passed != null && (
-                <span
-                  className={cn(
-                    "text-[11px] font-semibold mt-0.5",
-                    row.passed ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400",
-                  )}
-                >
-                  {row.passed ? t("recruiter.assessments.submissions.passedCheck") : t("recruiter.assessments.submissions.failedCross")}
-                </span>
-              )}
-            </div>
-          )
-        ) : (
-          <span className="text-xs text-slate-400 italic">{t("recruiter.assessments.submissions.noScoreYet")}</span>
-        )}
-      </td>
-
-      {/* 6. Sticky Action Column (Contextual: Primary for Pending Grading, Secondary for View) */}
-      <td
-        className={cn(
-          "sticky right-0 z-10 whitespace-nowrap px-4 text-right transition-colors",
-          "bg-white/95 group-hover:bg-slate-50/95 dark:bg-slate-900/95 dark:group-hover:bg-slate-800/95 backdrop-blur-xs",
-          "shadow-[-4px_0_8px_-2px_rgba(0,0,0,0.05)]",
-          padY,
-        )}
-      >
-        {/* Quick Proctor Approval / Emergency Action Buttons */}
-        {canWatchProctorCamera(row) && (
-            <button
-              type="button"
-              onClick={() => onWatchCamera?.(row.id)}
-              className="inline-flex size-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 active:scale-95 transition-all cursor-pointer mr-1.5 align-middle"
-              title="Xem trực tiếp camera điện thoại góc 45° của ứng viên"
-              aria-label="Xem Camera"
-            >
-              <Video className="size-4" />
-            </button>
-          )}
-        {!isProctorSessionFinished(row) && row.proctorCandidateReady && !row.proctorApproved && (
-          <button
-            type="button"
-            onClick={() => onApproveProctor?.(row.id)}
-            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700 active:scale-95 transition-all cursor-pointer mr-1.5"
-            title="Xác nhận góc máy đạt chuẩn và cho phép ứng viên bắt đầu"
-          >
-            <CheckCircle2 className="size-3.5" /> Duyệt góc máy
-          </button>
-        )}
-        {inProgress && (
-          <button
-            type="button"
-            onClick={() => onTerminateProctor?.(row.id)}
-            className="inline-flex items-center gap-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 px-2 py-1.5 text-xs font-medium hover:bg-rose-100 active:scale-95 transition-all cursor-pointer mr-1.5"
-            title="Dừng bài thi khẩn cấp nếu phát hiện gian lận"
-          >
-            <ShieldAlert className="size-3.5 text-rose-600" /> Dừng thi
-          </button>
-        )}
-        {isPendingGrading ? (
-          density === "compact" ? (
-            <button
-              type="button"
-              onClick={onReview}
-              title={t("recruiter.assessments.submissions.reviewGradeTitle")}
-              className="inline-flex size-7 items-center justify-center rounded-lg bg-[var(--color-primary)] text-white shadow-xs hover:bg-[var(--color-primary-hover)] active:scale-95 transition-all cursor-pointer"
-            >
-              <Pencil className="size-3.5" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onReview}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-primary)] px-2.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-[var(--color-primary-hover)] active:scale-95 transition-all cursor-pointer"
-            >
-              <Pencil className="size-3.5" />
-              {t("recruiter.assessments.submissions.gradeBtn")}
-            </button>
-          )
-        ) : canReview ? (
-          density === "compact" ? (
-            <button
-              type="button"
-              onClick={onReview}
-              title={t("recruiter.assessments.submissions.viewSubmissionTitle")}
-              className="inline-flex size-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 shadow-2xs hover:border-[var(--color-primary)] hover:bg-[var(--color-primary-subtle)] hover:text-[var(--color-primary)] dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 transition-all cursor-pointer"
-            >
-              <Eye className="size-3.5" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onReview}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 shadow-2xs hover:border-[var(--color-primary)] hover:bg-[var(--color-primary-subtle)] hover:text-[var(--color-primary)] dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 transition-all cursor-pointer"
-              title={t("recruiter.assessments.submissions.viewSubmissionTitle")}
-            >
-              <Eye className="size-3.5" />
-              {t("recruiter.assessments.submissions.viewSubmissionBtn")}
-            </button>
-          )
-        ) : isNotStarted ? (
-          <span className="text-xs text-slate-400 italic">{t("recruiter.assessments.submissions.status.NOT_STARTED")}</span>
-        ) : (
-          <span className="text-xs text-slate-400 italic">{t("recruiter.assessments.submissions.status.IN_PROGRESS")}</span>
-        )}
-      </td>
-    </tr>
-  );
-}
-
-function AssessmentProctorCameraModal({
-  row,
-  onClose,
-  onApproveProctor,
-  onTerminateProctor,
-}: {
-  row: SubmissionSummary;
-  onClose: () => void;
-  onApproveProctor: (id: number) => void;
-  onTerminateProctor: (id: number) => void;
-}) {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [noteText, setNoteText] = useState("");
-  const isFinished = isProctorSessionFinished(row);
-  const { stream, status, error, sendNote } = useProctorWebRtcViewer(row.id, !isFinished, "assessment");
-
-  useEffect(() => {
-    if (isFinished || status === "disconnected") {
-      toast.info("Phiên làm bài đã kết thúc — đã đóng kết nối camera giám sát.");
-      onClose();
-    }
-  }, [isFinished, status, onClose]);
-
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    if (stream) {
-      video.srcObject = stream;
-      void video.play().catch(() => undefined);
-    } else {
-      video.srcObject = null;
-    }
-  }, [stream]);
-
-  const handleSendNote = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!noteText.trim()) return;
-    if (sendNote(noteText)) {
-      toast.success("Đã gửi nhắc nhở lên màn hình điện thoại ứng viên.");
-      setNoteText("");
-    } else {
-      toast.warning("Chưa kết nối tới điện thoại ứng viên để gửi nhắc nhở.");
-    }
-  };
-
-  const statusBadge =
-    status === "connected"
-      ? { label: "Đang phát trực tiếp", cls: "bg-emerald-500/20 text-emerald-300 border-emerald-500/40" }
-      : status === "connecting"
-        ? { label: "Đang kết nối...", cls: "bg-sky-500/20 text-sky-300 border-sky-500/40" }
-        : status === "error"
-          ? { label: "Lỗi kết nối", cls: "bg-rose-500/20 text-rose-300 border-rose-500/40" }
-          : { label: "Đang chờ điện thoại ứng viên...", cls: "bg-amber-500/20 text-amber-300 border-amber-500/40" };
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Camera giám sát trực tiếp"
-    >
-      <div className="w-full max-w-3xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
-        {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <Video className="size-4 text-indigo-600 shrink-0" />
-              <h3 className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
-                Camera giám sát 45° — {row.candidateName || `Ứng viên #${row.candidateId}`}
-              </h3>
-            </div>
-            <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
-              {row.testTitle} · Phiên #{row.id}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-200 cursor-pointer"
-            aria-label="Đóng"
-          >
-            <X className="size-4" />
-          </button>
-        </div>
-
-        {/* Video viewport */}
-        <div className="relative aspect-video w-full overflow-hidden bg-slate-950 flex items-center justify-center">
-          <video
-            ref={videoRef}
-            autoPlay
-            playsInline
-            className={cn("absolute inset-0 h-full w-full object-contain", !stream && "hidden")}
-          />
-          {!stream && (
-            <div className="flex flex-col items-center gap-2 px-6 text-center text-slate-300">
-              <Loader2 className={cn("size-7 text-indigo-400", status !== "error" && "animate-spin")} />
-              <p className="text-sm font-medium">
-                {error || "Đang chờ ứng viên quét mã QR và bật camera trên điện thoại..."}
-              </p>
-              <p className="text-xs text-slate-400">
-                Hình ảnh sẽ tự động hiển thị ngay khi ứng viên mở trang camera trên điện thoại.
-              </p>
-            </div>
-          )}
-
-          {/* Status overlay pill */}
-          <div className="absolute left-3 top-3 flex items-center gap-2">
-            <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold backdrop-blur-md", statusBadge.cls)}>
-              <span className={cn("size-2 rounded-full", status === "connected" ? "bg-emerald-400 animate-pulse" : "bg-current")} />
-              {statusBadge.label}
-            </span>
-            {row.proctorApproved && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/20 px-2.5 py-1 text-xs font-semibold text-emerald-200 backdrop-blur-md">
-                <CheckCircle2 className="size-3.5" /> Đã duyệt góc máy
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Footer: Quick proctor note + actions */}
-        <div className="flex flex-col gap-3 border-t border-slate-200 bg-slate-50/70 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900/60">
-          <form onSubmit={handleSendNote} className="flex flex-1 items-center gap-2">
-            <input
-              type="text"
-              value={noteText}
-              onChange={(e) => setNoteText(e.target.value)}
-              placeholder="Gửi nhắc nhở lên điện thoại ứng viên (vd: Điều chỉnh góc máy thấy rõ bàn phím)..."
-              className="h-9 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-800 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-            />
-            <button
-              type="submit"
-              disabled={!noteText.trim()}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-40 cursor-pointer"
-            >
-              <Send className="size-3.5" /> Gửi
-            </button>
-          </form>
-
-          <div className="flex items-center justify-end gap-2 shrink-0">
-            {!isProctorSessionFinished(row) && row.proctorCandidateReady && !row.proctorApproved && (
-              <button
-                type="button"
-                onClick={() => onApproveProctor(row.id)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 cursor-pointer"
-              >
-                <CheckCircle2 className="size-3.5" /> Duyệt góc máy
-              </button>
-            )}
-            {row.status === "IN_PROGRESS" && (
-              <button
-                type="button"
-                onClick={() => onTerminateProctor(row.id)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
-              >
-                <ShieldAlert className="size-3.5" /> Dừng thi
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={onClose}
-              className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
-            >
-              Đóng
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
   );
 }
