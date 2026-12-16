@@ -660,7 +660,7 @@ export const candidateCoreVi = {
     pipelineSteps: {
       cv: "Sàng lọc CV",
       ai: "Phỏng vấn AI",
-      test: "Technical test",
+      test: "Bài kiểm tra kỹ thuật",
       human: "Phỏng vấn trực tiếp",
       decision: "Đánh giá chung",
     },
