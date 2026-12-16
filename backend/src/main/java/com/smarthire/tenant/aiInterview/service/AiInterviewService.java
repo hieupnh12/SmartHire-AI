@@ -1011,7 +1011,7 @@ public class AiInterviewService {
         markProctorCandidateReady(interview);
     }
 
-    @Transactional(readOnly = true)
+    // Intentionally NOT @Transactional so TenantContext is set BEFORE the repository opens a tenant DB connection.
     public boolean isProctorSessionActive(String tenantId, long id) {
         if (tenantId == null || tenantId.isBlank()) return false;
         String previous = com.smarthire.multitenancy.context.TenantContext.getCurrentTenant();
