@@ -1027,6 +1027,11 @@ export const recruiterOpsVi = {
           description: "Kinh nghiệm, học vấn và kỹ năng cần có.",
           tip: "Chỉ đặt Bắt buộc cho kỹ năng thật sự không thể thiếu. CV thiếu kỹ năng bắt buộc sẽ không đạt vòng CV.",
         },
+        workflow: {
+          label: "Quy trình tuyển dụng",
+          description: "Chọn các vòng đánh giá và thứ tự phỏng vấn.",
+          tip: "Bạn có thể bật/tắt và kéo thả sắp xếp các vòng khi tin còn Nháp; quy trình sẽ khóa cố định khi Xuất bản.",
+        },
         screening: {
           label: "Sàng lọc & chấm điểm",
           description: "Chế độ lọc CV và trọng số chấm điểm.",
