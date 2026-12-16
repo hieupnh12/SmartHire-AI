@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -34,6 +35,7 @@ public class CandidateNotificationService {
     private final ObjectMapper json;
     private final ObjectProvider<TenantPublicUrlService> publicUrls;
     private final ObjectProvider<com.smarthire.tenant.notification.email.TenantEmailRenderer> emailRenderer;
+    private final ObjectProvider<FcmPushService> fcmPush;
 
     public CandidateNotificationService(
             NotificationRepository notifications,
@@ -42,12 +44,53 @@ public class CandidateNotificationService {
             ObjectMapper json,
             ObjectProvider<TenantPublicUrlService> publicUrls,
             ObjectProvider<com.smarthire.tenant.notification.email.TenantEmailRenderer> emailRenderer) {
+        this(notifications, outbox, preferences, json, publicUrls, emailRenderer, null);
+    }
+
+    @Autowired
+    public CandidateNotificationService(
+            NotificationRepository notifications,
+            EmailOutboxRepository outbox,
+            NotificationPreferenceService preferences,
+            ObjectMapper json,
+            ObjectProvider<TenantPublicUrlService> publicUrls,
+            ObjectProvider<com.smarthire.tenant.notification.email.TenantEmailRenderer> emailRenderer,
+            ObjectProvider<FcmPushService> fcmPush) {
         this.notifications = notifications;
         this.outbox = outbox;
         this.preferences = preferences;
         this.json = json;
         this.publicUrls = publicUrls;
         this.emailRenderer = emailRenderer;
+        this.fcmPush = fcmPush;
+    }
+
+    /**
+     * Notifies the candidate when they submit a CV/application to a job.
+     */
+    public void notifyApplicationSubmitted(Application application) {
+        if (application == null) return;
+        Job job = application.getJob();
+        String jobTitle = job != null ? job.getTitle() : "Tin tuyển dụng";
+        String type = "CANDIDATE_APPLICATION_SUBMITTED";
+        String title = "Đã nộp hồ sơ ứng tuyển";
+        String body = "Bạn đã nộp CV thành công cho vị trí " + jobTitle + ". Hệ thống sẽ thông báo ngay khi có cập nhật mới.";
+        String path = "/applications/" + application.getId();
+        notifyCandidate(application, NotificationCategory.APPLICATION, type, title, body, path);
+    }
+
+    /**
+     * Notifies the candidate when they withdraw an application.
+     */
+    public void notifyApplicationWithdrawn(Application application) {
+        if (application == null) return;
+        Job job = application.getJob();
+        String jobTitle = job != null ? job.getTitle() : "Tin tuyển dụng";
+        String type = "CANDIDATE_APPLICATION_WITHDRAWN";
+        String title = "Đã rút hồ sơ ứng tuyển";
+        String body = "Bạn đã rút CV khỏi vị trí " + jobTitle + ".";
+        String path = "/applications/" + application.getId();
+        notifyCandidate(application, NotificationCategory.APPLICATION, type, title, body, path);
     }
 
     /**
@@ -147,7 +190,7 @@ public class CandidateNotificationService {
         String emailBody = emailBody(candidate.getFullName(), title, body, jobTitle, path);
 
         try {
-            // 1. Web in-app notification
+            // 1. Web / Mobile in-app notification & FCM push
             if (!preferences.webOff(candidate, category)) {
                 notifications.save(Notification.builder()
                         .candidate(candidate)
@@ -156,6 +199,18 @@ public class CandidateNotificationService {
                         .body(body)
                         .payloadJson(payload)
                         .build());
+
+                var pushService = fcmPush != null ? fcmPush.getIfAvailable() : null;
+                if (pushService != null) {
+                    var fcmData = new LinkedHashMap<String, String>();
+                    fcmData.put("type", type);
+                    fcmData.put("title", title);
+                    fcmData.put("body", body);
+                    if (path != null) fcmData.put("path", path);
+                    if (applicationId != null) fcmData.put("applicationId", String.valueOf(applicationId));
+                    if (jobId != null) fcmData.put("jobId", String.valueOf(jobId));
+                    pushService.sendToCandidate(candidate.getId(), title, body, fcmData);
+                }
             }
 
             // 2. Email outbox to candidate login gmail

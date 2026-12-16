@@ -1,0 +1,55 @@
+{
+  "feature_name": "Billing, B2B Invoicing & Payment Gateways (SePay/VNPay/PayPal)",
+  "actor": "Workspace Admin",
+  "test_requirement": "Verify VND DECIMAL(15,2) invoice precision, SePay webhook signature/amount validation, soft protection of PAID invoices, tenant isolation, and 7-day unpaid order cleanup.",
+  "cases": {
+    "MASTER-03-TC01": {
+      "rule": "Toàn bộ giá trị hoá đơn và dòng hàng trong hệ thống chuẩn hoá theo đơn vị tiền tệ VNĐ (VND), kiểu DECIMAL(15,2).",
+      "function": "Invoicing",
+      "description": "Verify all invoice totals and line items use VND currency with DECIMAL(15,2) precision.",
+      "procedure": "1. Generate an invoice via self-serve checkout or B2B deal wizard.\n2. Query invoice amounts via API and Master DB.",
+      "expected": "Amounts and line items are stored as DECIMAL(15,2) in VND without rounding drift.",
+      "precondition": "A subscription plan exists in Master DB."
+    },
+    "MASTER-03-TC02": {
+      "rule": "Webhook SePay bắt buộc kiểm tra chữ ký HMAC-SHA256 hoặc API Key (sepay.require-signature=true mặc định); header X-Test-Simulation không được phép bypass xác thực.",
+      "function": "SePay Webhook",
+      "description": "Verify SePay webhook requires HMAC-SHA256 signature or API Key and rejects X-Test-Simulation bypass.",
+      "procedure": "1. POST to SePay webhook without signature and with X-Test-Simulation: true.\n2. POST with valid HMAC-SHA256 signature.",
+      "expected": "Step 1: HTTP 401/403.\nStep 2: HTTP 200 and payment is reconciled.",
+      "precondition": "sepay.require-signature=true."
+    },
+    "MASTER-03-TC03": {
+      "rule": "Giao dịch thanh toán có số tiền nhỏ hơn invoice.amount bị từ chối kích hoạt hoá đơn và ghi log cảnh báo gian lận.",
+      "function": "Fraud & Amount Check",
+      "description": "Verify underpaid SePay/gateway transactions are rejected and logged as fraud warnings without activating the invoice.",
+      "procedure": "1. Send a signed webhook callback with transferAmount < invoice.amount.",
+      "expected": "Invoice remains PENDING (not PAID), tenant is not activated, and a fraud/underpayment warning is logged.",
+      "precondition": "An unpaid PENDING invoice exists."
+    },
+    "MASTER-03-TC04": {
+      "rule": "Không cho phép xoá cứng hoá đơn đã thanh toán (PAID) để đảm bảo tính toàn vẹn kế toán và kiểm toán.",
+      "function": "Audit Integrity",
+      "description": "Verify PAID invoices cannot be hard-deleted to preserve accounting integrity.",
+      "procedure": "1. Attempt to delete or cancel a PAID invoice via API.",
+      "expected": "Request is rejected with HTTP 400/409; PAID invoice record remains intact in Master DB.",
+      "precondition": "A PAID invoice exists."
+    },
+    "MASTER-03-TC05": {
+      "rule": "Cô lập dữ liệu Multi-Tenant: Tenant Admin chỉ được lấy thông tin checkout hoặc huỷ hoá đơn có invoice.tenantId khớp với Tenant đang truy cập (FORBIDDEN nếu truy cập hoá đơn của Tenant khác).",
+      "function": "Multi-Tenant Isolation",
+      "description": "Verify Tenant Admin cannot fetch checkout details or cancel an invoice belonging to another tenant.",
+      "procedure": "1. Log in as Tenant Admin of Tenant B.\n2. Request checkout info or cancel an invoice belonging to Tenant A.",
+      "expected": "HTTP 403 FORBIDDEN; Tenant A invoice data is not exposed or modified.",
+      "precondition": "Tenant A has an invoice; Tenant B has a Tenant Admin."
+    },
+    "MASTER-03-TC06": {
+      "rule": "Tự động hủy đơn hàng quá hạn 7 ngày & Giải phóng Subdomain: MasterBillingService.cleanupExpiredUnpaidOrders() (@Scheduled(cron = \"${app.billing.unpaid-cleanup-cron:0 0 * * * *}\")) quét đơn hàng PENDING quá hạn (due_date), tự động hủy hóa đơn (CANCELLED), hủy thuê bao tạm (CANCELED, EXPIRED_UNPAID_7_DAYS), đánh dấu tenant PENDING_PAYMENT/FAILED thành CANCELLED + xoá mềm (is_deleted = true, deleted_at = now()) và đổi tên giải phóng subdomain, code (released_<id>_...) và db_name (smarthire_tenant_released_<id>_...) mà vẫn giữ trọn vẹn dữ liệu kế toán và kiểm toán.",
+      "function": "Unpaid Cleanup Scheduler",
+      "description": "Verify expired unpaid orders (>7 days) cancel invoices/subscriptions, soft-delete pending tenants, and release subdomains.",
+      "procedure": "1. Create a PENDING_PAYMENT tenant order with due_date in the past.\n2. Run MasterBillingService.cleanupExpiredUnpaidOrders().",
+      "expected": "Invoice becomes CANCELLED, subscription CANCELED (EXPIRED_UNPAID_7_DAYS), tenant CANCELLED & soft-deleted, and subdomain/code/db_name renamed with 'released_<id>_' prefix.",
+      "precondition": "An overdue unpaid checkout order exists."
+    }
+  }
+}

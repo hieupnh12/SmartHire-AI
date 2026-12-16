@@ -1,21 +1,28 @@
 package com.smarthire.tenant.analytics;
 
 import static com.smarthire.tenant.analytics.recruiter.dto.RecruiterAnalyticsModels.*;
+import static com.smarthire.tenant.analytics.recruiter.dto.RecruiterExportModels.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.smarthire.common.exception.GlobalExceptionHandler;
 import com.smarthire.tenant.analytics.recruiter.controller.RecruiterAnalyticsController;
+import com.smarthire.tenant.analytics.recruiter.service.RecruiterAnalyticsExportService;
 import com.smarthire.tenant.analytics.recruiter.service.RecruiterAnalyticsService;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -76,6 +83,30 @@ class RecruiterAnalyticsControllerTest {
         verify(service).pipeline(argThat(f -> Long.valueOf(30L).equals(f.jobId())));
         verify(service).quality(argThat(f -> f.jobId() == null));
         verify(service).jobInsights(argThat(f -> Long.valueOf(30L).equals(f.jobId())));
+    }
+
+    @Test
+    void exportsRecruiterReportAndValidatesFormat() throws Exception {
+        RecruiterAnalyticsService service = mock(RecruiterAnalyticsService.class);
+        RecruiterAnalyticsExportService exportService = mock(RecruiterAnalyticsExportService.class);
+        when(exportService.export(any()))
+                .thenReturn(new ExportedReport(new byte[] {1, 2, 3}, "application/pdf", "smarthire-job-30-analytics.pdf"));
+
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new RecruiterAnalyticsController(service, exportService))
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
+
+        mvc.perform(post("/api/v1/analytics/recruiter/export")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"jobId\":30,\"format\":\"PDF\",\"anonymizePii\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"smarthire-job-30-analytics.pdf\""))
+                .andExpect(content().contentType("application/pdf"));
+
+        mvc.perform(post("/api/v1/analytics/recruiter/export")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"jobId\":30}"))
+                .andExpect(status().isBadRequest());
     }
 }
 

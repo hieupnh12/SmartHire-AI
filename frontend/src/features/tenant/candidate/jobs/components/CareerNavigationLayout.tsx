@@ -4,6 +4,8 @@ import { landingApi } from "@/api/tenant/landingApi";
 import { getTenantIdFromWindow } from "@/lib/tenant";
 import { getLandingThemeStyle, getTenantTheme } from "@/lib/tenantTheme";
 import { CareerHeader } from "./CareerHeader";
+import { ThemeAtmosphericOverlay } from "@/features/theme-fx/ThemeAtmosphericOverlay";
+import { useSyncedCachedTheme } from "@/features/theme-fx/themeSync";
 
 export function CareerNavigationLayout() {
   const tenantCode = getTenantIdFromWindow() || "acme";
@@ -15,8 +17,15 @@ export function CareerNavigationLayout() {
     refetchOnMount: "always",
   });
   const customLanding = landing.data?.data;
-  const primaryColor = customLanding?.theme?.primaryColor || theme.primary;
-  const dynamicThemeStyle = getLandingThemeStyle(theme, customLanding);
+  const cachedTheme = useSyncedCachedTheme(tenantCode);
+  const effectiveTheme = cachedTheme
+    ? { ...customLanding?.theme, ...cachedTheme }
+    : customLanding?.theme;
+  const primaryColor = effectiveTheme?.primaryColor || theme.primary;
+  const dynamicThemeStyle = getLandingThemeStyle(
+    theme,
+    effectiveTheme ? { theme: effectiveTheme as never } : customLanding,
+  );
 
   return (
     <div
@@ -33,6 +42,7 @@ export function CareerNavigationLayout() {
       <main id="main-content" className="relative z-10">
         <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 sm:py-8 lg:px-10"><Outlet /></div>
       </main>
+      <ThemeAtmosphericOverlay theme={effectiveTheme} workspace="career" />
     </div>
   );
 }

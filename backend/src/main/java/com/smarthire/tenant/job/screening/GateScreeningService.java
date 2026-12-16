@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.smarthire.domain.enums.AiInterviewStatus;
 import com.smarthire.domain.enums.CvScreeningStatus;
+import com.smarthire.domain.enums.RecruitmentStageCode;
 import com.smarthire.domain.enums.TestSubmissionStatus;
 import com.smarthire.domain.tenant.entity.AiInterview;
 import com.smarthire.domain.tenant.entity.Application;
@@ -21,9 +22,11 @@ import com.smarthire.tenant.applicant.dto.ApplicantModels.GateScoreView;
 import com.smarthire.tenant.applicant.dto.ApplicantModels.RoundItemView;
 import com.smarthire.tenant.applicant.dto.ApplicantModels.ScreeningRoundsView;
 import com.smarthire.tenant.cv.service.CvMatchingService;
+import com.smarthire.tenant.workflow.service.RecruitmentWorkflowService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,6 +42,7 @@ public class GateScreeningService {
     private final MatchScoreRepository matches;
     private final GateScoreRepository gates;
     private final ObjectMapper mapper;
+    private RecruitmentWorkflowService workflow;
 
     public GateScreeningService(
             JobScreeningConfigService screening,
@@ -55,6 +59,11 @@ public class GateScreeningService {
         this.mapper = mapper;
     }
 
+    @Autowired(required = false)
+    public void setWorkflow(RecruitmentWorkflowService workflow) {
+        this.workflow = workflow;
+    }
+
     @Transactional
     public GateScore recalculate(Application application) {
         if (application == null || application.getId() == null || application.getJob() == null) return null;
@@ -63,6 +72,28 @@ public class GateScreeningService {
         BigDecimal interviewWeight = nz(config.getGateInterviewWeight());
         BigDecimal assessmentWeight = nz(config.getGateAssessmentWeight());
         BigDecimal threshold = nz(config.getGatePassThreshold());
+        if (workflow != null) {
+            boolean interviewActive = workflow.isEnabled(application.getJob(), RecruitmentStageCode.INTERVIEW);
+            boolean assessmentActive = workflow.isEnabled(application.getJob(), RecruitmentStageCode.ASSESSMENT);
+            if (!interviewActive) interviewWeight = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            if (!assessmentActive) assessmentWeight = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            BigDecimal activeSum = cvWeight.add(interviewWeight).add(assessmentWeight);
+            if ((!interviewActive || !assessmentActive) && activeSum.compareTo(HUNDRED) != 0) {
+                if (activeSum.signum() > 0) {
+                    cvWeight = cvWeight.multiply(HUNDRED).divide(activeSum, 2, RoundingMode.HALF_UP);
+                    interviewWeight = interviewActive
+                            ? interviewWeight.multiply(HUNDRED).divide(activeSum, 2, RoundingMode.HALF_UP)
+                            : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+                    assessmentWeight = assessmentActive
+                            ? assessmentWeight.multiply(HUNDRED).divide(activeSum, 2, RoundingMode.HALF_UP)
+                            : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+                    BigDecimal diff = HUNDRED.subtract(cvWeight.add(interviewWeight).add(assessmentWeight));
+                    cvWeight = cvWeight.add(diff);
+                } else {
+                    cvWeight = HUNDRED.setScale(2, RoundingMode.HALF_UP);
+                }
+            }
+        }
 
         MatchScore match = latestMatch(application);
         AiInterview interview = latestInterview(application.getId());
@@ -80,10 +111,11 @@ public class GateScreeningService {
                 .add(weighted(interviewScore, interviewWeight))
                 .add(weighted(assessmentScore, assessmentWeight))
                 .setScale(2, RoundingMode.HALF_UP);
+        boolean hasAnyWeight = cvWeight.signum() > 0 || interviewWeight.signum() > 0 || assessmentWeight.signum() > 0;
         boolean complete = presentOrUnused(cvWeight, cvPresent)
                 && presentOrUnused(interviewWeight, interviewPresent)
                 && presentOrUnused(assessmentWeight, assessmentPresent);
-        boolean passed = complete && score.compareTo(threshold) >= 0;
+        boolean passed = complete && (!hasAnyWeight || score.compareTo(threshold) >= 0);
 
         ObjectNode breakdown = mapper.createObjectNode();
         breakdown.put("cvScore", cvScore);

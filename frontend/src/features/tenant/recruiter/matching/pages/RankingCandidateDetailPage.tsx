@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Sparkles } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { matchingApi } from "@/api/tenant/matchingApi";
 import { jobApi } from "@/api/tenant/jobApi";
 import { useAuthStore } from "@/features/tenant/auth/stores/authStore";
@@ -122,20 +122,6 @@ export function RankingCandidateDetailPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 pb-12">
-      <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-slate-500">
-        <Link
-          to={`/recruiter/jobs/${jobId}/rank`}
-          className="hover:text-brand-primary transition-colors font-medium flex items-center gap-1.5"
-        >
-          <Sparkles className="size-3.5 text-brand-primary" />
-          <span>{t("recruiter.screening.rankingDetailPage.breadcrumbPrefix", { jobTitle })}</span>
-        </Link>
-        <span aria-hidden="true" className="text-slate-300">/</span>
-        <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
-          {row.candidateName}
-        </span>
-      </nav>
-
       <RankingCandidateDetailView
         row={row}
         jobId={jobId}

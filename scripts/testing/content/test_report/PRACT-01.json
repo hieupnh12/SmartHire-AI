@@ -1,0 +1,23 @@
+{
+  "feature_name": "Practice Interview Session",
+  "actor": "Candidate",
+  "test_requirement": "Verify practice interview isolation and daily quota rules (To Do feature: not included in current release).",
+  "cases": {
+    "PRACT-01-TC01": {
+      "rule": "Tách biệt practice_sessions vs interviews.",
+      "function": "Data Isolation",
+      "description": "Verify practice_sessions are isolated from real recruitment interviews.",
+      "procedure": "1. Create a practice session and inspect recruitment interviews and rankings.",
+      "expected": "Practice session does not appear in interviews or affect hiring rankings.",
+      "precondition": "Practice module is enabled."
+    },
+    "PRACT-01-TC02": {
+      "rule": "Quota/ngày optional.",
+      "function": "Daily Quota",
+      "description": "Verify optional daily practice session quota limits excessive sessions.",
+      "procedure": "1. Exceed configured daily practice quota.",
+      "expected": "HTTP 429 quota limit exceeded.",
+      "precondition": "Practice quota is configured."
+    }
+  }
+}

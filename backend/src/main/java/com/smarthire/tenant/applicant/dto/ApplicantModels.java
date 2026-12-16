@@ -1,5 +1,6 @@
 package com.smarthire.tenant.applicant.dto;
 
+import com.smarthire.tenant.job.dto.JobModels.WorkflowStepView;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -65,7 +66,18 @@ public final class ApplicantModels {
             String jobDepartment,
             String jobWorkMode,
             String jobEmploymentType,
-            boolean withdrawable) {}
+            boolean withdrawable,
+            List<WorkflowStepView> workflowSteps) {
+        public ApplicationSummary(
+                long id, long jobId, String jobTitle, long candidateId, String candidateName, String candidateEmail,
+                Long stageId, String status, String source, String referralCode, String tags, String assigneeName,
+                boolean archived, boolean duplicate, Instant createdAt, String jobLocation, String jobDepartment,
+                String jobWorkMode, String jobEmploymentType, boolean withdrawable) {
+            this(id, jobId, jobTitle, candidateId, candidateName, candidateEmail, stageId, status, source, referralCode,
+                    tags, assigneeName, archived, duplicate, createdAt, jobLocation, jobDepartment, jobWorkMode,
+                    jobEmploymentType, withdrawable, List.of());
+        }
+    }
 
     public record WithdrawRequest(@Size(max = 255) String reason) {}
 
@@ -101,7 +113,23 @@ public final class ApplicantModels {
             String cvScreeningStatus,
             String screeningMode,
             String withdrawReason,
-            boolean withdrawable) {}
+            boolean withdrawable,
+            List<WorkflowStepView> workflowSteps,
+            boolean canOffer) {
+        public ApplicationDetail(
+                long id, long jobId, String jobTitle, long candidateId, String candidateName, String candidateEmail,
+                Long stageId, String status, String source, String referralCode, String tags, String notes,
+                String rejectReason, Long assigneeId, String assigneeName, boolean archived, Instant archivedAt,
+                Instant withdrawnAt, Instant createdAt, long candidateApplicationCount, List<CvRef> cvs,
+                List<HistoryView> history, String jobLocation, String jobDepartment, String jobWorkMode,
+                String jobEmploymentType, GateScoreView gateScore, ScreeningRoundsView rounds,
+                String cvScreeningStatus, String screeningMode, String withdrawReason, boolean withdrawable) {
+            this(id, jobId, jobTitle, candidateId, candidateName, candidateEmail, stageId, status, source, referralCode,
+                    tags, notes, rejectReason, assigneeId, assigneeName, archived, archivedAt, withdrawnAt, createdAt,
+                    candidateApplicationCount, cvs, history, jobLocation, jobDepartment, jobWorkMode, jobEmploymentType,
+                    gateScore, rounds, cvScreeningStatus, screeningMode, withdrawReason, withdrawable, List.of(), false);
+        }
+    }
 
     public record ScreeningRoundsView(
             RoundItemView cv,

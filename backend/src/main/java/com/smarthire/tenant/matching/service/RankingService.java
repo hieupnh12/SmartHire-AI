@@ -33,6 +33,8 @@ public class RankingService {
     private final ObjectMapper mapper;
     private final RankingWebSocketHandler realtime;
     private final CvAccess access;
+    private com.smarthire.tenant.workflow.service.RecruitmentWorkflowService workflow;
+    private com.smarthire.tenant.applicant.service.ApplicantService applicantService;
     @org.springframework.beans.factory.annotation.Autowired
     public RankingService(RankingDataRepository data, RankingCalculator calculator, SkillScoringService skills,
                           ExperienceScoringService experience, ObjectMapper mapper,
@@ -45,6 +47,14 @@ public class RankingService {
     public RankingService(RankingDataRepository data, RankingCalculator calculator, SkillScoringService skills,
                           ExperienceScoringService experience, ObjectMapper mapper) {
         this.data = data; this.calculator = calculator; this.skills = skills; this.experience = experience; this.mapper = mapper; this.realtime = null; this.access = null;
+    }
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setWorkflow(com.smarthire.tenant.workflow.service.RecruitmentWorkflowService workflow) {
+        this.workflow = workflow;
+    }
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setApplicantService(com.smarthire.tenant.applicant.service.ApplicantService applicantService) {
+        this.applicantService = applicantService;
     }
     /** The evaluation flow finishes as PASSED/FAILED; both carry the official overall score. */
     private static final Set<AiInterviewStatus> INTERVIEW_SCORED = Set.of(
@@ -94,7 +104,13 @@ public class RankingService {
     }
     private Config configuration(Job job, List<JobSkill> requirements) {
         RankingConfig stored = data.config(job.getId());
-        if (stored != null) return decode(stored.getConfigJson(), Config.class);
+        if (stored != null) {
+            Config decoded = decode(stored.getConfigJson(), Config.class);
+            Weights effective = effectiveWeights(job, decoded.weights());
+            return effective.equals(decoded.weights())
+                    ? decoded
+                    : new Config(effective, decoded.groups(), decoded.requiredExperienceMonths(), decoded.revision());
+        }
         List<String> categories = requirements.stream().map(r -> skills.category(r.getSkill())).distinct().sorted().toList();
         if (categories.isEmpty()) categories = List.of("other");
         Map<String, Integer> groups = new TreeMap<>();
@@ -103,16 +119,72 @@ public class RankingService {
                 : job.getMinYearsExperience().multiply(BigDecimal.valueOf(12))
                         .setScale(0, RoundingMode.HALF_UP).intValueExact();
         JobScreeningConfig screening = data.screeningConfig(job.getId());
-        Weights weights = screening == null ? new Weights(40, 0, 25, 35) : gateWeights(screening);
+        Weights weights = effectiveWeights(job, screening == null ? new Weights(40, 0, 25, 35) : gateWeights(screening));
         return new Config(weights, groups, requiredExperienceMonths, 0);
     }
+
+    private Weights effectiveWeights(Job job, Weights raw) {
+        if (workflow == null || job == null || raw == null) return raw;
+        boolean assessmentActive = workflow.isEnabled(job, com.smarthire.domain.enums.RecruitmentStageCode.ASSESSMENT);
+        boolean interviewActive = workflow.isEnabled(job, com.smarthire.domain.enums.RecruitmentStageCode.INTERVIEW);
+        int sk = Math.max(0, raw.skills());
+        int ex = Math.max(0, raw.experience());
+        int as = assessmentActive ? Math.max(0, raw.assessment()) : 0;
+        int iv = interviewActive ? Math.max(0, raw.interview()) : 0;
+        int sum = sk + ex + as + iv;
+        if (sum == 100) {
+            return new Weights(sk, ex, as, iv);
+        }
+        if (sum == 0) {
+            return new Weights(100, 0, 0, 0);
+        }
+        int[] vals = {sk, ex, as, iv};
+        int[] scaled = new int[4];
+        int scaledSum = 0;
+        int maxIdx = 0;
+        for (int i = 0; i < 4; i++) {
+            scaled[i] = (int) Math.round(vals[i] * 100.0 / sum);
+            scaledSum += scaled[i];
+            if (vals[i] > vals[maxIdx]) maxIdx = i;
+        }
+        scaled[maxIdx] += (100 - scaledSum);
+        return new Weights(scaled[0], scaled[1], scaled[2], scaled[3]);
+    }
     private Weights gateWeights(JobScreeningConfig screening) {
-        int cv = screening.getGateCvWeight().setScale(0, RoundingMode.HALF_UP).intValue();
-        int assessment = screening.getGateAssessmentWeight().setScale(0, RoundingMode.HALF_UP).intValue();
-        return new Weights(cv, 0, assessment, 100 - cv - assessment);
+        int cv = roundWeight(screening.getGateCvWeight());
+        int assessment = roundWeight(screening.getGateAssessmentWeight());
+        BigDecimal interviewRaw = screening.getGateInterviewWeight();
+        if (cv == 0 && assessment == 0 && (interviewRaw == null || interviewRaw.signum() == 0)) {
+            return new Weights(0, 0, 0, 0);
+        }
+        int interview = interviewRaw == null ? Math.max(0, 100 - cv - assessment) : roundWeight(interviewRaw);
+        int sum = cv + assessment + interview;
+        if (sum != 100 && sum > 0) {
+            int diff = 100 - sum;
+            if (cv >= assessment && cv >= interview && cv > 0) cv += diff;
+            else if (assessment >= interview && assessment > 0) assessment += diff;
+            else if (interview > 0) interview += diff;
+        }
+        return new Weights(cv, 0, assessment, interview);
+    }
+
+    private static int roundWeight(BigDecimal weight) {
+        return weight == null ? 0 : Math.max(0, weight.setScale(0, RoundingMode.HALF_UP).intValue());
     }
     public Board configure(long jobId, Config request) {
         Job job = authorize(jobId, true);
+        if (workflow != null) {
+            if (request.weights().assessment() > 0
+                    && !workflow.isEnabled(job, com.smarthire.domain.enums.RecruitmentStageCode.ASSESSMENT)) {
+                throw new BusinessException("Không thể đặt trọng số cho vòng Bài kiểm tra khi vòng này đang tắt",
+                        HttpStatus.CONFLICT, "STAGE_DISABLED");
+            }
+            if (request.weights().interview() > 0
+                    && !workflow.isEnabled(job, com.smarthire.domain.enums.RecruitmentStageCode.INTERVIEW)) {
+                throw new BusinessException("Không thể đặt trọng số cho vòng Phỏng vấn AI khi vòng này đang tắt",
+                        HttpStatus.CONFLICT, "STAGE_DISABLED");
+            }
+        }
         calculator.validate(request);
         Set<String> categories = data.requirements(jobId).stream().map(r -> skills.category(r.getSkill())).collect(Collectors.toSet());
         if ((request.weights().skills() > 0 || request.weights().experience() > 0) && categories.isEmpty())
@@ -143,10 +215,12 @@ public class RankingService {
         String term = search == null ? "" : search.trim().toLowerCase(Locale.ROOT);
         Comparator<Row> byScore = Comparator.comparing((Row row) -> sortScore(row, sort), Comparator.nullsLast(Comparator.reverseOrder()))
                 .thenComparing(Row::applicationId);
-        // ALL view: full-pipeline candidates lead; partial/temporary scores stay below.
+        // Active/hired candidates always rank above rejected/failed/withdrawn; within active, complete leads.
         Comparator<Row> ordered = "ALL".equals(cohort)
-                ? Comparator.comparing((Row row) -> row.result().complete()).reversed().thenComparing(byScore)
-                : byScore;
+                ? Comparator.comparing((Row row) -> terminal.contains(row.status()))
+                        .thenComparing(Comparator.comparing((Row row) -> row.result().complete()).reversed())
+                        .thenComparing(byScore)
+                : Comparator.comparing((Row row) -> terminal.contains(row.status())).thenComparing(byScore);
         List<Row> filtered = all.stream()
                 .filter(row -> term.isEmpty() || row.candidateName().toLowerCase(Locale.ROOT).contains(term))
                 .filter(row -> "ALL".equals(status) || ("ACTIVE".equals(status) ? !terminal.contains(row.status()) : row.status().equals(status)))
@@ -159,7 +233,7 @@ public class RankingService {
         int to = Math.min(from + size, filtered.size());
         List<Row> items = filtered.subList(from, to).stream().map(this::lightweight).toList();
         List<Row> scored = all.stream().filter(row -> row.result().score() != null).toList();
-        Row top = scored.stream().filter(row -> row.result().complete())
+        Row top = scored.stream().filter(row -> row.result().complete() && !terminal.contains(row.status()))
                 .max(Comparator.comparing(row -> row.result().score()))
                 .orElse(null);
         BigDecimal average = scored.isEmpty() ? null : scored.stream().map(row -> row.result().score())
@@ -202,6 +276,57 @@ public class RankingService {
                 row.experienceMonths(), List.of(), row.notices(), row.sources(), null, List.of(), null);
     }
     public Board recompute(long jobId) { return notifyUpdated(compute(authorize(jobId, true), true)); }
+
+    /**
+     * AUTO-mode only: advances the top-ranked complete candidates from the Ranking board
+     * into HUMAN_INTERVIEW, respecting the job's remaining headcount (or explicit limit).
+     * Candidates ranked below the cut-off remain in the waitlist instead of being rejected.
+     */
+    public ShortlistTopResult shortlistTop(long jobId, Integer requestedLimit) {
+        Job job = authorize(jobId, true);
+        if (job.getScreeningMode() != com.smarthire.domain.enums.ScreeningMode.AUTO) {
+            throw new BusinessException(
+                    "Chức năng tự động chốt Top ứng viên chỉ áp dụng cho vị trí ở chế độ Tự động (AUTO)",
+                    HttpStatus.CONFLICT,
+                    "RANKING_AUTO_ONLY");
+        }
+        if (workflow != null && !workflow.isEnabled(job, com.smarthire.domain.enums.RecruitmentStageCode.HUMAN_INTERVIEW)) {
+            throw new BusinessException(
+                    "Vị trí này không bật vòng Phỏng vấn trực tiếp. Vui lòng gửi Offer trực tiếp cho các ứng viên Top đầu",
+                    HttpStatus.CONFLICT,
+                    "STAGE_DISABLED");
+        }
+        if (applicantService == null) {
+            throw new IllegalStateException("ApplicantService is not available");
+        }
+        Board board = compute(job, false);
+        long hiredCount = board.rows().stream().filter(r -> "HIRED".equals(r.status())).count();
+        int headcount = job.getHeadcount() == null ? 0 : job.getHeadcount();
+        if (headcount > 0 && hiredCount >= headcount) {
+            throw new BusinessException(
+                    "Vị trí này đã tuyển đủ số lượng yêu cầu (" + hiredCount + "/" + headcount + ")",
+                    HttpStatus.CONFLICT,
+                    "JOB_HEADCOUNT_FILLED");
+        }
+        int remainingSlots = headcount > 0 ? Math.max(0, headcount - (int) hiredCount) : 5;
+        int limit = requestedLimit != null && requestedLimit > 0 ? requestedLimit : Math.max(1, remainingSlots);
+        Set<String> excludedStatuses = Set.of("HUMAN_INTERVIEW", "OFFER", "HIRED", "REJECTED", "FAILED", "WITHDRAWN");
+        List<Row> candidates = board.rows().stream()
+                .filter(r -> r.result().complete() && r.rank() != null && !excludedStatuses.contains(r.status()))
+                .sorted(Comparator.comparingInt(Row::rank).thenComparingLong(Row::applicationId))
+                .limit(limit)
+                .toList();
+        List<Long> advancedIds = new ArrayList<>();
+        String note = "Tự động chọn vào Top " + limit + " từ Bảng xếp hạng để phỏng vấn trực tiếp";
+        for (Row candidate : candidates) {
+            applicantService.changeStatus(candidate.applicationId(), com.smarthire.domain.enums.ApplicationStatus.HUMAN_INTERVIEW.name(), note);
+            advancedIds.add(candidate.applicationId());
+        }
+        if (!advancedIds.isEmpty()) {
+            notifyUpdated(compute(job, true));
+        }
+        return new ShortlistTopResult(jobId, limit, advancedIds.size(), List.copyOf(advancedIds), remainingSlots, "HUMAN_INTERVIEW");
+    }
     public Board recomputeFromWorker(long jobId) {
         Job job = data.job(jobId, true);
         if (job == null || job.getDeletedAt() != null)
@@ -364,7 +489,10 @@ public class RankingService {
                 .map(component -> "STRONG_" + component.key().toUpperCase(Locale.ROOT)).toList();
         List<String> risks = new ArrayList<>();
         if (!missing.isEmpty()) risks.add("MISSING_REQUIRED_SKILLS");
-        result.components().stream().filter(component -> component.score() == null).map(component -> "MISSING_" + component.key().toUpperCase(Locale.ROOT)).forEach(risks::add);
+        result.components().stream()
+                .filter(component -> component.score() == null && component.weight() > 0)
+                .map(component -> "MISSING_" + component.key().toUpperCase(Locale.ROOT))
+                .forEach(risks::add);
         List<String> questions = missing.stream().limit(3).map(skill -> "VERIFY_SKILL:" + skill).toList();
         return new Insight(recommendation, strengths, risks, questions);
     }

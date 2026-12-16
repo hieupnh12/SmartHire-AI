@@ -1,10 +1,14 @@
-import { useState, type ComponentType } from "react";
-import { AlertCircle, ArrowLeft, RefreshCw, Sparkles, Target, TrendingUp } from "lucide-react";
+import { useMemo, useState, type ComponentType } from "react";
+import { AlertCircle, ArrowLeft, Download, RefreshCw, Sparkles, Target, TrendingUp } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
+import { recruiterAnalyticsApi } from "@/api/tenant/recruiterAnalyticsApi";
+import { ExportReportDialog, type ExportSectionOption } from "@/components/shared/ExportReportDialog";
 import { PillNav } from "@/components/ux/PillNav";
 import { TableRefreshBar } from "@/components/ux/TableRefresh";
-import { useT } from "@/i18n";
+import { useLocale, useT } from "@/i18n";
 import { getApiErrorMessage } from "@/lib/axios";
+import { downloadBlobFile } from "@/lib/downloadBlob";
+import { buildRecruiterReportLabels } from "@/lib/exportReportLabels";
 import { cn } from "@/lib/utils";
 import { AnalyticsLoadingState } from "../components/AnalyticsLoadingState";
 import { JobAnalyticsHeader } from "../components/JobAnalyticsHeader";
@@ -13,11 +17,18 @@ import { PerformancePanel } from "../components/PerformancePanel";
 import { PipelinePanel } from "../components/PipelinePanel";
 import { QualityPanel } from "../components/QualityPanel";
 import {
+  rangeFilter,
   useJobInsights,
   useJobOverview,
   useRecruiterAnalytics,
 } from "../hooks/useRecruiterAnalytics";
-import type { AnalyticsRange, PerformanceData, PipelineData, QualityData } from "../types/recruiterAnalytics";
+import type {
+  AnalyticsRange,
+  PerformanceData,
+  PipelineData,
+  QualityData,
+  RecruiterExportSection,
+} from "../types/recruiterAnalytics";
 
 type JobAnalyticsTab = "pipeline" | "quality" | "insights";
 
@@ -29,6 +40,7 @@ const tabs: Array<{ id: JobAnalyticsTab; labelKey: string; icon: ComponentType<{
 
 export function RecruiterAnalyticsPage() {
   const t = useT();
+  const locale = useLocale();
   const { id } = useParams();
   const parsedJobId = id && /^\d+$/.test(id) ? Number(id) : NaN;
   const jobId = Number.isFinite(parsedJobId) && parsedJobId > 0 ? parsedJobId : undefined;
@@ -36,6 +48,7 @@ export function RecruiterAnalyticsPage() {
   const [activeTab, setActiveTab] = useState<JobAnalyticsTab>("pipeline");
   const [tabDirection, setTabDirection] = useState<"left" | "right">("right");
   const [range, setRange] = useState<AnalyticsRange>("LAST_30_DAYS");
+  const [exportOpen, setExportOpen] = useState(false);
 
   const overviewQuery = useJobOverview(jobId, range);
   const pipelineQuery = useRecruiterAnalytics(
@@ -168,6 +181,55 @@ export function RecruiterAnalyticsPage() {
       insightsQuery.data && <JobInsightsPanel data={insightsQuery.data} />
     );
 
+  const exportSections = useMemo<Array<ExportSectionOption<RecruiterExportSection>>>(
+    () => [
+      {
+        id: "OVERVIEW",
+        label: t("recruiter.ops.analytics.export.secOverview"),
+        description: t("recruiter.ops.analytics.export.secOverviewDesc"),
+        sheetName: t("recruiter.ops.analytics.export.report.sheets.summary"),
+      },
+      {
+        id: "PIPELINE",
+        label: t("recruiter.ops.analytics.export.secPipeline"),
+        description: t("recruiter.ops.analytics.export.secPipelineDesc"),
+        sheetName: t("recruiter.ops.analytics.export.report.sheets.pipeline"),
+      },
+      {
+        id: "PERFORMANCE",
+        label: t("recruiter.ops.analytics.export.secPerformance"),
+        description: t("recruiter.ops.analytics.export.secPerformanceDesc"),
+        sheetName: t("recruiter.ops.analytics.export.report.sheets.summary"),
+      },
+      {
+        id: "QUALITY",
+        label: t("recruiter.ops.analytics.export.secQuality"),
+        description: t("recruiter.ops.analytics.export.secQualityDesc"),
+        sheetName: t("recruiter.ops.analytics.export.report.sheets.quality"),
+      },
+      {
+        id: "INSIGHTS",
+        label: t("recruiter.ops.analytics.export.secInsights"),
+        description: t("recruiter.ops.analytics.export.secInsightsDesc"),
+        sheetName: t("recruiter.ops.analytics.export.report.sheets.insights"),
+      },
+      {
+        id: "CANDIDATES",
+        label: t("recruiter.ops.analytics.export.secCandidates"),
+        description: t("recruiter.ops.analytics.export.secCandidatesDesc"),
+        sheetName: t("recruiter.ops.analytics.export.report.sheets.candidates"),
+      },
+    ],
+    [t],
+  );
+
+  const rangeDisplayLabel =
+    range === "LAST_30_DAYS"
+      ? t("recruiter.ops.analytics.rangeLast30Days")
+      : range === "CURRENT_QUARTER"
+        ? t("recruiter.ops.analytics.rangeCurrentQuarter")
+        : t("recruiter.ops.analytics.rangeLast12Months");
+
   return (
     <section className="flex flex-col gap-3.5 text-[var(--color-on-surface)]">
       {/* 1. Curved Lower Arc Sub-Nav + Range Picker */}
@@ -184,7 +246,7 @@ export function RecruiterAnalyticsPage() {
           />
         </div>
 
-        <div className="flex shrink-0 items-center justify-end gap-2 md:pt-0.5">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 md:pt-0.5">
           <label className="inline-flex items-center gap-2 text-xs font-medium text-[#475467]">
             <span>{t("recruiter.ops.analytics.rangeLabel")}</span>
             <select
@@ -198,6 +260,14 @@ export function RecruiterAnalyticsPage() {
               <option value="LAST_12_MONTHS">{t("recruiter.ops.analytics.rangeLast12Months")}</option>
             </select>
           </label>
+          <button
+            type="button"
+            onClick={() => setExportOpen(true)}
+            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-slate-200/90 bg-white px-3.5 text-xs font-semibold text-[#101828] shadow-2xs transition-colors hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] cursor-pointer"
+          >
+            <Download className="size-3.5" aria-hidden="true" />
+            {t("recruiter.ops.analytics.export.buttonLabel")}
+          </button>
         </div>
       </div>
 
@@ -236,6 +306,28 @@ export function RecruiterAnalyticsPage() {
           panel
         )}
       </div>
+
+      <ExportReportDialog<RecruiterExportSection>
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        title={t("recruiter.ops.analytics.export.dialogTitle")}
+        subtitle={t("recruiter.ops.analytics.export.dialogSubtitle")}
+        scopeLabel={overviewQuery.data?.title ?? `Job #${jobId}`}
+        rangeLabel={rangeDisplayLabel}
+        sections={exportSections}
+        onExport={async ({ format, sections, anonymizePii }) => {
+          const activeFilter = rangeFilter(range, new Date(), jobId);
+          const { blob, filename } = await recruiterAnalyticsApi.exportReport({
+            ...activeFilter,
+            format,
+            sections,
+            anonymizePii,
+            locale,
+            labels: buildRecruiterReportLabels(t),
+          });
+          downloadBlobFile(blob, filename);
+        }}
+      />
     </section>
   );
 }

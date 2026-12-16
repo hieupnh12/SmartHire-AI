@@ -371,7 +371,15 @@ function Timeline({ row }: { row: RankingRow }) {
   );
 }
 
-function SourceSelector({ data }: { data: RankingSources }) {
+function SourceSelector({
+  data,
+  assessmentEnabled = true,
+  aiEnabled = true,
+}: {
+  data: RankingSources;
+  assessmentEnabled?: boolean;
+  aiEnabled?: boolean;
+}) {
   const t = useT();
   const activeCv = data.cvs?.find((c) => c.id === data.selected?.cvId) ?? data.cvs?.[0];
   const activeSubmission = data.submissions?.find((s) => s.id === data.selected?.submissionId) ?? data.submissions?.[0];
@@ -384,18 +392,26 @@ function SourceSelector({ data }: { data: RankingSources }) {
       fallbackName: t("recruiter.screening.overview.sources.cvFallback"),
       icon: FileSearch,
     },
-    {
-      label: t("recruiter.screening.overview.sources.assessmentLabel"),
-      active: activeSubmission,
-      fallbackName: t("recruiter.screening.overview.sources.assessmentFallback"),
-      icon: Code2,
-    },
-    {
-      label: t("recruiter.screening.overview.sources.interviewLabel"),
-      active: activeInterview,
-      fallbackName: t("recruiter.screening.overview.sources.interviewFallback"),
-      icon: Sparkles,
-    },
+    ...(assessmentEnabled
+      ? [
+          {
+            label: t("recruiter.screening.overview.sources.assessmentLabel"),
+            active: activeSubmission,
+            fallbackName: t("recruiter.screening.overview.sources.assessmentFallback"),
+            icon: Code2,
+          },
+        ]
+      : []),
+    ...(aiEnabled
+      ? [
+          {
+            label: t("recruiter.screening.overview.sources.interviewLabel"),
+            active: activeInterview,
+            fallbackName: t("recruiter.screening.overview.sources.interviewFallback"),
+            icon: Sparkles,
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -468,14 +484,24 @@ export function CandidateOverviewTab({
   row,
   sourcesData,
   tenantKey: _tenantKey,
+  assessmentEnabled,
+  aiEnabled,
 }: {
   row: RankingRow;
   sourcesData?: RankingSources;
   tenantKey: string;
   preview?: boolean;
+  assessmentEnabled?: boolean;
+  aiEnabled?: boolean;
 }) {
   const t = useT();
   const locale = useLocale();
+  const showAssessmentSource =
+    assessmentEnabled ??
+    row.result.components.find((c) => c.key === "assessment")?.state !== "DISABLED";
+  const showAiSource =
+    aiEnabled ??
+    row.result.components.find((c) => c.key === "interview")?.state !== "DISABLED";
 
   return (
     <div className="space-y-6">
@@ -554,7 +580,13 @@ export function CandidateOverviewTab({
         <aside className="space-y-6 lg:col-span-4">
           <InsightPanel row={row} />
           <Timeline row={row} />
-          {sourcesData && <SourceSelector data={sourcesData} />}
+          {sourcesData && (
+            <SourceSelector
+              data={sourcesData}
+              assessmentEnabled={showAssessmentSource}
+              aiEnabled={showAiSource}
+            />
+          )}
         </aside>
       </div>
     </div>

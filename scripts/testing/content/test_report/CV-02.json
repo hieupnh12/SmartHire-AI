@@ -1,0 +1,31 @@
+{
+  "feature_name": "CV Parsing",
+  "actor": "System",
+  "test_requirement": "Verify idempotent RabbitMQ CV parsing per cvId, dead-letter queue routing on persistent failure, and local heuristic parsing without Gemini.",
+  "cases": {
+    "CV-02-TC01": {
+      "rule": "Idempotent theo cvId.",
+      "function": "Idempotency",
+      "description": "Verify duplicate parsing jobs for the same cvId are processed idempotently.",
+      "procedure": "1. Enqueue two parse events for the same cvId.\n2. Inspect parsed documents and extraction rows.",
+      "expected": "Only one clean parsed state exists without duplicate extraction records.",
+      "precondition": "RabbitMQ worker is running."
+    },
+    "CV-02-TC02": {
+      "rule": "DLQ khi fail trên worker.",
+      "function": "Dead-Letter Queue",
+      "description": "Verify unrecoverable worker failures route the CV parsing message to DLQ.",
+      "procedure": "1. Publish a corrupted/unreadable file parse job exceeding retry limit.\n2. Inspect RabbitMQ DLQ.",
+      "expected": "After retries exhaust, message is routed to the DLQ and CV status records failure safely.",
+      "precondition": "RabbitMQ DLQ is configured."
+    },
+    "CV-02-TC03": {
+      "rule": "Không cần Gemini để ra skill/điểm trên môi trường local.",
+      "function": "Local Heuristic Fallback",
+      "description": "Verify local CV parsing extracts skills and computes baseline score even when Gemini API key is absent.",
+      "procedure": "1. Disable/omit Gemini key in local test environment.\n2. Upload and parse a PDF CV.",
+      "expected": "Heuristic parser extracts text/skills and finishes without blocking on Gemini.",
+      "precondition": "Local environment without Gemini key."
+    }
+  }
+}

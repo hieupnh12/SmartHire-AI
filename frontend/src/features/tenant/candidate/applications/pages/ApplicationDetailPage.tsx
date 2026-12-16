@@ -71,7 +71,7 @@ export function ApplicationDetailPage() {
             <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--color-primary)]">{t("candidate.core.applications.detail.eyebrow", { id: application.id })}</p><h1 className="mt-2 break-words text-3xl font-semibold tracking-tight">{application.jobTitle}</h1><div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm text-[var(--color-on-surface-variant)]">{meta.length > 0 && <span className="inline-flex items-center gap-1.5"><MapPin className="size-4" aria-hidden="true" />{meta.join(" · ")}</span>}<span className="inline-flex items-center gap-1.5"><CalendarDays className="size-4" aria-hidden="true" />{t("candidate.core.applications.detail.appliedDate", { date: formatDate(application.createdAt, undefined, locale) })}</span></div></div>
             <StatusPill status={application.status} label={statusLabel(application.status)} />
           </div>
-          <div className="mt-6"><ApplicationPipeline status={application.status} /></div>
+          <div className="mt-6"><ApplicationPipeline status={application.status} steps={application.workflowSteps} /></div>
         </div>
         <div className="flex flex-wrap items-center gap-2 border-t border-[var(--color-border-default)] px-5 py-4 sm:px-7">
           <Link to={`/jobs/${application.jobId}`} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[var(--color-border-default)] px-4 text-sm font-semibold hover:bg-[var(--color-surface-alt)]"><BriefcaseBusiness className="size-4" aria-hidden="true" />{t("candidate.core.applications.detail.viewJob")}</Link>
@@ -90,10 +90,40 @@ export function ApplicationDetailPage() {
 
       <div className="space-y-2">
         <p className="text-sm text-[var(--color-on-surface-variant)]">{t("candidate.core.applications.detail.roundsHint")}</p>
-        <div className="grid gap-4 md:grid-cols-3">
-          {(["cv", "assessment", "aiInterview"] as const).map((key) => <RoundCard key={key} icon={key === "aiInterview" ? Bot : ClipboardList} title={t(`candidate.core.applications.evaluation.rounds.${key}`)} round={rounds?.[key]}
-            open={openRound === key} onToggle={() => setOpenRound((value) => value === key ? null : key)} />)}
-        </div>
+        {(() => {
+          const steps = application.workflowSteps ?? [];
+          const hasAllDefault = steps.length === 0;
+          const stageOrder = (code: string) => steps.findIndex((s) => s.stageCode === code);
+          const visibleRoundKeys = (["cv", "assessment", "aiInterview"] as const)
+            .filter((key) => {
+              if (hasAllDefault) return true;
+              if (key === "cv") return steps.some((s) => s.stageCode === "SCREENING");
+              if (key === "assessment") return steps.some((s) => s.stageCode === "ASSESSMENT");
+              return steps.some((s) => s.stageCode === "INTERVIEW");
+            })
+            .sort((a, b) => {
+              const codeA = a === "cv" ? "SCREENING" : a === "assessment" ? "ASSESSMENT" : "INTERVIEW";
+              const codeB = b === "cv" ? "SCREENING" : b === "assessment" ? "ASSESSMENT" : "INTERVIEW";
+              const idxA = stageOrder(codeA);
+              const idxB = stageOrder(codeB);
+              if (idxA >= 0 && idxB >= 0) return idxA - idxB;
+              return 0;
+            });
+          return visibleRoundKeys.length > 0 ? (
+            <div className={cn("grid gap-4", visibleRoundKeys.length === 1 ? "md:grid-cols-1" : visibleRoundKeys.length === 2 ? "md:grid-cols-2" : "md:grid-cols-3")}>
+              {visibleRoundKeys.map((key) => (
+                <RoundCard
+                  key={key}
+                  icon={key === "aiInterview" ? Bot : ClipboardList}
+                  title={t(`candidate.core.applications.evaluation.rounds.${key}`)}
+                  round={rounds?.[key]}
+                  open={openRound === key}
+                  onToggle={() => setOpenRound((value) => (value === key ? null : key))}
+                />
+              ))}
+            </div>
+          ) : null;
+        })()}
       </div>
 
       {openRound && evaluation.isError && <ErrorMessage>{getApiErrorMessage(evaluation.error)}</ErrorMessage>}

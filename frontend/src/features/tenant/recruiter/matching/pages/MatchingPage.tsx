@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowRight,
@@ -9,17 +9,22 @@ import {
   FilterX,
   Search,
   SlidersHorizontal,
+  Sparkles,
 } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { jobApi } from "@/api/tenant/jobApi";
 import { matchingApi } from "@/api/tenant/matchingApi";
 import { useAuthStore } from "@/features/tenant/auth/stores/authStore";
 import { formatNumber, useLocale, useT, type TranslateFn } from "@/i18n";
 import { getApiErrorMessage } from "@/lib/axios";
+import { queryKeys } from "@/lib/query-keys";
 import { getTenantIdFromWindow } from "@/lib/tenant";
 import { LoadingState, Skeleton } from "@/components/ux/Skeleton";
 import { keepPreviousForScope, TableRefreshBar } from "@/components/ux/TableRefresh";
 import { cn } from "@/lib/utils";
+import { toast } from "@/stores/toastStore";
+import { useUiStore } from "@/stores/uiStore";
 import { getRankingPreview, PREVIEW_JOB_ID } from "../data/rankingPreview";
 import { applicationStatusLabel, button, getRankingLabel, scoreText } from "../components/rankingUi";
 import { useRankingStore } from "../stores/useRankingStore";
@@ -173,9 +178,16 @@ function TableScoreCell({
   );
 }
 
-function RankBadge({ rank }: { rank: number | null }) {
+function RankBadge({ rank, status }: { rank: number | null; status?: string }) {
   const t = useT();
   if (rank === null) {
+    if (status === "REJECTED" || status === "FAILED" || status === "WITHDRAWN") {
+      return (
+        <span className="inline-flex size-7 items-center justify-center rounded-full bg-slate-100 text-xs font-medium text-slate-400 select-none">
+          —
+        </span>
+      );
+    }
     return (
       <span
         className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500 select-none whitespace-nowrap"
@@ -447,15 +459,21 @@ function WeightDistributionWidget({ config }: { config: RankingConfig }) {
 
 function RankingFilterToolbar({
   cohorts,
+  assessmentEnabled,
+  interviewEnabled,
+  humanInterviewEnabled,
 }: {
   cohorts: string[];
+  assessmentEnabled: boolean;
+  interviewEnabled: boolean;
+  humanInterviewEnabled: boolean;
 }) {
   const t = useT();
   const state = useRankingStore();
   const isFiltered =
     state.search !== "" ||
     state.cohort !== "ALL" ||
-    state.status !== "ACTIVE" ||
+    state.status !== "ALL" ||
     state.sort !== "score" ||
     state.minimum !== "";
 
@@ -499,7 +517,14 @@ function RankingFilterToolbar({
         >
           <option value="ACTIVE">{t("recruiter.screening.ranking.filters.statusActive")}</option>
           <option value="ALL">{t("recruiter.screening.ranking.filters.statusAll")}</option>
-          {["NEW", "IN_REVIEW", "ASSESSMENT", "INTERVIEW", "HUMAN_INTERVIEW", "OFFER", "HIRED", "REJECTED", "WITHDRAWN"].map((status) => (
+          {["NEW", "IN_REVIEW", "ASSESSMENT", "INTERVIEW", "HUMAN_INTERVIEW", "OFFER", "HIRED", "REJECTED", "WITHDRAWN"]
+            .filter((status) => {
+              if (status === "ASSESSMENT") return assessmentEnabled;
+              if (status === "INTERVIEW") return interviewEnabled;
+              if (status === "HUMAN_INTERVIEW") return humanInterviewEnabled;
+              return true;
+            })
+            .map((status) => (
             <option key={status} value={status}>
               {getRankingLabel(status, t)}
             </option>
@@ -513,7 +538,13 @@ function RankingFilterToolbar({
           className="h-8.5 max-w-[190px] cursor-pointer rounded-lg border border-slate-200 bg-white px-2.5 text-[13px] font-medium text-slate-700 outline-none transition-all duration-200 hover:border-slate-300 focus:border-brand-primary focus:ring-1 focus:ring-brand-primary shadow-2xs"
         >
           <option value="score">{t("recruiter.screening.ranking.filters.sortScore")}</option>
-          {(["skills", "experience", "assessment", "interview"] as const).map((part) => (
+          {(["skills", "experience", "assessment", "interview"] as const)
+            .filter((part) => {
+              if (part === "assessment") return assessmentEnabled;
+              if (part === "interview") return interviewEnabled;
+              return true;
+            })
+            .map((part) => (
             <option key={part} value={part}>
               {t("recruiter.screening.ranking.filters.sortHighest", { label: getRankingLabel(part, t) })}
             </option>
@@ -523,7 +554,7 @@ function RankingFilterToolbar({
         {isFiltered && (
           <button
             type="button"
-            onClick={() => state.filter({ search: "", cohort: "ALL", status: "ACTIVE", minimum: "", sort: "score" })}
+            onClick={() => state.filter({ search: "", cohort: "ALL", status: "ALL", minimum: "", sort: "score" })}
             className="inline-flex h-8.5 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-rose-600 transition-all duration-150 hover:border-rose-300 hover:bg-rose-50 active:scale-95 shadow-2xs"
           >
             <FilterX className="size-3.5" aria-hidden="true" />
@@ -538,11 +569,15 @@ function RankingFilterToolbar({
 function CandidateCard({
   row,
   showRank,
+  assessmentEnabled,
+  interviewEnabled,
   onOpen,
   delayMs = 0,
 }: {
   row: RankingRow;
   showRank: boolean;
+  assessmentEnabled: boolean;
+  interviewEnabled: boolean;
   onOpen: () => void;
   delayMs?: number;
 }) {
@@ -556,7 +591,7 @@ function CandidateCard({
     >
       <div className="flex items-start gap-3">
         <div className="shrink-0 pt-0.5">
-          <RankBadge rank={showRank ? row.rank : null} />
+          <RankBadge rank={showRank ? row.rank : null} status={row.status} />
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -589,28 +624,38 @@ function CandidateCard({
             </div>
           </div>
 
-          <div className="mt-3 grid grid-cols-2 gap-2 text-center sm:grid-cols-5">
-            {[
+          {(() => {
+            const tiles = [
               { key: "score", label: t("recruiter.screening.ranking.card.total"), value: row.result.score, text: scoreTier.text },
               { key: "skills", label: t("recruiter.screening.ranking.card.cvMatch"), value: componentScore(row, "skills"), text: getScoreTier(componentScore(row, "skills"), t).text },
               { key: "experience", label: t("recruiter.screening.ranking.card.experience"), value: componentScore(row, "experience"), text: getScoreTier(componentScore(row, "experience"), t).text },
-              { key: "assessment", label: t("recruiter.screening.ranking.card.assessment"), value: componentScore(row, "assessment"), text: getScoreTier(componentScore(row, "assessment"), t).text },
-              { key: "interview", label: t("recruiter.screening.ranking.card.aiInterviewShort"), value: componentScore(row, "interview"), text: getScoreTier(componentScore(row, "interview"), t).text },
-            ].map((item, index) => (
-              <div
-                key={item.key}
-                className={cn(
-                  "rounded-lg bg-slate-50 border border-slate-100 px-2 py-1.5 transition-colors duration-200 group-hover:border-slate-200",
-                  index === 0 && "col-span-2 sm:col-span-1 bg-brand-primary/5 border-brand-primary/15 group-hover:border-brand-primary/30",
-                )}
-              >
-                <strong className={cn("block text-sm tabular-nums", item.text)}>
-                  {scoreText(item.value, locale)}
-                </strong>
-                <span className="text-[10px] font-medium text-slate-500">{item.label}</span>
+              ...(assessmentEnabled
+                ? [{ key: "assessment", label: t("recruiter.screening.ranking.card.assessment"), value: componentScore(row, "assessment"), text: getScoreTier(componentScore(row, "assessment"), t).text }]
+                : []),
+              ...(interviewEnabled
+                ? [{ key: "interview", label: t("recruiter.screening.ranking.card.aiInterviewShort"), value: componentScore(row, "interview"), text: getScoreTier(componentScore(row, "interview"), t).text }]
+                : []),
+            ];
+            const smCols = tiles.length === 3 ? "sm:grid-cols-3" : tiles.length === 4 ? "sm:grid-cols-4" : "sm:grid-cols-5";
+            return (
+              <div className={cn("mt-3 grid grid-cols-2 gap-2 text-center", smCols)}>
+                {tiles.map((item, index) => (
+                  <div
+                    key={item.key}
+                    className={cn(
+                      "rounded-lg bg-slate-50 border border-slate-100 px-2 py-1.5 transition-colors duration-200 group-hover:border-slate-200",
+                      index === 0 && "col-span-2 sm:col-span-1 bg-brand-primary/5 border-brand-primary/15 group-hover:border-brand-primary/30",
+                    )}
+                  >
+                    <strong className={cn("block text-sm tabular-nums", item.text)}>
+                      {scoreText(item.value, locale)}
+                    </strong>
+                    <span className="text-[10px] font-medium text-slate-500">{item.label}</span>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
+            );
+          })()}
 
           <button
             type="button"
@@ -630,6 +675,8 @@ export function RankingPage() {
   const t = useT();
   const locale = useLocale();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const askConfirm = useUiStore((s) => s.askConfirm);
   const state = useRankingStore();
   const { id } = useParams<{ id: string }>();
   const token = useAuthStore((store) => store.accessToken);
@@ -649,6 +696,12 @@ export function RankingPage() {
     minScore: state.minimum === "" ? undefined : Number(state.minimum),
     sort: state.sort,
   };
+  const jobQuery = useQuery({
+    queryKey: queryKeys.jobs.detail(jobId),
+    queryFn: () => jobApi.get(jobId),
+    enabled: validJobId && !isPreview && !!token,
+    staleTime: 30_000,
+  });
   const query = useQuery({
     queryKey: ["rankings", tenantKey, jobId, rankingQuery],
     queryFn: () => matchingApi.rankings(jobId, rankingQuery),
@@ -676,9 +729,54 @@ export function RankingPage() {
   const board = isPreview ? previewBoard : query.data?.data;
   const isRefreshing = !isPreview && query.isFetching && !query.isPending;
 
+  const jobData = jobQuery.data?.data;
+  const jobStages = jobData?.stages;
+  const hasStage = (code: string, fallback: boolean) =>
+    jobStages && jobStages.length > 0
+      ? jobStages.some((s) => s.stageCode === code && s.active)
+      : fallback;
+  const assessmentEnabled = isPreview ? true : hasStage("ASSESSMENT", (board?.config.weights.assessment ?? 0) > 0);
+  const interviewEnabled = isPreview ? true : hasStage("INTERVIEW", (board?.config.weights.interview ?? 0) > 0);
+  const humanInterviewEnabled = isPreview ? true : hasStage("HUMAN_INTERVIEW", true);
+  const headcount = jobData?.headcount ?? 0;
+  const isAutoMode = jobData?.screeningMode === "AUTO";
+  const showAutoShortlistBar = !isPreview && isAutoMode && humanInterviewEnabled && headcount > 0;
+
+  const shortlistMutation = useMutation({
+    mutationFn: (limit?: number) => matchingApi.shortlistTop(jobId, limit),
+    onSuccess: (res) => {
+      const data = res.data;
+      if (data.advancedCount > 0) {
+        toast.success(`Đã chuyển Top ${data.advancedCount} ứng viên dẫn đầu sang vòng Phỏng vấn trực tiếp.`);
+      } else {
+        toast.info("Không có thêm ứng viên nào đủ điều kiện để chuyển sang Phỏng vấn trực tiếp.");
+      }
+      void queryClient.invalidateQueries({ queryKey: ["rankings", tenantKey, jobId] });
+      void queryClient.invalidateQueries({ queryKey: ["applicants"] });
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err, "Không thể chốt danh sách Top ứng viên.")),
+  });
+
+  const handleAutoShortlist = () => {
+    askConfirm({
+      title: `Chốt Top ${headcount} ứng viên vào Phỏng vấn trực tiếp?`,
+      description: `Hệ thống sẽ lấy tối đa ${headcount} ứng viên có điểm xếp hạng cao nhất (đã hoàn tất các vòng trước) chuyển sang Phỏng vấn trực tiếp. Các ứng viên đạt ngưỡng còn lại vẫn được giữ ở danh sách dự phòng.`,
+      confirmLabel: `Chốt Top ${headcount}`,
+      onConfirm: async () => {
+        await shortlistMutation.mutateAsync(headcount);
+      },
+    });
+  };
+
   useEffect(() => {
     if (validJobId && state.jobId !== jobId) state.setJob(jobId);
   }, [jobId, state, validJobId]);
+
+  useEffect(() => {
+    if ((state.sort === "assessment" && !assessmentEnabled) || (state.sort === "interview" && !interviewEnabled)) {
+      state.filter({ sort: "score" });
+    }
+  }, [assessmentEnabled, interviewEnabled, state]);
 
   const cohorts = board?.cohorts ?? [];
   const filtered = board?.rows ?? [];
@@ -724,7 +822,32 @@ export function RankingPage() {
             </div>
           )}
 
-          <RankingFilterToolbar cohorts={cohorts} />
+          {showAutoShortlistBar && (
+            <div className="animate-ranking-in flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-4 py-3 text-xs text-emerald-950">
+              <div className="flex items-center gap-2.5">
+                <Sparkles className="size-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                <span>
+                  <strong>Chế độ Tự động · Chỉ tiêu tuyển {headcount} người:</strong> Chốt nhanh Top {headcount} ứng viên điểm cao nhất sang vòng <strong>Phỏng vấn trực tiếp</strong> (các ứng viên ngoài Top {headcount} được giữ làm danh sách dự phòng).
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={shortlistMutation.isPending}
+                onClick={handleAutoShortlist}
+                className="inline-flex h-8.5 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
+              >
+                <Sparkles className="size-3.5" aria-hidden="true" />
+                {shortlistMutation.isPending ? "Đang xử lý..." : `Chốt Top ${headcount} vào Phỏng vấn`}
+              </button>
+            </div>
+          )}
+
+          <RankingFilterToolbar
+            cohorts={cohorts}
+            assessmentEnabled={assessmentEnabled}
+            interviewEnabled={interviewEnabled}
+            humanInterviewEnabled={humanInterviewEnabled}
+          />
 
           <div
             style={{ animationDelay: "180ms" }}
@@ -738,6 +861,8 @@ export function RankingPage() {
                   key={`${rowAnimEpoch}:${row.applicationId}`}
                   row={row}
                   showRank
+                  assessmentEnabled={assessmentEnabled}
+                  interviewEnabled={interviewEnabled}
                   delayMs={Math.min(index * 35, 210)}
                   onOpen={() => {
                     navigate(`/recruiter/jobs/${board?.jobId ?? jobId}/rank/${row.applicationId}`, {
@@ -767,12 +892,16 @@ export function RankingPage() {
                     <th scope="col" className="whitespace-nowrap border-b border-slate-200/80 px-4 py-3">
                       {t("recruiter.screening.ranking.table.experience")}
                     </th>
-                    <th scope="col" className="whitespace-nowrap border-b border-slate-200/80 px-4 py-3">
-                      {t("recruiter.screening.ranking.table.assessment")}
-                    </th>
-                    <th scope="col" className="whitespace-nowrap border-b border-slate-200/80 px-4 py-3">
-                      {t("recruiter.screening.ranking.table.aiInterview")}
-                    </th>
+                    {assessmentEnabled && (
+                      <th scope="col" className="whitespace-nowrap border-b border-slate-200/80 px-4 py-3">
+                        {t("recruiter.screening.ranking.table.assessment")}
+                      </th>
+                    )}
+                    {interviewEnabled && (
+                      <th scope="col" className="whitespace-nowrap border-b border-slate-200/80 px-4 py-3">
+                        {t("recruiter.screening.ranking.table.aiInterview")}
+                      </th>
+                    )}
                     <th scope="col" className="whitespace-nowrap border-b border-slate-200/80 px-4 py-3 min-w-[150px]">
                       {t("recruiter.screening.ranking.table.status")}
                     </th>
@@ -805,7 +934,14 @@ export function RankingPage() {
                         }}
                       >
                         <td className="py-3.5 pl-6 pr-3">
-                          <RankBadge rank={row.rank} />
+                          <div className="flex items-center gap-1.5">
+                            <RankBadge rank={row.rank} status={row.status} />
+                            {headcount > 0 && row.rank != null && row.rank <= headcount && (
+                              <span className="rounded-full bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                Top {headcount}
+                              </span>
+                            )}
+                          </div>
                         </td>
 
                         <td className="px-4 py-3.5">
@@ -849,13 +985,17 @@ export function RankingPage() {
                           <TableScoreCell score={expScore} />
                         </td>
 
-                        <td className="px-4 py-3.5">
-                          <TableScoreCell score={testScore} />
-                        </td>
+                        {assessmentEnabled && (
+                          <td className="px-4 py-3.5">
+                            <TableScoreCell score={testScore} />
+                          </td>
+                        )}
 
-                        <td className="px-4 py-3.5">
-                          <TableScoreCell score={aiScore} />
-                        </td>
+                        {interviewEnabled && (
+                          <td className="px-4 py-3.5">
+                            <TableScoreCell score={aiScore} />
+                          </td>
+                        )}
 
                         <td className="px-4 py-3.5">
                           <div className="flex flex-col gap-1 items-start">

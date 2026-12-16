@@ -31,6 +31,10 @@ public class RankingController {
     }
     @PostMapping("/jobs/{id}/rankings/recompute") @Operation(summary = "Recompute and persist all ranking snapshots for a job")
     public ApiResponse<Board> recompute(@PathVariable long id) { return ApiResponse.ok(service.recompute(id)); }
+    @PostMapping("/jobs/{id}/rankings/shortlist-top") @Operation(summary = "Advance top-ranked complete candidates to Human Interview (AUTO mode)")
+    public ApiResponse<ShortlistTopResult> shortlistTop(@PathVariable long id, @Valid @RequestBody(required = false) ShortlistTopRequest request) {
+        return ApiResponse.ok(service.shortlistTop(id, request == null ? null : request.limit()));
+    }
     @PutMapping("/jobs/{id}/rankings/config") @Operation(summary = "Save versioned weights and recompute the job atomically")
     public ApiResponse<Board> config(@PathVariable long id, @Valid @RequestBody Config request) { return ApiResponse.ok(service.configure(id, request)); }
     @GetMapping("/applications/{id}/overall-score") @Operation(summary = "Read score components and supporting evidence")

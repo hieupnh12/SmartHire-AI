@@ -53,6 +53,7 @@ import { CompanyProfilePage } from "@/features/tenant/admin/company/pages/Compan
 import { LandingPageEditorPage } from "@/features/tenant/admin/landing/pages/LandingPageEditorPage";
 import { SystemPage } from "@/features/tenant/admin/system/pages/SystemPage";
 import { AiSystemSettingsPage } from "@/features/tenant/admin/system/pages/AiSystemSettingsPage";
+import { ThemeSystemSettingsPage } from "@/features/tenant/admin/system/pages/ThemeSystemSettingsPage";
 import { UsersPage } from "@/features/tenant/admin/users/pages/UsersPage";
 import { AccountPage as TenantAdminAccountPage } from "@/features/tenant/admin/account/pages/AccountPage";
 import { AnalyticsPage } from "@/features/tenant/admin/analytics/pages/AnalyticsPage";
@@ -329,6 +330,7 @@ export function AppRouter() {
           <Route path="billing" element={<SubscriptionBillingPage />} />
           <Route path="system" element={<SystemPage />} />
           <Route path="system/ai" element={<AiSystemSettingsPage />} />
+          <Route path="system/theme" element={<ThemeSystemSettingsPage />} />
           <Route path="account" element={<TenantAdminAccountPage />} />
         </Route>
       </Route>

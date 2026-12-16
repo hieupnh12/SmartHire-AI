@@ -1,0 +1,47 @@
+{
+  "feature_name": "CV Upload",
+  "actor": "Candidate",
+  "test_requirement": "Verify CV file MIME/size validation, job PUBLISHED gate on apply, isolated application CV copy creation, candidate-only upload RBAC, and ownership-scoped CV deletion.",
+  "cases": {
+    "CV-01-TC01": {
+      "rule": "MIME/size whitelist.",
+      "function": "File Validation",
+      "description": "Verify CV upload enforces allowed MIME types (PDF/DOCX) and max file size.",
+      "procedure": "1. Upload an unsupported .exe/.txt file or oversized file.\n2. Upload a valid PDF CV within limit.",
+      "expected": "Step 1: HTTP 400 validation error.\nStep 2: HTTP 200/201 and file is stored.",
+      "precondition": "Candidate is authenticated."
+    },
+    "CV-01-TC02": {
+      "rule": "Job phải PUBLISHED khi candidate apply.",
+      "function": "Job Eligibility",
+      "description": "Verify candidate can only apply with a CV to a PUBLISHED job.",
+      "procedure": "1. Apply to a DRAFT or CLOSED job.\n2. Apply to a PUBLISHED job.",
+      "expected": "Step 1: HTTP 400/409.\nStep 2: Application and CV copy are created.",
+      "precondition": "DRAFT, CLOSED, and PUBLISHED jobs exist."
+    },
+    "CV-01-TC03": {
+      "rule": "Apply bằng CV đã có: hệ thống tạo bản sao CV riêng cho đơn đó (cvs.is_application_copy = TRUE, file riêng), rồi parse → match theo JD của job. CV gốc trong kho và CV của các đơn trước không bị đổi, nên một CV nộp nhiều job thì mỗi job giữ điểm sàng lọc riêng. Bản sao không hiện trong CV của tôi.",
+      "function": "Application Copy Isolation",
+      "description": "Verify applying with an existing CV creates an isolated is_application_copy=true CV without altering the original or prior applications.",
+      "procedure": "1. Apply to Job A and Job B using the same library CV.\n2. Query candidate's My CVs list and inspect cvs.is_application_copy.",
+      "expected": "Two distinct application copies are created (hidden from My CVs); each job stores independent screening results without mutating the source CV.",
+      "precondition": "Candidate has a CV in library and two PUBLISHED jobs exist."
+    },
+    "CV-01-TC04": {
+      "rule": "Recruiter/HR/Admin gọi POST /cvs → 403 CV_UPLOAD_CANDIDATE_ONLY.",
+      "function": "Authorization",
+      "description": "Verify staff roles calling POST /api/v1/cvs are rejected with 403 CV_UPLOAD_CANDIDATE_ONLY.",
+      "procedure": "1. Send POST /api/v1/cvs authenticated as Recruiter, HR, or Admin.",
+      "expected": "HTTP 403, code CV_UPLOAD_CANDIDATE_ONLY.",
+      "precondition": "Staff account exists in Tenant A."
+    },
+    "CV-01-TC05": {
+      "rule": "Xóa: candidate chỉ CV của mình; recruiter xóa CV thuộc job mình quản lý (gỡ document/extraction/analysis/skills/match_score, tách interview/ranking_source).",
+      "function": "CV Deletion",
+      "description": "Verify candidate deletes only own CV and recruiter deletes only CVs belonging to jobs they manage.",
+      "procedure": "1. Candidate attempts to delete another candidate's CV.\n2. Recruiter deletes a CV on their managed job vs an unassigned job.",
+      "expected": "Unauthorized deletes return 403/404; authorized delete removes document/extraction/analysis/skills/match_score cleanly.",
+      "precondition": "Candidates and Recruiters exist."
+    }
+  }
+}

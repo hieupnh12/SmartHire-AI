@@ -10,6 +10,7 @@ import { LanguageSwitcher } from "@/components/ux/LanguageSwitcher";
 import { Tooltip } from "@/components/ux/Tooltip";
 import { authApi } from "@/api/tenant/authApi";
 import { companyApi } from "@/api/tenant/companyApi";
+import { jobApi } from "@/api/tenant/jobApi";
 import { landingApi } from "@/api/tenant/landingApi";
 import { notificationApi } from "@/api/tenant/notificationApi";
 import type { Notification } from "@/api/types/notification";
@@ -21,12 +22,15 @@ import { JobNavigationDrawer } from "@/features/tenant/recruiter/jobs/components
 import { AdminGlobalSearch } from "@/features/tenant/admin/components/AdminGlobalSearch";
 import { RecruiterGlobalSearch } from "@/features/tenant/recruiter/components/RecruiterGlobalSearch";
 import { formatDateTime, useLocale, useT } from "@/i18n";
+import { queryKeys } from "@/lib/query-keys";
 import { getTenantIdFromWindow } from "@/lib/tenant";
 import { getLandingThemeStyle, getTenantTheme } from "@/lib/tenantTheme";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/stores/uiStore";
 import { useNotifications } from "@/hooks/useNotifications";
 import { Skeleton } from "@/components/ux/Skeleton";
+import { ThemeAtmosphericOverlay } from "@/features/theme-fx/ThemeAtmosphericOverlay";
+import { notifyThemeUpdated, useSyncedCachedTheme } from "@/features/theme-fx/themeSync";
 
 type NavItem = {
   to: string;
@@ -83,33 +87,25 @@ export function RoleShell({ brandKey, basePath, links }: RoleShellProps) {
   const useWorkspaceHeader = isCandidateWorkspace || isRecruiterWorkspace;
   const rawTenantCode = getTenantIdFromWindow() ?? "acme";
   const tenantTheme = useMemo(() => getTenantTheme(rawTenantCode), [rawTenantCode]);
-  const themeCacheKey = `smarthire_theme_${rawTenantCode}`;
-  const cachedTheme = useMemo(() => {
-    try {
-      const raw = localStorage.getItem(themeCacheKey);
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
-  }, [themeCacheKey]);
+  const cachedTheme = useSyncedCachedTheme(rawTenantCode);
   const publicLandingQuery = useQuery({
     queryKey: ["public-landing", rawTenantCode],
     queryFn: () => landingApi.getPublicLanding(),
-    staleTime: 60_000,
+    staleTime: 10_000,
     retry: false,
   });
   const customLanding = publicLandingQuery.data?.data;
   useEffect(() => {
     if (!customLanding?.theme) return;
-    try {
-      localStorage.setItem(themeCacheKey, JSON.stringify(customLanding.theme));
-    } catch {
-      // Ignore storage quota/access errors.
-    }
-  }, [customLanding?.theme, themeCacheKey]);
+    notifyThemeUpdated(rawTenantCode, customLanding.theme);
+  }, [customLanding?.theme, rawTenantCode]);
+  const effectiveTheme = useMemo(
+    () => (customLanding?.theme || cachedTheme ? { ...customLanding?.theme, ...cachedTheme } : undefined),
+    [customLanding?.theme, cachedTheme],
+  );
   const tenantThemeStyle = useMemo(
-    () => getLandingThemeStyle(tenantTheme, customLanding ?? (cachedTheme ? { theme: cachedTheme } : undefined)),
-    [tenantTheme, customLanding, cachedTheme],
+    () => getLandingThemeStyle(tenantTheme, effectiveTheme ? { theme: effectiveTheme as never } : undefined),
+    [tenantTheme, effectiveTheme],
   );
   const profileQuery = useQuery({
     queryKey: ["tenant-auth-profile", accessToken],
@@ -129,6 +125,19 @@ export function RoleShell({ brandKey, basePath, links }: RoleShellProps) {
   const tenantDisplayName = companyProfile?.companyName?.trim() || tenantTheme.name;
   const showTenantLogo = !!tenantLogoUrl && failedTenantLogoUrl !== tenantLogoUrl;
   const recruiterJobId = isRecruiterWorkspace ? location.pathname.match(/^\/recruiter\/jobs\/(\d+)(?:\/|$)/)?.[1] : undefined;
+  const recruiterJobQuery = useQuery({
+    queryKey: queryKeys.jobs.detail(Number(recruiterJobId ?? 0)),
+    queryFn: () => jobApi.get(Number(recruiterJobId!)),
+    enabled: isRecruiterWorkspace && Boolean(recruiterJobId) && !!accessToken,
+    staleTime: 30_000,
+    retry: false,
+  });
+  const recruiterJobStages = recruiterJobQuery.data?.data?.stages;
+  const navStageRequirement: Record<string, string> = {
+    "/assessments": "ASSESSMENT",
+    "/ai-interviews": "INTERVIEW",
+    "/interviews": "HUMAN_INTERVIEW",
+  };
   // Recruitment modules use the selected job.
   const jobScopedNav = new Set([
     "/applicants",
@@ -144,7 +153,16 @@ export function RoleShell({ brandKey, basePath, links }: RoleShellProps) {
   const displayedLinks = isRecruiterWorkspace
     ? isRecruiterJobForm || (accessToken && !user) || !recruiterJobId
       ? []
-      : visibleRecruiterNav(user?.permissions).filter((item) => item.to !== "").map((item) => {
+      : visibleRecruiterNav(user?.permissions)
+          .filter((item) => {
+            if (item.to === "") return false;
+            const requiredStage = navStageRequirement[item.to];
+            if (requiredStage && recruiterJobStages && recruiterJobStages.length > 0) {
+              return recruiterJobStages.some((s) => s.stageCode === requiredStage && s.active);
+            }
+            return true;
+          })
+          .map((item) => {
           let to: string = item.to;
           if (item.to === "/jobs") {
             to = `/jobs/${recruiterJobId}`;
@@ -311,10 +329,7 @@ export function RoleShell({ brandKey, basePath, links }: RoleShellProps) {
       return groups;
     }, []);
 
-    const isSingleViewportAdmin =
-      location.pathname.endsWith("/recruiter-assignments") ||
-      location.pathname === basePath ||
-      location.pathname === `${basePath}/`;
+    const isSingleViewportAdmin = location.pathname.endsWith("/recruiter-assignments");
 
     return (
       <div className={cn("tenant-workspace-theme bg-surface-page", isSingleViewportAdmin ? "h-screen overflow-hidden" : "min-h-screen")} style={tenantThemeStyle}>
@@ -365,11 +380,7 @@ export function RoleShell({ brandKey, basePath, links }: RoleShellProps) {
               const GroupIcon = group.icon;
               const groupIsActive =
                 openAdminGroup === group.id ||
-                group.items.some((item) =>
-                  item.to === "/recruiter" || item.to.startsWith("/recruiter/")
-                    ? location.pathname === "/recruiter" || location.pathname.startsWith("/recruiter/")
-                    : location.pathname === `${basePath}${item.to}`,
-                );
+                group.items.some((item) => location.pathname === `${basePath}${item.to}`);
               return (
                 <div key={group.id} className="relative" style={{ order: index < 2 ? index + 1 : index + 2 }}>
                   <Tooltip content={`${t(group.labelKey)} · ${t(group.descriptionKey ?? group.labelKey)}`} side="right" disabled={openAdminGroup === group.id} className="w-full">
@@ -396,8 +407,7 @@ export function RoleShell({ brandKey, basePath, links }: RoleShellProps) {
                         {group.items.map((item) => {
                           const ItemIcon = item.icon;
                           const label = t(item.labelKey);
-                          const isRecruiterWorkspace = item.to === "/recruiter" || item.to.startsWith("/recruiter/");
-                          const targetTo = isRecruiterWorkspace ? item.to : `${basePath}${item.to}`;
+                          const targetTo = `${basePath}${item.to}`;
                           return (
                             <NavLink key={item.to} to={targetTo} role="menuitem" onClick={() => setOpenAdminGroup(null)} className={({ isActive }) => cn("flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-primary", isActive ? "border-brand-primary/30 bg-[var(--color-primary-soft)] text-brand-primary" : "border-transparent hover:border-[var(--color-border-default)] hover:bg-[var(--color-surface-alt)]")}>
                               {ItemIcon && <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-[var(--color-border-default)] bg-white"><ItemIcon className="size-5" aria-hidden="true" /></span>}
@@ -801,6 +811,10 @@ export function RoleShell({ brandKey, basePath, links }: RoleShellProps) {
         <main id="main-content" className={cn("mx-auto", isRecruiterDashboard ? "w-full max-w-none p-0" : isRecruiterJobForm ? "w-full max-w-[1440px] px-4 py-4 sm:px-5 sm:py-5 lg:px-6 xl:h-[calc(100dvh-4rem)] xl:overflow-hidden" : isRecruiterBoard ? "flex h-[calc(100dvh-7.5rem)] w-full min-w-0 max-w-full flex-col overflow-hidden px-4 sm:px-6 lg:px-10" : "max-w-[1440px] px-4 pt-3 pb-8 sm:px-6 sm:pt-3.5 sm:pb-10 lg:px-10")}>
           <Outlet />
         </main>
+        <ThemeAtmosphericOverlay
+          theme={effectiveTheme ?? customLanding?.theme ?? cachedTheme}
+          workspace={isCandidateWorkspace ? "career" : "internal"}
+        />
       </div>
     </NavArcContext.Provider>
   );

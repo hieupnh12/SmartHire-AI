@@ -884,11 +884,6 @@ function SubmissionRow({
               Chờ duyệt Meet
             </span>
           )}
-          {row.proctorApproved && !inProgress && !row.submittedAt && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 text-[10px] font-bold border border-emerald-300">
-              Đã duyệt Meet · Chờ vào thi
-            </span>
-          )}
           {row.proctorApproved && inProgress && (
             <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 text-indigo-800 px-2 py-0.5 text-[10px] font-bold border border-indigo-300">
               Đang giám sát Meet

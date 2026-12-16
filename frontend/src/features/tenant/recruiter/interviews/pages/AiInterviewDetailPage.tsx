@@ -312,23 +312,8 @@ export function AiInterviewDetailPage() {
 
   return (
     <section className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 pb-10 text-[var(--color-on-surface)]">
-      {/* 1. Breadcrumb Trail (khớp bố cục CvDetailPage) */}
-      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 px-1 text-xs sm:text-sm">
-        <Sparkles className="size-4 shrink-0 text-[var(--color-primary)]" aria-hidden="true" />
-        <Link
-          to={listUrl}
-          className="font-medium text-slate-600 transition-colors hover:text-[var(--color-primary)]"
-        >
-          {t("recruiter.interviews.ai.detail.page.breadcrumbRoot", { jobTitle: job.title })}
-        </Link>
-        <span className="text-slate-400" aria-hidden="true">/</span>
-        <span className="truncate font-semibold text-slate-900">
-          {candidateName}
-        </span>
-      </nav>
-
-      {/* 2. Top Candidate Header Card */}
-      <header className="flex flex-col gap-4 rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] px-5 py-4 shadow-2xs lg:flex-row lg:items-center lg:justify-between">
+      {/* 1. Top Candidate Header Card */}
+      <header className="flex flex-col gap-4 rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex min-w-0 items-center gap-3.5">
           <Link
             to={listUrl}
@@ -340,8 +325,14 @@ export function AiInterviewDetailPage() {
           </Link>
 
           <div className="min-w-0 space-y-1">
+            <Link
+              to={listUrl}
+              className="block truncate text-xs font-medium text-slate-500 transition-colors hover:text-[var(--color-primary)]"
+            >
+              {t("recruiter.interviews.ai.detail.page.breadcrumbRoot", { jobTitle: job.title })}
+            </Link>
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="truncate text-base font-bold text-slate-900 sm:text-lg">{candidateName}</h1>
+              <h1 className="truncate text-base font-semibold text-slate-900 sm:text-lg">{candidateName}</h1>
               <AiStatusBadge status={interview.status} />
               {hasOutcome && (
                 <span

@@ -1,0 +1,63 @@
+{
+  "feature_name": "Email Notification",
+  "actor": "System",
+  "test_requirement": "Verify RabbitMQ retry/DLQ delivery, zero-config tenant white-label From & Reply-To routing, single AI invite flag, Asia/Bangkok timestamp formatting, notification_preferences opt-out, STAFF_NOTIFICATION routing, and CANDIDATE_STAGE_NOTIFICATION delivery.",
+  "cases": {
+    "SCHED-03-TC01": {
+      "rule": "Retry + DLQ (hàng đợi SCHED-03).",
+      "function": "Retry & DLQ",
+      "description": "Verify failed email worker jobs retry and route to SCHED-03 DLQ after max attempts.",
+      "procedure": "1. Simulate persistent SMTP failure for an email_outbox job.",
+      "expected": "Worker retries up to limit and moves message to DLQ.",
+      "precondition": "RabbitMQ and email worker are configured."
+    },
+    "SCHED-03-TC02": {
+      "rule": "Zero-Config Tenant White-label & Dynamic Reply-To: Mọi email gửi từ không gian Tenant (Mời AI Interview, Mời Assessment, Mời/Nhắc/Hủy Human Interview, Mời nhân sự nội bộ, OTP quên mật khẩu) sử dụng hạ tầng SMTP của nền tảng (${spring.mail.username}) để đảm bảo SPF/DKIM/DMARC không bị vào Spam, nhưng tự động chuẩn hóa: / Tên hiển thị người gửi (From Personal Name): \"<Tên Công Ty> (via SmartHire)\" (lấy từ TenantInfo.name theo TenantContext), tiêu đề và chữ ký cuối thư mang tên thương hiệu của doanh nghiệp. / Địa chỉ nhận phản hồi (Reply-To): Tự động gán theo thứ tự ưu tiên: (1) Email của HR/Recruiter phụ trách Job hoặc Lead Interviewer của buổi phỏng vấn (\"<Tên HR> - <Tên Công Ty>\" <hr@company.com>), (2) TenantInfo.contactEmail của doanh nghiệp, (3) TenantInfo.billingEmail. Khi ứng viên bấm \"Reply\", thư trả lời được gửi thẳng về hộp thư của HR/Doanh nghiệp mà không cần cấu hình SMTP.",
+      "function": "White-Label & Reply-To",
+      "description": "Verify tenant emails send via platform SMTP with From '<Company> (via SmartHire)' and Reply-To priority (HR -> contactEmail -> billingEmail).",
+      "procedure": "1. Dispatch emails for a job with assigned HR, then fallback to TenantInfo.contactEmail and billingEmail.",
+      "expected": "From Personal Name uses '<Company> (via SmartHire)' and Reply-To resolves in priority order.",
+      "precondition": "Tenant and HR emails exist."
+    },
+    "SCHED-03-TC03": {
+      "rule": "Lời mời AI interview: một lần / application; SMTP lỗi thì chưa set ai_interview_invited_at.",
+      "function": "AI Invite Idempotency",
+      "description": "Verify AI interview invite email sends once per application and leaves ai_interview_invited_at null if SMTP fails.",
+      "procedure": "1. Trigger invite with SMTP failure.\n2. Retry with SMTP healthy.",
+      "expected": "Step 1 leaves ai_interview_invited_at null; Step 2 sends email and stamps ai_interview_invited_at.",
+      "precondition": "Application passes CV screening."
+    },
+    "SCHED-03-TC04": {
+      "rule": "Thời gian trong lời mời hiển thị theo múi giờ Asia/Bangkok (HH:mm dd/MM/yyyy), đồng nhất với múi giờ vận hành hiện tại của hệ thống.",
+      "function": "Timezone Formatting",
+      "description": "Verify email invitation timestamps format in Asia/Bangkok (HH:mm dd/MM/yyyy).",
+      "procedure": "1. Send an interview/assessment invitation for a known UTC instant and inspect email body.",
+      "expected": "Rendered email displays HH:mm dd/MM/yyyy in GMT+07 (Asia/Bangkok).",
+      "precondition": "Email template renderer is active."
+    },
+    "SCHED-03-TC05": {
+      "rule": "Người nhận tắt kênh Gmail cho một loại (notification_preferences.email_enabled=false) thì không gửi và không ghi email_outbox cho loại đó. Riêng lời mời AI Interview vẫn set ai_interview_invited_at (lựa chọn của người dùng, không phải lỗi SMTP) để không gửi lại. Cài đặt tại /notifications?tab=settings, xem SCHED-02.",
+      "function": "Email Opt-Out Preference",
+      "description": "Verify email_enabled=false suppresses email and outbox write while still stamping ai_interview_invited_at on AI invite.",
+      "procedure": "1. Disable email notifications in notification_preferences.\n2. Trigger stage and AI interview notifications.",
+      "expected": "No email_outbox row is written; AI interview still sets ai_interview_invited_at to avoid retries.",
+      "precondition": "User notification_preferences set email_enabled=false."
+    },
+    "SCHED-03-TC06": {
+      "rule": "Thông báo qua Gmail cho Nhân viên (STAFF_NOTIFICATION): Đồng thời gửi email cho các nhân viên phụ trách tin tuyển dụng (Job Owner, thành viên được phân quyền qua job_assignments, người phụ trách hồ sơ, hội đồng phỏng vấn) khi có sự kiện nộp/rút đơn, kết quả phỏng vấn AI, bài nộp đánh giá năng lực, hoặc ứng viên xác nhận/đổi lịch phỏng vấn. Email hiển thị tiêu đề, tên vị trí tuyển dụng, liên kết trực tiếp mở trang xử lý và thông tin thương hiệu công ty (via SmartHire). Worker quét hàng đợi email_outbox với purpose STAFF_NOTIFICATION để gửi qua SMTP nền tảng.",
+      "function": "Staff Notifications",
+      "description": "Verify STAFF_NOTIFICATION emails dispatch to job owner, job_assignments, and panel on application/interview/assessment events.",
+      "procedure": "1. Submit application, complete assessment, and RSVP interview.\n2. Inspect email_outbox purpose=STAFF_NOTIFICATION.",
+      "expected": "Assigned staff receive white-labeled email with job title and direct action link.",
+      "precondition": "Assigned staff exist on job."
+    },
+    "SCHED-03-TC07": {
+      "rule": "Thông báo qua Gmail cho Ứng viên khi duyệt hồ sơ & chuyển vòng (CANDIDATE_STAGE_NOTIFICATION): Khi ứng viên vượt qua vòng lọc CV (decideCvScreening khi duyệt đạt hoặc tự động) và các vòng sau (ASSESSMENT, INTERVIEW, HUMAN_INTERVIEW, OFFER, HIRED), hệ thống tự động gửi thông báo về địa chỉ Gmail của tài khoản ứng viên đăng nhập hệ thống (candidate.getEmail()). Thư chứa lời chúc mừng, tên vị trí tuyển dụng, giai đoạn tiếp theo cần chuẩn bị, cùng liên kết trực tiếp để ứng viên theo dõi hồ sơ. Worker quét hàng đợi email_outbox với purpose CANDIDATE_STAGE_NOTIFICATION để gửi qua SMTP nền tảng.",
+      "function": "Candidate Stage Emails",
+      "description": "Verify CANDIDATE_STAGE_NOTIFICATION sends congratulatory white-labeled email on CV pass and subsequent stage transitions.",
+      "procedure": "1. Advance candidate through CV screening, ASSESSMENT, INTERVIEW, and OFFER.",
+      "expected": "email_outbox logs CANDIDATE_STAGE_NOTIFICATION targeting candidate.getEmail() with next-stage guidance and tracking link.",
+      "precondition": "Candidate application advances through stages."
+    }
+  }
+}

@@ -8,6 +8,8 @@ import {
   CalendarDays,
   Code2,
   FileText,
+  Gavel,
+  Send,
 } from "lucide-react";
 import { matchingApi } from "@/api/tenant/matchingApi";
 import { applicantApi } from "@/api/tenant/applicantApi";
@@ -27,18 +29,26 @@ import { CandidateAiInterviewTab } from "./detail/CandidateAiInterviewTab";
 import { CandidateAssessmentTab } from "./detail/CandidateAssessmentTab";
 import { CandidateSchedulingTab } from "./detail/CandidateSchedulingTab";
 import { CandidateOverviewTab } from "./detail/CandidateOverviewTab";
+import { HiringDecisionPanel } from "@/features/tenant/recruiter/applicants/components/HiringDecisionPanel";
 
-export type DetailTab = "ai_interview" | "assessment" | "schedule" | "overview";
+export type DetailTab = "ai_interview" | "assessment" | "schedule" | "overview" | "offer";
 
 function roundPassed(passed: boolean | null | undefined, status?: string) {
   return passed === true || status === "PASSED";
 }
 
-function canScheduleLiveInterview(rounds?: ScreeningRoundsView | null, cvScreeningStatus?: string | null) {
+function canScheduleLiveInterview(
+  rounds?: ScreeningRoundsView | null,
+  cvScreeningStatus?: string | null,
+  workflowSteps?: Array<{ stageCode: string }> | null,
+) {
+  const hasStage = (code: string) =>
+    !workflowSteps || workflowSteps.length === 0 || workflowSteps.some((s) => s.stageCode === code);
+  if (!hasStage("HUMAN_INTERVIEW")) return false;
   if (!rounds) return cvScreeningStatus === "PASSED";
   const cvOk = roundPassed(rounds.cv.passed, rounds.cv.status) || cvScreeningStatus === "PASSED";
-  const aiOk = roundPassed(rounds.aiInterview.passed, rounds.aiInterview.status);
-  const assessmentOk = roundPassed(rounds.assessment.passed, rounds.assessment.status);
+  const aiOk = !hasStage("INTERVIEW") || roundPassed(rounds.aiInterview.passed, rounds.aiInterview.status);
+  const assessmentOk = !hasStage("ASSESSMENT") || roundPassed(rounds.assessment.passed, rounds.assessment.status);
   return cvOk && aiOk && assessmentOk;
 }
 
@@ -56,7 +66,7 @@ export interface RankingCandidateDetailViewProps {
 export function RankingCandidateDetailView({
   row,
   jobId,
-  jobTitle: _jobTitle,
+  jobTitle,
   tenantKey,
   preview = false,
   fallback = false,
@@ -69,7 +79,7 @@ export function RankingCandidateDetailView({
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get("tab") as DetailTab | null;
   const [activeTab, setActiveTab] = useState<DetailTab>(() => {
-    if (tabParam && ["ai_interview", "assessment", "schedule", "overview"].includes(tabParam)) {
+    if (tabParam && ["ai_interview", "assessment", "schedule", "overview", "offer"].includes(tabParam)) {
       return tabParam;
     }
     return "ai_interview";
@@ -78,7 +88,7 @@ export function RankingCandidateDetailView({
   const [scheduling, setScheduling] = useState(false);
 
   useEffect(() => {
-    if (tabParam && ["ai_interview", "assessment", "schedule", "overview"].includes(tabParam)) {
+    if (tabParam && ["ai_interview", "assessment", "schedule", "overview", "offer"].includes(tabParam)) {
       setActiveTab(tabParam);
       setVisitedTabs((prev) => new Set(prev).add(tabParam));
     }
@@ -137,8 +147,27 @@ export function RankingCandidateDetailView({
     staleTime: 5 * 60 * 1000,
   });
 
-  const rounds = application.data?.data.rounds;
-  const eligible = preview ? true : canScheduleLiveInterview(rounds, application.data?.data.cvScreeningStatus);
+  const appDetail = application.data?.data;
+  const rounds = appDetail?.rounds;
+  const workflowSteps = appDetail?.workflowSteps ?? [];
+  const hasStage = (code: string) =>
+    preview || workflowSteps.length === 0 || workflowSteps.some((s) => s.stageCode === code);
+  const aiEnabled = hasStage("INTERVIEW");
+  const assessmentEnabled = hasStage("ASSESSMENT");
+  const humanEnabled = hasStage("HUMAN_INTERVIEW");
+  const showOfferTab =
+    !preview &&
+    Boolean(appDetail) &&
+    !appDetail?.archived &&
+    (Boolean(appDetail?.canOffer) || appDetail?.status === "OFFER" || appDetail?.status === "HIRED");
+  const canSendOfferNow =
+    showOfferTab &&
+    Boolean(appDetail?.canOffer) &&
+    appDetail?.status !== "OFFER" &&
+    appDetail?.status !== "HIRED";
+  const eligible = preview
+    ? true
+    : canScheduleLiveInterview(rounds, appDetail?.cvScreeningStatus, workflowSteps);
 
   const scheduledInterview = preview
     ? true
@@ -161,47 +190,59 @@ export function RankingCandidateDetailView({
   const skillsScore = row.result.components.find((c) => c.key === "skills")?.score ?? null;
 
   const tabs = [
-    {
-      key: "ai_interview" as const,
-      label: t("recruiter.screening.rankingDetail.tabs.aiInterview"),
-      icon: Bot,
-      badge:
-        aiScore != null
-          ? t("recruiter.screening.common.pointsShort", { score: scoreText(aiScore, locale) })
-          : effectiveInterviewId
-            ? t("recruiter.screening.rankingDetail.tabs.done")
-            : t("recruiter.screening.rankingDetail.tabs.notDone"),
-      activeText: "text-brand-primary",
-      activeBg: "bg-brand-primary/10 dark:bg-brand-primary/20",
-      activeBorder: "border-brand-primary/30",
-    },
-    {
-      key: "assessment" as const,
-      label: t("recruiter.screening.rankingDetail.tabs.assessment"),
-      icon: Code2,
-      badge:
-        assessmentScore != null
-          ? t("recruiter.screening.common.pointsShort", { score: scoreText(assessmentScore, locale) })
-          : effectiveSubmissionId
-            ? t("recruiter.screening.rankingDetail.tabs.submitted")
-            : t("recruiter.screening.rankingDetail.tabs.notDone"),
-      activeText: "text-indigo-600 dark:text-indigo-400",
-      activeBg: "bg-indigo-50/80 dark:bg-indigo-950/50",
-      activeBorder: "border-indigo-200 dark:border-indigo-800",
-    },
-    {
-      key: "schedule" as const,
-      label: t("recruiter.screening.rankingDetail.tabs.schedule"),
-      icon: CalendarDays,
-      badge: scheduledInterview
-        ? t("recruiter.screening.rankingDetail.tabs.scheduled")
-        : eligible
-          ? t("recruiter.screening.rankingDetail.tabs.eligible")
-          : t("recruiter.screening.rankingDetail.tabs.notScheduled"),
-      activeText: "text-emerald-600 dark:text-emerald-400",
-      activeBg: "bg-emerald-50/80 dark:bg-emerald-950/50",
-      activeBorder: "border-emerald-200 dark:border-emerald-800",
-    },
+    ...(aiEnabled
+      ? [
+          {
+            key: "ai_interview" as const,
+            label: t("recruiter.screening.rankingDetail.tabs.aiInterview"),
+            icon: Bot,
+            badge:
+              aiScore != null
+                ? t("recruiter.screening.common.pointsShort", { score: scoreText(aiScore, locale) })
+                : effectiveInterviewId
+                  ? t("recruiter.screening.rankingDetail.tabs.done")
+                  : t("recruiter.screening.rankingDetail.tabs.notDone"),
+            activeText: "text-[var(--color-primary-hover)]",
+            activeBg: "bg-[var(--color-primary-subtle)]",
+            activeBorder: "border-[var(--color-primary)]/25",
+          },
+        ]
+      : []),
+    ...(assessmentEnabled
+      ? [
+          {
+            key: "assessment" as const,
+            label: t("recruiter.screening.rankingDetail.tabs.assessment"),
+            icon: Code2,
+            badge:
+              assessmentScore != null
+                ? t("recruiter.screening.common.pointsShort", { score: scoreText(assessmentScore, locale) })
+                : effectiveSubmissionId
+                  ? t("recruiter.screening.rankingDetail.tabs.submitted")
+                  : t("recruiter.screening.rankingDetail.tabs.notDone"),
+            activeText: "text-[var(--color-primary-hover)]",
+            activeBg: "bg-[var(--color-primary-subtle)]",
+            activeBorder: "border-[var(--color-primary)]/25",
+          },
+        ]
+      : []),
+    ...(humanEnabled
+      ? [
+          {
+            key: "schedule" as const,
+            label: t("recruiter.screening.rankingDetail.tabs.schedule"),
+            icon: CalendarDays,
+            badge: scheduledInterview
+              ? t("recruiter.screening.rankingDetail.tabs.scheduled")
+              : eligible
+                ? t("recruiter.screening.rankingDetail.tabs.eligible")
+                : t("recruiter.screening.rankingDetail.tabs.notScheduled"),
+            activeText: "text-[var(--color-primary-hover)]",
+            activeBg: "bg-[var(--color-primary-subtle)]",
+            activeBorder: "border-[var(--color-primary)]/25",
+          },
+        ]
+      : []),
     {
       key: "overview" as const,
       label: t("recruiter.screening.rankingDetail.tabs.overview"),
@@ -209,36 +250,67 @@ export function RankingCandidateDetailView({
       badge: skillsScore != null
         ? t("recruiter.screening.rankingDetail.tabs.matchBadge", { score: scoreText(skillsScore, locale) })
         : t("recruiter.screening.rankingDetail.tabs.overviewFallback"),
-      activeText: "text-slate-900 dark:text-white",
-      activeBg: "bg-slate-100 dark:bg-slate-800",
-      activeBorder: "border-slate-300 dark:border-slate-700",
+      activeText: "text-[var(--color-primary-hover)]",
+      activeBg: "bg-[var(--color-primary-subtle)]",
+      activeBorder: "border-[var(--color-primary)]/25",
     },
+    ...(showOfferTab
+      ? [
+          {
+            key: "offer" as const,
+            label: "Quyết định & Offer",
+            icon: Gavel,
+            badge:
+              appDetail?.status === "HIRED"
+                ? "Đã tuyển"
+                : appDetail?.status === "OFFER"
+                  ? "Đã gửi Offer"
+                  : "Sẵn sàng",
+            activeText: "text-[var(--color-primary-hover)]",
+            activeBg: "bg-[var(--color-primary-subtle)]",
+            activeBorder: "border-[var(--color-primary)]/25",
+          },
+        ]
+      : []),
   ];
+
+  useEffect(() => {
+    if (!tabs.some((tab) => tab.key === activeTab) && tabs.length > 0) {
+      setActiveTab(tabs[0].key);
+      setVisitedTabs((prev) => new Set(prev).add(tabs[0].key));
+    }
+  }, [activeTab, aiEnabled, assessmentEnabled, humanEnabled, showOfferTab]);
 
   return (
     <div className="flex w-full flex-col gap-4 text-slate-900 dark:text-slate-100">
-      <header className="rounded-2xl border border-slate-200/80 bg-white px-5 py-3.5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+      <header className="rounded-2xl border border-slate-200/80 bg-white px-5 py-4 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3.5">
             <button
               type="button"
               onClick={handleBack}
-              className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+              className="grid size-9 shrink-0 place-items-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 hover:border-[var(--color-primary)] hover:bg-[var(--color-primary-subtle)] hover:text-[var(--color-primary)] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 transition-colors cursor-pointer"
               title={t("recruiter.screening.rankingDetail.backToRanking")}
               aria-label={t("recruiter.screening.rankingDetail.backToRanking")}
             >
               <ArrowLeft className="size-4" />
             </button>
 
-            <div className="min-w-0">
+            <div className="min-w-0 space-y-0.5">
+              <Link
+                to={`/recruiter/jobs/${jobId}/rank`}
+                className="block truncate text-xs font-medium text-slate-500 transition-colors hover:text-[var(--color-primary)]"
+              >
+                {t("recruiter.screening.rankingDetailPage.breadcrumbPrefix", { jobTitle })}
+              </Link>
               <div className="flex items-center gap-2">
                 <h1
                   id="ranking-detail-title"
-                  className="text-base font-extrabold text-slate-900 dark:text-white truncate"
+                  className="text-base font-semibold text-slate-900 dark:text-white truncate sm:text-lg"
                 >
                   {row.candidateName}
                 </h1>
-                <span className="rounded-full bg-slate-100 border border-slate-200/60 px-2 py-0.5 text-[11px] font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                   {applicationStatusLabel(row.status, t)}
                 </span>
               </div>
@@ -248,15 +320,15 @@ export function RankingCandidateDetailView({
 
             <div className="flex items-center gap-3">
               <div className="flex flex-col">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                <span className="text-xs font-medium text-slate-500">
                   {t("recruiter.screening.rankingDetail.totalRankScore")}
                 </span>
-                <div className="flex items-baseline gap-1.5">
-                  <span className="text-lg font-black text-brand-primary tabular-nums">
+                <div className="flex items-baseline gap-1.5 tabular-nums">
+                  <span className="text-xl font-semibold text-[var(--color-primary)]">
                     {row.result.score != null ? scoreText(row.result.score, locale) : "—"}
                   </span>
                   <span className="text-xs text-slate-400">/ 100</span>
-                  <span className="ml-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  <span className="ml-1 text-xs font-medium text-slate-600 dark:text-slate-300">
                     {row.result.complete
                       ? t("recruiter.screening.rankingDetail.rankLabel", { rank: row.rank ?? "—" })
                       : t("recruiter.screening.rankingDetail.provisionalLabel")}
@@ -266,32 +338,36 @@ export function RankingCandidateDetailView({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {eligible && (
-              <Link
-                to={`/recruiter/jobs/${jobId}/interviews/new?applicationId=${row.applicationId}`}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-brand-primary px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-brand-primary-hover transition-all cursor-pointer"
-              >
-                <CalendarDays className="size-3.5" />
-                <span>{t("recruiter.screening.rankingDetail.scheduleBtn")}</span>
-              </Link>
-            )}
-            <button
-              type="button"
-              onClick={handleBack}
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 transition-colors cursor-pointer"
-            >
-              <ArrowLeft className="size-3.5" />
-              <span>{t("recruiter.screening.common.back")}</span>
-            </button>
-          </div>
+          {(eligible || canSendOfferNow) && (
+            <div className="flex flex-wrap items-center gap-2">
+              {canSendOfferNow && (
+                <button
+                  type="button"
+                  onClick={() => handleTabChange("offer")}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors cursor-pointer"
+                >
+                  <Send className="size-3.5" />
+                  <span>Gửi Offer</span>
+                </button>
+              )}
+              {eligible && (
+                <Link
+                  to={`/recruiter/jobs/${jobId}/interviews/new?applicationId=${row.applicationId}`}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand-primary px-3.5 text-xs font-semibold text-white hover:bg-brand-primary-hover transition-colors cursor-pointer"
+                >
+                  <CalendarDays className="size-3.5" />
+                  <span>{t("recruiter.screening.rankingDetail.scheduleBtn")}</span>
+                </Link>
+              )}
+            </div>
+          )}
         </div>
       </header>
 
-      <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-        <aside className={cn("w-full lg:w-64 shrink-0", stickyDetailSidebar)}>
-          <div className="space-y-1.5 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
-            <span className="block px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+        <aside className={cn("w-full lg:w-72 shrink-0", stickyDetailSidebar)}>
+          <div className="space-y-1 rounded-2xl border border-slate-200/80 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+            <span className="block px-3 pb-2 text-xs font-medium text-slate-500">
               {t("recruiter.screening.rankingDetail.sectionsHeading")}
             </span>
 
@@ -305,28 +381,34 @@ export function RankingCandidateDetailView({
                   type="button"
                   onClick={() => handleTabChange(tab.key)}
                   className={cn(
-                    "w-full flex items-center justify-between rounded-xl px-3 py-2.5 text-xs font-bold transition-all cursor-pointer border",
+                    "relative w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.98] cursor-pointer border",
                     isActive
-                      ? cn(tab.activeBg, tab.activeText, tab.activeBorder, "shadow-2xs")
+                      ? cn(tab.activeBg, tab.activeText, tab.activeBorder, "font-medium")
                       : "border-transparent text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-200"
                   )}
                 >
-                  <div className="flex items-center gap-2.5">
+                  {isActive && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-[var(--color-primary)] animate-nav-panel-left"
+                    />
+                  )}
+                  <div className="flex min-w-0 items-center gap-2.5">
                     <Icon
                       className={cn(
-                        "size-4",
-                        isActive ? tab.activeText : "text-slate-400 dark:text-slate-500"
+                        "size-4 shrink-0 transition-transform",
+                        isActive ? "text-[var(--color-primary)] animate-nav-icon-pop" : "text-slate-400 dark:text-slate-500"
                       )}
                     />
-                    <span>{tab.label}</span>
+                    <span className="truncate">{tab.label}</span>
                   </div>
 
                   <span
                     className={cn(
-                      "rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums",
+                      "shrink-0 whitespace-nowrap text-xs tabular-nums",
                       isActive
-                        ? "bg-white text-slate-900 shadow-2xs dark:bg-slate-900 dark:text-white"
-                        : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+                        ? "font-medium text-[var(--color-primary-hover)]"
+                        : "text-slate-500 dark:text-slate-400"
                     )}
                   >
                     {tab.badge}
@@ -338,7 +420,7 @@ export function RankingCandidateDetailView({
         </aside>
 
         <main className="flex-1 min-w-0 space-y-6">
-          <div className={activeTab === "ai_interview" ? "block" : "hidden"}>
+          <div className={activeTab === "ai_interview" ? "block animate-nav-panel-right" : "hidden"}>
             {(visitedTabs.has("ai_interview") || activeTab === "ai_interview") && (
               <CandidateAiInterviewTab
                 applicationId={row.applicationId}
@@ -350,7 +432,7 @@ export function RankingCandidateDetailView({
             )}
           </div>
 
-          <div className={activeTab === "assessment" ? "block" : "hidden"}>
+          <div className={activeTab === "assessment" ? "block animate-nav-panel-right" : "hidden"}>
             {(visitedTabs.has("assessment") || activeTab === "assessment") && (
               <CandidateAssessmentTab
                 applicationId={row.applicationId}
@@ -362,7 +444,7 @@ export function RankingCandidateDetailView({
             )}
           </div>
 
-          <div className={activeTab === "schedule" ? "block" : "hidden"}>
+          <div className={activeTab === "schedule" ? "block animate-nav-panel-right" : "hidden"}>
             {(visitedTabs.has("schedule") || activeTab === "schedule") && (
               <CandidateSchedulingTab
                 applicationId={row.applicationId}
@@ -376,16 +458,30 @@ export function RankingCandidateDetailView({
             )}
           </div>
 
-          <div className={activeTab === "overview" ? "block" : "hidden"}>
+          <div className={activeTab === "overview" ? "block animate-nav-panel-right" : "hidden"}>
             {(visitedTabs.has("overview") || activeTab === "overview") && (
               <CandidateOverviewTab
                 row={row}
                 sourcesData={sources.data?.data}
                 tenantKey={tenantKey}
                 preview={preview}
+                assessmentEnabled={assessmentEnabled}
+                aiEnabled={aiEnabled}
               />
             )}
           </div>
+          {showOfferTab && appDetail && (
+            <div className={activeTab === "offer" ? "block animate-nav-tab-enter" : "hidden"}>
+              {visitedTabs.has("offer") && (
+                <HiringDecisionPanel
+                  detail={appDetail}
+                  onChanged={() => {
+                    void application.refetch();
+                  }}
+                />
+              )}
+            </div>
+          )}
         </main>
       </div>
 

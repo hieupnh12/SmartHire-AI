@@ -1,0 +1,47 @@
+{
+  "feature_name": "Two-Tier B2B Subscription Plans, V27 Snapshot & Quotas",
+  "actor": "Workspace Admin",
+  "test_requirement": "Verify annual VND subscription pricing, quota sentinel values (-1/0), single ACTIVE subscription invariant, role-based quota access, and automated lifecycle transitions.",
+  "cases": {
+    "MASTER-02-TC01": {
+      "rule": "Hệ thống kinh doanh theo chu kỳ hằng năm (Yearly, 365 ngày) và thống nhất sử dụng đơn vị tiền tệ VNĐ (VND) làm gốc.",
+      "function": "Pricing & Currency",
+      "description": "Verify subscription plans use annual 365-day billing cycles and VND currency.",
+      "procedure": "1. Call GET /api/v1/public/plans and POST /api/v1/master/subscriptions/plans.\n2. Inspect billing cycle and currency fields.",
+      "expected": "All plan prices are stored in VND with 365-day yearly billing cycle support.",
+      "precondition": "Master DB is seeded with subscription plans."
+    },
+    "MASTER-02-TC02": {
+      "rule": "Giá trị hạn mức -1 (hoặc null) đại diện cho Không giới hạn (Unlimited); giá trị 0 đại diện cho Không hỗ trợ / Khoá tính năng (Unsupported / Locked); thống nhất định dạng hiển thị qua PlanQuotaFormatter (BE) và formatQuotaLimit (FE) kèm đơn vị /tháng cho hạn mức chu kỳ tháng.",
+      "function": "Quota Formatting",
+      "description": "Verify -1/null represents Unlimited and 0 represents Unsupported/Locked consistently across BE and FE.",
+      "procedure": "1. Inspect plan quotas with -1, 0, and positive monthly limits via PlanQuotaFormatter.\n2. View the plan comparison table on the frontend.",
+      "expected": "-1/null renders as Unlimited; 0 renders as Locked/Unsupported; positive monthly quotas display with '/month'.",
+      "precondition": "Plans with -1, 0, and positive quota values exist."
+    },
+    "MASTER-02-TC03": {
+      "rule": "Mỗi Tenant chỉ có duy nhất 01 bản ghi tenant_subscriptions ở trạng thái ACTIVE tại một thời điểm; thuê bao nâng cấp chưa thanh toán nằm ở trạng thái PENDING và không làm gián đoạn hoặc hiển thị sai gói hiện hành trước khi thanh toán xong.",
+      "function": "Subscription Invariant",
+      "description": "Verify a tenant has only one ACTIVE subscription and pending upgrades do not interrupt the current plan.",
+      "procedure": "1. Create an upgrade order for an ACTIVE tenant.\n2. Check GET /api/v1/tenant/company/subscription before invoice payment.",
+      "expected": "The new upgrade subscription stays PENDING; the existing ACTIVE subscription remains intact and displayed until payment completes.",
+      "precondition": "Tenant A has an ACTIVE subscription."
+    },
+    "MASTER-02-TC04": {
+      "rule": "Chỉ TENANT_ADMIN / ADMIN mới được phép thay đổi gói, gia hạn, bật/tắt tự động gia hạn, xem thông tin thanh toán hoặc huỷ hoá đơn; các role HR/Recruiter/Staff chỉ được đọc thông tin quota ở GET /api/v1/tenant/company/subscription.",
+      "function": "Authorization",
+      "description": "Verify only TENANT_ADMIN/ADMIN can change plans or view billing while HR/Recruiter can read quota info.",
+      "procedure": "1. Call GET /api/v1/tenant/company/subscription as Recruiter.\n2. Call upgrade/renew/cancel-invoice endpoints as Recruiter vs Tenant Admin.",
+      "expected": "Step 1: HTTP 200.\nStep 2: Recruiter receives HTTP 403 FORBIDDEN; Tenant Admin succeeds.",
+      "precondition": "Tenant Admin and Recruiter accounts exist in Tenant A."
+    },
+    "MASTER-02-TC05": {
+      "rule": "Chu trình vòng đời tự động (MasterSubscriptionService.processSubscriptionLifecycleTransitions(), @Scheduled(cron = \"0 0 * * * *\") chạy mỗi giờ): / Thuê bao ACTIVE hoặc TRIAL quá hạn ends_at: nếu có next_plan_id (đã hẹn hạ cấp cuối kỳ), đóng gói cũ sang EXPIRED (DOWNGRADED_AT_CYCLE_END) và sinh thuê bao gói mới (PAST_DUE với 5 ngày ân hạn nếu autoRenew = true, ngược lại SUSPENDED); nếu không có next_plan_id, chuyển thuê bao sang PAST_DUE với DEFAULT_GRACE_PERIOD_DAYS = 5 ngày ân hạn. / Thuê bao PAST_DUE quá hạn grace_period_ends_at: chuyển tenant_subscriptions.status sang SUSPENDED (kích hoạt TenantQuotaRedisService.ensureSubscriptionOperational() chặn thao tác tạo/dùng tài nguyên ở mã HTTP 402; dữ liệu DB Tenant vẫn được giữ nguyên). / Thuê bao SUSPENDED quá 30 ngày sau grace_period_ends_at: tự động chuyển sang CANCELED (NON_PAYMENT_TIMEOUT). / Sau khi commit, kích hoạt SubscriptionLifecycleNotificationService.notifySubscriptionsByIds(...) gửi email + thông báo chuông (notifications), đồng thời MasterNotificationScheduler quét bổ sung lúc phút thứ 5 mỗi giờ (0 5 * * * *).",
+      "function": "Lifecycle Scheduler",
+      "description": "Verify automated subscription lifecycle transitions (ACTIVE->PAST_DUE->SUSPENDED->CANCELED, scheduled downgrade, and HTTP 402 enforcement).",
+      "procedure": "1. Trigger processSubscriptionLifecycleTransitions() for expired ACTIVE (with and without next_plan_id), expired PAST_DUE (>5 days), and expired SUSPENDED (>30 days).\n2. Attempt resource creation while SUSPENDED.",
+      "expected": "Transitions follow ACTIVE -> PAST_DUE (5-day grace) -> SUSPENDED (HTTP 402 on quota check, DB kept) -> CANCELED; scheduled downgrades switch at cycle end; notifications are dispatched.",
+      "precondition": "Subscriptions exist at each lifecycle boundary date."
+    }
+  }
+}

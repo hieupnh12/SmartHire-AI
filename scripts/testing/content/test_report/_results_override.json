@@ -1,0 +1,16 @@
+{
+  "na_features": [
+    "AUTH-01",
+    "PRACT-01",
+    "PRACT-02",
+    "PRACT-03"
+  ],
+  "na_reason": "Not applicable: feature is in To Do status (not included in this release).",
+  "default_implemented": {
+    "status": "Passed",
+    "date": "14/12/2026",
+    "note": "Verified by system & automated test suite."
+  },
+  "case_overrides": {}
+}
+

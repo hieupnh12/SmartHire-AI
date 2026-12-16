@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, CheckCircle2, CircleDashed, UserCheck, XCircle } from "lucide-react";
+import { Bot, CheckCircle2, CircleDashed, RotateCcw, UserCheck, XCircle } from "lucide-react";
 import { applicantApi } from "@/api/tenant/applicantApi";
 import { useT } from "@/i18n";
 import { getApiErrorMessage } from "@/lib/axios";
@@ -56,11 +56,23 @@ export function CvScreeningDecision({ applicationId, onDecided }: { applicationI
       },
     });
 
+  const confirmReconsider = () =>
+    askConfirm({
+      title: t("recruiter.screening.decision.reconsiderConfirmTitle"),
+      description: t("recruiter.screening.decision.reconsiderConfirmDesc", { name: app.candidateName }),
+      confirmLabel: t("recruiter.screening.decision.reconsiderConfirmLabel"),
+      onConfirm: async () => {
+        await decide.mutateAsync(false);
+      },
+    });
+
+  const alreadyPassed = statusKey === "PASSED";
+
   return (
-    <div className="space-y-3 rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] p-4">
+    <div className="space-y-3 rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[var(--color-primary-soft)] text-[var(--color-primary)]">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[var(--color-surface-container-low)] text-slate-600">
             {manual ? <UserCheck className="size-4" aria-hidden="true" /> : <Bot className="size-4" aria-hidden="true" />}
           </span>
           <div className="min-w-0">
@@ -72,7 +84,7 @@ export function CvScreeningDecision({ applicationId, onDecided }: { applicationI
             </p>
           </div>
         </div>
-        <span className={cn("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold", meta.className)}>
+        <span className={cn("inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium", meta.className)}>
           <Icon className="size-3.5" aria-hidden="true" />
           {t(`recruiter.screening.decision.status.${statusKey}`)}
         </span>
@@ -80,20 +92,34 @@ export function CvScreeningDecision({ applicationId, onDecided }: { applicationI
 
       {manual && inCvRound && (
         <div className="flex flex-wrap gap-2">
-          <button type="button" className={primary} disabled={decide.isPending} onClick={confirmPass}>
-            <CheckCircle2 className="size-4" aria-hidden="true" />
-            {t("recruiter.screening.decision.passBtn")}
-          </button>
-          {app.cvScreeningStatus !== "FAILED" && (
+          {!alreadyPassed && (
+            <button type="button" className={primary} disabled={decide.isPending} onClick={confirmPass}>
+              <CheckCircle2 className="size-4" aria-hidden="true" />
+              {t("recruiter.screening.decision.passBtn")}
+            </button>
+          )}
+          {alreadyPassed ? (
             <button
               type="button"
               className={cn(button, "hover:border-[var(--color-error)] hover:bg-[var(--color-error-container)] hover:text-[var(--color-on-error-container)]")}
               disabled={decide.isPending}
-              onClick={() => decide.mutate(false)}
+              onClick={confirmReconsider}
             >
-              <XCircle className="size-4" aria-hidden="true" />
-              {t("recruiter.screening.decision.failBtn")}
+              <RotateCcw className="size-4" aria-hidden="true" />
+              {t("recruiter.screening.decision.reconsiderBtn")}
             </button>
+          ) : (
+            app.cvScreeningStatus !== "FAILED" && (
+              <button
+                type="button"
+                className={cn(button, "hover:border-[var(--color-error)] hover:bg-[var(--color-error-container)] hover:text-[var(--color-on-error-container)]")}
+                disabled={decide.isPending}
+                onClick={() => decide.mutate(false)}
+              >
+                <XCircle className="size-4" aria-hidden="true" />
+                {t("recruiter.screening.decision.failBtn")}
+              </button>
+            )
           )}
         </div>
       )}

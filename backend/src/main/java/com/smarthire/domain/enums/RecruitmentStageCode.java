@@ -7,10 +7,11 @@ import java.util.Optional;
 
 public enum RecruitmentStageCode {
     APPLIED("Applied", false, true),
-    SCREENING("Screening", false, false),
+    SCREENING("Screening", false, true),
     ASSESSMENT("Assessment", false, false),
     INTERVIEW("Interview", false, false),
-    OFFER("Offer", false, false),
+    HUMAN_INTERVIEW("Human Interview", false, false),
+    OFFER("Offer", false, true),
     HIRED("Hired", true, true);
 
     private final String defaultName;
@@ -51,7 +52,7 @@ public enum RecruitmentStageCode {
     }
 
     public static boolean isMiddle(RecruitmentStageCode code) {
-        return code != APPLIED && code != HIRED;
+        return code != null && !code.locked;
     }
 
     public static List<RecruitmentStageCode> middleCodes() {

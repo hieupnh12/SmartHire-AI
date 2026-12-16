@@ -1,3 +1,24 @@
+export type AtmosphericThemePreset =
+  | "none"
+  | "spring"
+  | "summer"
+  | "autumn"
+  | "winter"
+  | "cultivation";
+
+export type ThemeFxIntensity = "subtle" | "medium" | "epic";
+
+export type ThemeFxScope = "all" | "career_only";
+
+export type ThemeBgmTrack =
+  | "auto"
+  | "none"
+  | "spring_blossom"
+  | "summer_breeze"
+  | "autumn_melody"
+  | "winter_crystal"
+  | "cultivation_guzheng";
+
 export interface LandingThemeConfig {
   primaryColor: string;
   primaryHover: string;
@@ -5,6 +26,13 @@ export interface LandingThemeConfig {
   fontFamily: string;
   darkModeHero: boolean;
   borderRadius: string; // "rounded-none" | "rounded-lg" | "rounded-2xl" | "rounded-3xl"
+  atmosphericPreset?: AtmosphericThemePreset;
+  fxIntensity?: ThemeFxIntensity;
+  fxInteractions?: boolean;
+  soundEnabled?: boolean;
+  soundVolume?: number;
+  bgmTrack?: ThemeBgmTrack;
+  fxScope?: ThemeFxScope;
 }
 
 export interface LandingHeaderConfig {

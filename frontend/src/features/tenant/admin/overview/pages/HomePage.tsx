@@ -8,11 +8,11 @@ import {
   CheckCircle2,
   CreditCard,
   ExternalLink,
+  FileEdit,
   Globe,
   Settings,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   UserPlus,
   UserRoundCog,
   Users,
@@ -60,41 +60,32 @@ function MetricCard({
   value,
   subLabel,
   icon: Icon,
-  iconTheme,
   loading,
 }: {
   label: string;
   value: string | null;
   subLabel?: string;
   icon: ComponentType<{ className?: string }>;
-  iconTheme: { bg: string; text: string; ring: string };
   loading: boolean;
 }) {
   return (
-    <Card className="group relative flex min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-[var(--color-border-default)] bg-white p-3.5 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-primary/40 hover:shadow-md">
+    <Card className="flex min-w-0 flex-col justify-between rounded-xl border border-[var(--color-border-default)] bg-white p-4">
       <div className="flex items-start justify-between gap-3">
-        <span className="truncate text-xs font-semibold text-[var(--color-text-secondary)]">{label}</span>
-        <span
-          className={cn(
-            "grid size-8 shrink-0 place-items-center rounded-xl transition-transform duration-200 group-hover:scale-105",
-            iconTheme.bg,
-            iconTheme.text,
-            iconTheme.ring,
-          )}
-        >
+        <span className="truncate text-xs font-medium text-[var(--color-text-secondary)]">{label}</span>
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-container-low)] text-[var(--color-text-secondary)]">
           <Icon className="size-4" aria-hidden="true" />
         </span>
       </div>
-      <div className="mt-2">
+      <div className="mt-2.5">
         {loading ? (
           <Skeleton className="h-7 w-16" />
         ) : (
           <div className="flex items-baseline gap-2">
-            <span className="font-display text-2xl font-bold tracking-tight text-[var(--color-text-primary)]">
+            <span className="font-display text-2xl font-semibold tabular-nums tracking-tight text-[var(--color-text-primary)]">
               {value}
             </span>
             {subLabel && (
-              <span className="text-[11px] font-medium text-[var(--color-text-secondary)]">
+              <span className="truncate text-xs text-[var(--color-text-secondary)]">
                 {subLabel}
               </span>
             )}
@@ -120,21 +111,21 @@ function QuotaMiniBar({
 }) {
   const barColor =
     !unlimited && pct >= 100
-      ? "bg-gradient-to-r from-red-500 to-rose-600"
+      ? "bg-rose-600"
       : !unlimited && pct >= 85
-        ? "bg-gradient-to-r from-amber-500 to-amber-600"
-        : "bg-gradient-to-r from-brand-primary to-indigo-600";
+        ? "bg-amber-500"
+        : "bg-[var(--color-primary)]";
   return (
-    <div className="space-y-1">
-      <div className="flex items-center justify-between text-[11px]">
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between text-xs">
         <span className="font-medium text-[var(--color-text-secondary)]">{label}</span>
-        <span className="font-semibold text-[var(--color-text-primary)]">
+        <span className="font-semibold tabular-nums text-[var(--color-text-primary)]">
           {usedText} <span className="font-normal text-slate-400">/</span> {maxText}
         </span>
       </div>
-      <div className="h-1.5 overflow-hidden rounded-full bg-slate-100 p-0.5">
+      <div className="h-1.5 overflow-hidden rounded-full bg-slate-200/80">
         <div
-          className={`h-full rounded-full transition-all duration-500 ${barColor}`}
+          className={`h-full rounded-full transition-[width] duration-300 ${barColor}`}
           style={{ width: `${unlimited ? 20 : Math.min(100, Math.max(pct, 4))}%` }}
         />
       </div>
@@ -163,46 +154,34 @@ export function HomePage() {
   const shortcuts = useMemo(
     () => [
       {
-        to: "/recruiter",
-        label: t("tenantAdmin.overview.shortcuts.recruitmentWorkspace"),
-        sub: "Đăng tin & tuyển dụng",
-        icon: BriefcaseBusiness,
-        color: { bg: "bg-indigo-50", text: "text-indigo-600", border: "border-indigo-100" },
-      },
-      {
         to: "/internal/admin/users",
         label: t("tenantAdmin.overview.shortcuts.users"),
-        sub: "Nhân viên & phân quyền",
+        sub: t("tenantAdmin.overview.shortcuts.usersDesc"),
         icon: Users,
-        color: { bg: "bg-blue-50", text: "text-blue-600", border: "border-blue-100" },
       },
       {
         to: "/internal/admin/roles",
         label: t("tenantAdmin.overview.shortcuts.roles"),
-        sub: "Phân quyền chi tiết RBAC",
+        sub: t("tenantAdmin.overview.shortcuts.rolesDesc"),
         icon: ShieldCheck,
-        color: { bg: "bg-amber-50", text: "text-amber-600", border: "border-amber-100" },
       },
       {
         to: "/internal/admin/recruiter-assignments",
         label: t("tenantAdmin.overview.shortcuts.assignments"),
-        sub: "Phân công phụ trách job",
+        sub: t("tenantAdmin.overview.shortcuts.assignmentsDesc"),
         icon: UserRoundCog,
-        color: { bg: "bg-purple-50", text: "text-purple-600", border: "border-purple-100" },
       },
       {
         to: "/internal/admin/billing",
         label: t("tenantAdmin.overview.shortcuts.billing"),
-        sub: "Gói dịch vụ & hóa đơn",
+        sub: t("tenantAdmin.overview.shortcuts.billingDesc"),
         icon: CreditCard,
-        color: { bg: "bg-emerald-50", text: "text-emerald-600", border: "border-emerald-100" },
       },
       {
         to: "/internal/admin/system",
         label: t("tenantAdmin.overview.shortcuts.system"),
-        sub: "Cấu hình Gmail & hạ tầng",
+        sub: t("tenantAdmin.overview.shortcuts.systemDesc"),
         icon: Settings,
-        color: { bg: "bg-slate-100", text: "text-slate-600", border: "border-slate-200" },
       },
     ],
     [t],
@@ -246,32 +225,30 @@ export function HomePage() {
   const membersError = members.isError ? getApiErrorMessage(members.error) : null;
 
   return (
-    <section className="flex h-full min-h-0 flex-col gap-2.5">
+    <section className="flex flex-col gap-4">
       {/* Header Bar */}
-      <header className="flex shrink-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-0.5">
-          <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-md bg-brand-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-brand-primary">
-              <Sparkles className="size-2.5" />
-              {profile?.subdomain ? `${profile.subdomain}.smarthire.top` : "Enterprise"}
-            </span>
-          </div>
-          <h1 className="font-display text-xl font-bold tracking-tight text-[var(--color-text-primary)] sm:text-2xl">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="truncate font-display text-[22px] font-semibold tracking-tight text-[var(--color-text-primary)]">
             {profile?.companyName || t("tenantAdmin.overview.title")}
           </h1>
+          <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
+            {profile?.subdomain ? `${profile.subdomain}.smarthire.top · ` : ""}
+            {t("tenantAdmin.overview.eyebrow")}
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/internal/admin/billing"
-            className="inline-flex min-h-8 items-center justify-center gap-1.5 rounded-xl border border-[var(--color-border-default)] bg-white px-3 text-xs font-semibold text-[var(--color-text-primary)] shadow-xs transition-all hover:bg-[var(--color-surface-alt)] hover:border-slate-300"
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-[var(--color-border-default)] bg-white px-3.5 text-xs font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-surface-alt)]"
           >
-            <CreditCard className="size-3.5 text-slate-500" />
+            <CreditCard className="size-3.5 text-[var(--color-text-secondary)]" />
             <span>{t("tenantAdmin.overview.shortcuts.billing")}</span>
           </Link>
           <Link
             to="/internal/admin/analytics"
-            className="inline-flex min-h-8 items-center justify-center gap-1.5 rounded-xl bg-brand-primary px-3 text-xs font-semibold text-white shadow-sm transition-all hover:bg-brand-primary-hover hover:shadow-md active:scale-[0.98]"
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-brand-primary px-3.5 text-xs font-medium text-white transition-colors hover:bg-brand-primary-hover"
           >
             <span>{t("tenantAdmin.overview.viewAnalytics")}</span>
             <ArrowRight className="size-3.5" aria-hidden="true" />
@@ -280,132 +257,126 @@ export function HomePage() {
       </header>
 
       {/* 4 Primary KPI Metric Cards */}
-      <div className="grid shrink-0 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard
           label={t("tenantAdmin.overview.metrics.membersLabel")}
           loading={members.isLoading}
           value={countText(members.isLoading, members.isError, members.isSuccess ? memberCount : undefined, locale)}
-          subLabel="Tài khoản hoạt động"
+          subLabel={t("tenantAdmin.overview.metrics.membersHelper")}
           icon={Users}
-          iconTheme={{ bg: "bg-blue-50", text: "text-blue-600", ring: "ring-1 ring-blue-100" }}
         />
         <MetricCard
           label={t("tenantAdmin.overview.metrics.openJobsLabel")}
           loading={summary.isLoading}
           value={countText(summary.isLoading, summary.isError, summaryData?.openJobs, locale)}
-          subLabel="Đang mở tuyển"
+          subLabel={t("tenantAdmin.overview.metrics.openJobsHelper")}
           icon={BriefcaseBusiness}
-          iconTheme={{ bg: "bg-emerald-50", text: "text-emerald-600", ring: "ring-1 ring-emerald-100" }}
         />
         <MetricCard
           label={t("tenantAdmin.overview.metrics.newApplicantsLabel")}
           loading={summary.isLoading}
           value={countText(summary.isLoading, summary.isError, summaryData?.newApplicants, locale)}
-          subLabel="Chờ xem xét"
+          subLabel={t("tenantAdmin.overview.metrics.newApplicantsHelper")}
           icon={UserPlus}
-          iconTheme={{ bg: "bg-amber-50", text: "text-amber-600", ring: "ring-1 ring-amber-100" }}
         />
         <MetricCard
           label={t("tenantAdmin.overview.metrics.interviewsLabel")}
           loading={summary.isLoading}
           value={countText(summary.isLoading, summary.isError, summaryData?.interviewsScheduled, locale)}
-          subLabel="Đã xếp lịch"
+          subLabel={t("tenantAdmin.overview.metrics.interviewsHelper")}
           icon={CalendarClock}
-          iconTheme={{ bg: "bg-purple-50", text: "text-purple-600", ring: "ring-1 ring-purple-100" }}
         />
       </div>
 
       {(summaryError || membersError) && (
-        <p className="shrink-0 text-xs text-status-danger">{summaryError ?? membersError}</p>
+        <p className="text-xs text-status-danger">{summaryError ?? membersError}</p>
       )}
 
-      {/* ROW 1: Equalized Height — Company Profile (Col 7) + Action Center (Col 5) */}
-      <div className="grid shrink-0 items-stretch gap-2.5 lg:grid-cols-12">
+      {/* ROW 1: Company Profile (Col 7) + Action Center (Col 5) */}
+      <div className="grid items-stretch gap-4 lg:grid-cols-12">
         {/* Company Identity Card */}
-        <Card className="flex flex-col justify-between rounded-2xl border border-[var(--color-border-default)] bg-white p-3.5 shadow-xs transition-all hover:shadow-md lg:col-span-7">
+        <Card className="flex flex-col justify-between rounded-xl border border-[var(--color-border-default)] bg-white p-4 sm:p-5 lg:col-span-7">
           <div>
-            <div className="flex items-center justify-between gap-3 border-b border-[var(--color-border-default)] pb-2">
-              <div className="flex items-center gap-1.5">
-                <Building2 className="size-4 text-brand-primary" />
-                <h2 className="font-display text-sm font-bold text-[var(--color-text-primary)]">
+            <div className="flex items-center justify-between gap-3 border-b border-[var(--color-border-default)] pb-2.5">
+              <div className="flex items-center gap-2">
+                <Building2 className="size-4 text-[var(--color-text-secondary)]" />
+                <h2 className="font-display text-sm font-semibold text-[var(--color-text-primary)]">
                   {t("tenantAdmin.overview.companyCard.title")}
                 </h2>
               </div>
               <Link
                 to="/internal/admin/company"
-                className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-semibold text-brand-primary hover:bg-[var(--color-primary-soft)] transition-colors"
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-brand-primary transition-colors hover:bg-[var(--color-primary-soft)]"
               >
                 {t("tenantAdmin.overview.companyCard.updateShort")}
                 <ArrowRight className="size-3" aria-hidden="true" />
               </Link>
             </div>
 
-            <div className="pt-2.5">
-              {company.isLoading && <Skeleton className="h-16 w-full rounded-xl" />}
+            <div className="pt-3.5">
+              {company.isLoading && <Skeleton className="h-20 w-full rounded-xl" />}
               {company.isError && (
                 <p className="text-xs text-status-danger">{getApiErrorMessage(company.error)}</p>
               )}
               {profile && (
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   <div className="flex items-center gap-3">
                     {profile.logoUrl?.trim() ? (
                       <img
                         src={profile.logoUrl}
                         alt={profile.companyName}
-                        className="size-11 shrink-0 rounded-xl border border-slate-200 object-contain p-1 shadow-xs"
+                        className="size-11 shrink-0 rounded-lg border border-[var(--color-border-default)] object-contain p-1"
                       />
                     ) : (
-                      <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand-primary to-indigo-700 text-sm font-bold text-white shadow-xs">
+                      <div className="grid size-11 shrink-0 place-items-center rounded-lg bg-[var(--color-primary)] text-sm font-semibold text-white">
                         {getCompanyInitials(profile.companyName)}
                       </div>
                     )}
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="font-display text-base font-bold text-[var(--color-text-primary)] truncate">
-                          {profile.companyName}
-                        </h3>
-                      </div>
-                      <p className="mt-0.5 flex items-center gap-1 text-[11px] text-[var(--color-text-secondary)]">
-                        <span className="font-medium text-slate-700">{profile.subdomain}</span>
+                      <h3 className="truncate font-display text-base font-semibold text-[var(--color-text-primary)]">
+                        {profile.companyName}
+                      </h3>
+                      <p className="mt-0.5 flex items-center gap-1.5 text-xs text-[var(--color-text-secondary)]">
+                        <span className="font-medium text-[var(--color-text-primary)]">{profile.subdomain}</span>
                         <span>·</span>
                         <a
                           href={`https://${profile.subdomain}.smarthire.top`}
                           target="_blank"
                           rel="noreferrer"
-                          className="hover:underline flex items-center gap-0.5 text-brand-primary"
+                          className="inline-flex items-center gap-1 text-brand-primary hover:underline"
                         >
                           https://{profile.subdomain}.smarthire.top
-                          <ExternalLink className="size-2.5" />
+                          <ExternalLink className="size-3" />
                         </a>
                       </p>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50/80 p-2 text-xs border border-slate-100">
+                  <div className="grid grid-cols-1 gap-3 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-container-low)]/60 p-3 text-xs sm:grid-cols-3">
                     <div className="min-w-0">
-                      <span className="text-[10px] font-medium text-[var(--color-text-secondary)] flex items-center gap-1">
-                        <Building2 className="size-2.5 text-slate-400" />
+                      <span className="flex items-center gap-1 text-[11px] font-medium text-[var(--color-text-secondary)]">
+                        <Building2 className="size-3 text-[var(--color-text-secondary)]" />
                         {t("tenantAdmin.overview.companyCard.industry")}
                       </span>
-                      <span className="mt-0.5 truncate font-semibold text-[var(--color-text-primary)] block text-xs">
+                      <span className="mt-1 block truncate text-xs font-semibold text-[var(--color-text-primary)]">
                         {profile.industry?.trim() || "—"}
                       </span>
                     </div>
                     <div className="min-w-0">
-                      <span className="text-[10px] font-medium text-[var(--color-text-secondary)] flex items-center gap-1">
-                        <Users2 className="size-2.5 text-slate-400" />
+                      <span className="flex items-center gap-1 text-[11px] font-medium text-[var(--color-text-secondary)]">
+                        <Users2 className="size-3 text-[var(--color-text-secondary)]" />
                         {t("tenantAdmin.overview.companyCard.companySize")}
                       </span>
-                      <span className="mt-0.5 truncate font-semibold text-[var(--color-text-primary)] block text-xs">
+                      <span className="mt-1 block truncate text-xs font-semibold text-[var(--color-text-primary)]">
                         {profile.companySize?.trim() || "—"}
                       </span>
                     </div>
                     <div className="min-w-0">
-                      <span className="text-[10px] font-medium text-[var(--color-text-secondary)] flex items-center gap-1">
-                        <Globe className="size-2.5 text-slate-400" />
+                      <span className="flex items-center gap-1 text-[11px] font-medium text-[var(--color-text-secondary)]">
+                        <Globe className="size-3 text-[var(--color-text-secondary)]" />
                         {t("tenantAdmin.overview.companyCard.website")}
                       </span>
-                      <span className="mt-0.5 truncate font-semibold text-[var(--color-text-primary)] block text-xs">
+                      <span className="mt-1 block truncate text-xs font-semibold text-[var(--color-text-primary)]">
                         {profile.website?.trim() || "—"}
                       </span>
                     </div>
@@ -417,17 +388,17 @@ export function HomePage() {
         </Card>
 
         {/* Action Center ("Cần xử lý") */}
-        <Card className="flex flex-col justify-between rounded-2xl border border-[var(--color-border-default)] bg-white p-3.5 shadow-xs transition-all hover:shadow-md lg:col-span-5">
+        <Card className="flex flex-col justify-between rounded-xl border border-[var(--color-border-default)] bg-white p-4 sm:p-5 lg:col-span-5">
           <div>
-            <div className="flex items-center justify-between gap-2 border-b border-[var(--color-border-default)] pb-2">
-              <h2 className="font-display text-sm font-bold text-[var(--color-text-primary)]">
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--color-border-default)] pb-2.5">
+              <h2 className="font-display text-sm font-semibold text-[var(--color-text-primary)]">
                 {t("tenantAdmin.overview.gapsCard.title")}
               </h2>
               {profile && (
                 <span
                   className={cn(
-                    "rounded-full px-2 py-0.5 text-[10px] font-bold",
-                    gaps.length > 0 ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800",
+                    "rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums",
+                    gaps.length > 0 ? "bg-amber-50 text-amber-800 border border-amber-200" : "bg-emerald-50 text-emerald-700 border border-emerald-200",
                   )}
                 >
                   {gaps.length > 0
@@ -437,42 +408,44 @@ export function HomePage() {
               )}
             </div>
 
-            <div className="pt-2">
-              {company.isLoading && <Skeleton className="h-16 w-full rounded-xl" />}
+            <div className="pt-3">
+              {company.isLoading && <Skeleton className="h-20 w-full rounded-xl" />}
               {profile && gaps.length === 0 && (
-                <div className="flex flex-col items-center justify-center py-4 text-center text-xs text-[var(--color-text-secondary)]">
-                  <div className="grid size-8 place-items-center rounded-full bg-emerald-50 text-emerald-600 mb-1">
+                <div className="flex flex-col items-center justify-center py-5 text-center text-xs text-[var(--color-text-secondary)]">
+                  <div className="mb-1.5 grid size-8 place-items-center rounded-full bg-emerald-50 text-emerald-600">
                     <CheckCircle2 className="size-4" />
                   </div>
-                  <p className="font-semibold text-slate-800 text-xs">
+                  <p className="text-xs font-semibold text-[var(--color-text-primary)]">
                     {t("tenantAdmin.overview.gapsCard.emptyProfileDone")}
                   </p>
-                  <p className="text-slate-500 mt-0.5 text-[10px]">Hồ sơ và hóa đơn đều đang ở trạng thái tốt nhất.</p>
+                  <p className="mt-0.5 text-[11px] text-[var(--color-text-secondary)]">
+                    {t("tenantAdmin.overview.gapsCard.empty")}
+                  </p>
                 </div>
               )}
               {profile && gaps.length > 0 && (
-                <ul className="max-h-[118px] overflow-y-auto pr-1 space-y-1.5 [scrollbar-width:thin]">
+                <ul className="max-h-[136px] space-y-2 overflow-y-auto pr-1 [scrollbar-width:thin]">
                   {gaps.map((item) => (
                     <li key={item.title}>
                       <Link
                         to={item.to}
                         className={cn(
-                          "group flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-all hover:-translate-y-0.5 hover:shadow-xs",
+                          "group flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors",
                           item.type === "alert"
-                            ? "border-amber-200 bg-amber-50/50 hover:bg-amber-50 hover:border-amber-300 text-amber-900"
-                            : "border-[var(--color-border-default)] bg-white hover:border-brand-primary/30 hover:bg-[var(--color-primary-soft)] text-slate-800",
+                            ? "border-amber-200 bg-amber-50/50 text-amber-900 hover:bg-amber-50"
+                            : "border-[var(--color-border-default)] bg-white text-[var(--color-text-primary)] hover:border-brand-primary/30 hover:bg-[var(--color-primary-soft)]",
                         )}
                       >
-                        <div className="flex items-center gap-2 min-w-0">
+                        <div className="flex min-w-0 items-center gap-2">
                           {item.type === "alert" ? (
                             <ShieldAlert className="size-3.5 shrink-0 text-amber-600" />
                           ) : (
-                            <Sparkles className="size-3.5 shrink-0 text-slate-400 group-hover:text-brand-primary" />
+                            <FileEdit className="size-3.5 shrink-0 text-[var(--color-text-secondary)] group-hover:text-brand-primary" />
                           )}
-                          <span className="truncate font-semibold text-[11px]">{item.title}</span>
+                          <span className="truncate text-xs font-medium">{item.title}</span>
                         </div>
                         <ArrowRight
-                          className="size-3 shrink-0 text-slate-400 group-hover:text-brand-primary transition-transform group-hover:translate-x-0.5"
+                          className="size-3.5 shrink-0 text-[var(--color-text-secondary)] group-hover:text-brand-primary"
                           aria-hidden="true"
                         />
                       </Link>
@@ -485,63 +458,52 @@ export function HomePage() {
         </Card>
       </div>
 
-      {/* ROW 2: Equalized Height — Quick Shortcuts (Col 7, 3x2 grid) + Subscription & Quotas (Col 5) */}
-      <div className="grid flex-1 min-h-0 items-stretch gap-2.5 lg:grid-cols-12 overflow-hidden">
-        {/* Quick Shortcuts Grid (Col 7: 3 columns x 2 rows) */}
-        <Card className="flex flex-col justify-between rounded-2xl border border-[var(--color-border-default)] bg-white p-3.5 shadow-xs transition-all hover:shadow-md lg:col-span-7 overflow-hidden">
-          <div className="flex flex-col justify-between h-full">
-            <div>
-              <div className="flex items-center justify-between border-b border-[var(--color-border-default)] pb-2 mb-2">
-                <h2 className="font-display text-sm font-bold text-[var(--color-text-primary)]">
-                  {t("tenantAdmin.overview.shortcuts.sectionTitle")}
-                </h2>
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {shortcuts.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <Link
-                      key={item.to}
-                      to={item.to}
-                      className="group flex flex-col justify-between rounded-xl border border-[var(--color-border-default)] bg-white p-2 transition-all duration-200 hover:-translate-y-0.5 hover:border-brand-primary/40 hover:bg-slate-50/80 hover:shadow-xs"
-                    >
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span
-                          className={cn(
-                            "grid size-7 shrink-0 place-items-center rounded-lg border transition-transform duration-200 group-hover:scale-105",
-                            item.color.bg,
-                            item.color.text,
-                            item.color.border,
-                          )}
-                        >
-                          <Icon className="size-3.5" aria-hidden="true" />
-                        </span>
-                        <ArrowRight className="size-2.5 text-slate-300 group-hover:text-brand-primary group-hover:translate-x-0.5 transition-all" />
-                      </div>
-                      <div className="mt-1.5 min-w-0">
-                        <p className="truncate text-[11px] font-bold text-[var(--color-text-primary)] group-hover:text-brand-primary transition-colors">
-                          {item.label}
-                        </p>
-                        <p className="truncate text-[10px] text-[var(--color-text-secondary)]">
-                          {item.sub}
-                        </p>
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
+      {/* ROW 2: Quick Shortcuts (Col 7, 2-col compact list) + Subscription & Quotas (Col 5) */}
+      <div className="grid items-stretch gap-4 lg:grid-cols-12">
+        {/* Quick Shortcuts */}
+        <Card className="flex flex-col justify-between rounded-xl border border-[var(--color-border-default)] bg-white p-4 sm:p-5 lg:col-span-7">
+          <div>
+            <div className="mb-3 flex items-center justify-between border-b border-[var(--color-border-default)] pb-2.5">
+              <h2 className="font-display text-sm font-semibold text-[var(--color-text-primary)]">
+                {t("tenantAdmin.overview.shortcuts.sectionTitle")}
+              </h2>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {shortcuts.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    className="group flex items-center gap-3 rounded-lg border border-[var(--color-border-default)] bg-white px-3 py-2.5 transition-colors hover:border-brand-primary/40 hover:bg-[var(--color-surface-container-low)]/60"
+                  >
+                    <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-container-low)] text-[var(--color-text-secondary)] group-hover:text-brand-primary">
+                      <Icon className="size-4" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-semibold text-[var(--color-text-primary)] group-hover:text-brand-primary">
+                        {item.label}
+                      </p>
+                      <p className="truncate text-[11px] text-[var(--color-text-secondary)]">
+                        {item.sub}
+                      </p>
+                    </div>
+                    <ArrowRight className="size-3.5 shrink-0 text-slate-300 transition-colors group-hover:text-brand-primary" aria-hidden="true" />
+                  </Link>
+                );
+              })}
             </div>
           </div>
         </Card>
 
         {/* Subscription & Resource Quota Card (Col 5) */}
-        <Card className="flex flex-col justify-between rounded-2xl border border-[var(--color-border-default)] bg-white p-3.5 shadow-xs transition-all hover:shadow-md lg:col-span-5 overflow-hidden">
-          <div className="flex flex-col justify-between h-full">
+        <Card className="flex flex-col justify-between rounded-xl border border-[var(--color-border-default)] bg-white p-4 sm:p-5 lg:col-span-5">
+          <div className="flex h-full flex-col justify-between">
             <div>
               {/* Card Header */}
-              <div className="flex items-start justify-between gap-2 border-b border-[var(--color-border-default)] pb-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 text-white shadow-xs">
+              <div className="flex items-start justify-between gap-2 border-b border-[var(--color-border-default)] pb-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-container-low)] text-brand-primary">
                     <Zap className="size-4" aria-hidden="true" />
                   </span>
                   {subscription.isLoading ? (
@@ -552,7 +514,7 @@ export function HomePage() {
                   ) : sub ? (
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <h2 className="font-display text-sm font-bold text-[var(--color-text-primary)] truncate">
+                        <h2 className="truncate font-display text-sm font-semibold text-[var(--color-text-primary)]">
                           {formatPlanDisplayName(sub.planName, t)}
                         </h2>
                         <StatusPill
@@ -560,7 +522,7 @@ export function HomePage() {
                           label={formatSubscriptionStatusLabel(sub.subscriptionStatus, t)}
                         />
                       </div>
-                      <p className="mt-0.5 text-[11px] text-[var(--color-text-secondary)] truncate">
+                      <p className="mt-0.5 truncate text-[11px] text-[var(--color-text-secondary)]">
                         {sub.hasExplicitSubscription && sub.endsAt
                           ? t("tenantAdmin.overview.subscriptionCard.explicitShortSummary", {
                               days: sub.daysRemaining,
@@ -580,7 +542,7 @@ export function HomePage() {
 
                 <Link
                   to="/internal/admin/billing"
-                  className="inline-flex min-h-7 shrink-0 items-center gap-1 rounded-lg border border-[var(--color-border-default)] bg-white px-2 text-[11px] font-semibold text-brand-primary shadow-xs transition-colors hover:bg-[var(--color-primary-soft)] hover:border-brand-primary/30"
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg border border-[var(--color-border-default)] bg-white px-2.5 text-[11px] font-medium text-brand-primary transition-colors hover:border-brand-primary/30 hover:bg-[var(--color-primary-soft)]"
                 >
                   {t("tenantAdmin.overview.subscriptionCard.manageShort")}
                   <ArrowRight className="size-3" aria-hidden="true" />
@@ -589,10 +551,10 @@ export function HomePage() {
 
               {/* Pending Invoice Warning Banner */}
               {pendingInvoiceCount > 0 && (
-                <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-2.5 py-1 text-xs text-amber-900">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <CreditCard className="size-3 shrink-0 text-amber-600" />
-                    <span className="font-medium text-[10px] truncate">
+                <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-1.5 text-xs text-amber-900">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <CreditCard className="size-3.5 shrink-0 text-amber-600" />
+                    <span className="truncate text-[11px] font-medium">
                       {t("tenantAdmin.overview.subscriptionCard.pendingInvoicesBadge", {
                         count: pendingInvoiceCount,
                       })}
@@ -600,17 +562,17 @@ export function HomePage() {
                   </div>
                   <Link
                     to="/internal/admin/billing"
-                    className="shrink-0 rounded-md bg-amber-600 px-2 py-0.5 text-[10px] font-bold text-white shadow-xs hover:bg-amber-700 transition-colors"
+                    className="shrink-0 rounded-md bg-amber-600 px-2 py-0.5 text-[11px] font-medium text-white transition-colors hover:bg-amber-700"
                   >
-                    Thanh toán
+                    {t("tenantAdmin.overview.subscriptionCard.payNow")}
                   </Link>
                 </div>
               )}
             </div>
 
-            {/* 3 Quota Bars with Rich Visuals */}
+            {/* 3 Quota Bars */}
             {sub && (
-              <div className="mt-2 space-y-1.5 rounded-xl bg-slate-50/80 p-2 border border-slate-100">
+              <div className="mt-3 space-y-2.5 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-surface-container-low)]/60 p-3">
                 <QuotaMiniBar
                   label={t("tenantAdmin.overview.subscriptionCard.quotaJobsLabel")}
                   usedText={formatNumber(sub.usedJobs, undefined, locale)}

@@ -79,6 +79,10 @@ public class AiInterviewEvaluationService {
     private com.smarthire.tenant.knowledge.service.JobKnowledgeService jobKnowledgeService;
     @Autowired(required = false)
     private TenantAiLanguageService aiLanguageService;
+    @Autowired(required = false)
+    private com.smarthire.tenant.workflow.service.RecruitmentWorkflowService workflow;
+    @Autowired(required = false)
+    private com.smarthire.tenant.assessment.service.AssessmentGenerationService assessmentGeneration;
 
     @Autowired(required = false)
     public void setRagService(InterviewRagService ragService) {
@@ -127,8 +131,9 @@ public class AiInterviewEvaluationService {
         AiInterviewStatus phase = interview.getStatus();
         try {
             InterviewPolicies.requireCommunicationOnly(interview);
-            if (interview.getConfigSnapshotJson() == null) AiInterviewEligibility.require(interview.getApplication());
-            else AiInterviewEligibility.requireExisting(interview);
+            boolean requireCv = workflow == null || workflow.isEnabled(interview.getApplication().getJob(), RecruitmentStageCode.SCREENING);
+            if (interview.getConfigSnapshotJson() == null) AiInterviewEligibility.require(interview.getApplication(), requireCv);
+            else AiInterviewEligibility.requireExisting(interview, requireCv);
             if (opening) {
                 if (!AiInterviewEligibility.openRound(interview.getApplication().getStatus()))
                     throw new IllegalStateException("Application is no longer in the interview round");
@@ -719,15 +724,29 @@ public class AiInterviewEvaluationService {
         var application = interview.getApplication();
         ApplicationStatus previous = application.getStatus();
         boolean retry = !passed && InterviewPolicies.canRetry(interview, java.time.Instant.now());
-        boolean prerequisiteRoundsPassed = passed
-                && com.smarthire.tenant.interview.service.HumanInterviewGate.cvPassed(application)
-                && (rankingData == null
-                        || com.smarthire.tenant.interview.service.HumanInterviewGate.assessmentPassed(
-                                rankingData.submissions(application.getId())));
-        ApplicationStatus next = passed
-                ? (prerequisiteRoundsPassed ? ApplicationStatus.HUMAN_INTERVIEW : ApplicationStatus.INTERVIEW)
-                : retry ? ApplicationStatus.INTERVIEW
-                : ApplicationStatus.FAILED;
+        ApplicationStatus next;
+        if (!passed) {
+            next = retry ? ApplicationStatus.INTERVIEW : ApplicationStatus.FAILED;
+        } else if (workflow != null) {
+            var nextStageOpt = workflow.nextActiveAfter(application.getJob(), RecruitmentStageCode.INTERVIEW);
+            if (nextStageOpt.isPresent() && nextStageOpt.get() == RecruitmentStageCode.ASSESSMENT) {
+                next = workflow.areAllPrerequisitesMet(application, RecruitmentStageCode.ASSESSMENT)
+                        ? ApplicationStatus.ASSESSMENT
+                        : ApplicationStatus.INTERVIEW;
+            } else if (nextStageOpt.isPresent() && nextStageOpt.get() == RecruitmentStageCode.HUMAN_INTERVIEW) {
+                next = workflow.areAllPrerequisitesMet(application, RecruitmentStageCode.HUMAN_INTERVIEW)
+                        ? ApplicationStatus.HUMAN_INTERVIEW
+                        : ApplicationStatus.INTERVIEW;
+            } else {
+                next = ApplicationStatus.INTERVIEW;
+            }
+        } else {
+            boolean prerequisiteRoundsPassed = com.smarthire.tenant.interview.service.HumanInterviewGate.cvPassed(application)
+                    && (rankingData == null
+                            || com.smarthire.tenant.interview.service.HumanInterviewGate.assessmentPassed(
+                                    rankingData.submissions(application.getId())));
+            next = prerequisiteRoundsPassed ? ApplicationStatus.HUMAN_INTERVIEW : ApplicationStatus.INTERVIEW;
+        }
         var row = new ApplicationStatusHistory();
         row.setApplication(application); row.setFromStatus(previous.name()); row.setToStatus(next.name());
         row.setNote("AI Interview " + interview.getStatus() + ": " + score + "/100; passing score " + interview.getPassingScoreSnapshot());
@@ -740,18 +759,33 @@ public class AiInterviewEvaluationService {
                             || "Human Interview".equalsIgnoreCase(stage.getName()))
                     .findFirst()
                     .ifPresent(application::setStage);
+        } else if (next == ApplicationStatus.ASSESSMENT) {
+            stages.findByJob_IdOrderBySortOrderAsc(application.getJob().getId()).stream()
+                    .filter(stage -> "ASSESSMENT".equalsIgnoreCase(stage.getStageCode())
+                            || "Assessment".equalsIgnoreCase(stage.getName()))
+                    .findFirst()
+                    .ifPresent(application::setStage);
+            triggerAssessmentAfterCommit(application.getId());
         }
         activity.record(interview, "APPLICATION_STATUS_CHANGED", previous + " -> " + next + "; stage history saved");
         if (next == ApplicationStatus.HUMAN_INTERVIEW) {
             activity.record(interview, "HUMAN_INTERVIEW_UNLOCKED", "AI Interview passed; human interview round opened");
         }
+        String passedOutcomeText;
+        if (next == ApplicationStatus.HUMAN_INTERVIEW) {
+            passedOutcomeText = "Bạn đã vượt qua AI Interview. Vòng Phỏng vấn trực tiếp đã được mở.";
+        } else if (next == ApplicationStatus.ASSESSMENT) {
+            passedOutcomeText = "Bạn đã vượt qua AI Interview. Vòng Bài đánh giá kỹ thuật đã được mở.";
+        } else if (workflow != null && workflow.canExtendOffer(application)) {
+            passedOutcomeText = "Bạn đã vượt qua AI Interview. Nhà tuyển dụng sẽ xem xét và phản hồi kết quả tiếp theo.";
+        } else {
+            passedOutcomeText = "Bạn đã vượt qua AI Interview. Vui lòng hoàn thành các vòng còn lại để tiếp tục.";
+        }
         String body = "Kết quả AI Interview cho vị trí " + application.getJob().getTitle() + ": " + score + "/100. "
-                + (next == ApplicationStatus.HUMAN_INTERVIEW
-                        ? "Bạn đã vượt qua AI Interview. Vòng Phỏng vấn trực tiếp đã được mở."
-                        : passed
-                                ? "Bạn đã vượt qua AI Interview. Vui lòng hoàn thành các vòng còn lại để mở Phỏng vấn trực tiếp."
-                                : retry ? "Bạn chưa đạt ngưỡng " + interview.getPassingScoreSnapshot() + "/100. Bạn còn lượt làm lại trước hạn."
-                                : "Bạn chưa đạt ngưỡng " + interview.getPassingScoreSnapshot() + "/100. Hồ sơ kết thúc ở vòng AI Interview.");
+                + (passed
+                        ? passedOutcomeText
+                        : retry ? "Bạn chưa đạt ngưỡng " + interview.getPassingScoreSnapshot() + "/100. Bạn còn lượt làm lại trước hạn."
+                        : "Bạn chưa đạt ngưỡng " + interview.getPassingScoreSnapshot() + "/100. Hồ sơ kết thúc ở vòng AI Interview.");
         notify(interview, passed ? "AI_INTERVIEW_PASSED" : "AI_INTERVIEW_FAILED", "Kết quả AI Interview", body, true);
         if (staffNotifications != null) {
             staffNotifications.notifyJobStaff(application.getJob(), application, NotificationCategory.AI_INTERVIEW,
@@ -759,6 +793,21 @@ public class AiInterviewEvaluationService {
                     application.getCandidate().getFullName() + " đạt " + score + "/100 (" + (passed ? "Đạt" : "Chưa đạt")
                             + ", ngưỡng " + interview.getPassingScoreSnapshot() + ") — vị trí " + application.getJob().getTitle() + ".",
                     "/recruiter/jobs/" + application.getJob().getId() + "/ai-interviews");
+        }
+    }
+
+    private void triggerAssessmentAfterCommit(long applicationId) {
+        if (assessmentGeneration == null) return;
+        if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            try { assessmentGeneration.generateForApplication(applicationId); } catch (Exception ignored) {}
+                        }
+                    });
+        } else {
+            try { assessmentGeneration.generateForApplication(applicationId); } catch (Exception ignored) {}
         }
     }
 

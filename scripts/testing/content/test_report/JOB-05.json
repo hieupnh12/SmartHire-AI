@@ -1,0 +1,71 @@
+{
+  "feature_name": "Applicant Management",
+  "actor": "Recruiter",
+  "test_requirement": "Verify single application per (job, candidate) with tenant duplicate flag, job-scoped recruiter access, 24-month/180-day CV retention, single active application & withdrawal rules, candidate-only CV upload, WITHDRAWN filtering, single AI interview invite, and candidate-safe evaluation summary.",
+  "cases": {
+    "JOB-05-TC01": {
+      "rule": "1 application / (job, candidate). Flag duplicate khi ứng viên có >1 application trên tenant.",
+      "function": "Duplicate Detection",
+      "description": "Verify only 1 application per (job, candidate) and cross-job applications on same tenant set duplicate flag.",
+      "procedure": "1. Candidate applies twice to Job A.\n2. Candidate applies to Job B after closing Job A.",
+      "expected": "Same-job duplicate is blocked; second job in same tenant flags prior application history.",
+      "precondition": "Candidate and two jobs exist."
+    },
+    "JOB-05-TC02": {
+      "rule": "Recruiter chỉ job staff được truy cập.",
+      "function": "Job Assignment Scope",
+      "description": "Verify recruiters access applicants only for jobs they own or are assigned to.",
+      "procedure": "1. Recruiter B requests applicants of a job owned solely by Recruiter A.",
+      "expected": "HTTP 403/404; applicants are not disclosed.",
+      "precondition": "Two recruiters exist."
+    },
+    "JOB-05-TC03": {
+      "rule": "CV retain_until = 24 tháng; sau hạn 410 CV_EXPIRED. Từ 2026-10-12: khi đơn kết thúc, hạn lưu CV của đơn còn 180 ngày và job định kỳ xoá file sau hạn.",
+      "function": "CV Retention Expiry",
+      "description": "Verify expired CVs (>24m or >180d post-closure) return 410 CV_EXPIRED and scheduled cleanup purges files.",
+      "procedure": "1. Set cvs.retain_until in the past and request CV download.\n2. Run retention cleanup job.",
+      "expected": "API returns 410 CV_EXPIRED; cleanup job removes expired file bytes.",
+      "precondition": "Expired application CV exists."
+    },
+    "JOB-05-TC04": {
+      "rule": "Từ 2026-10-12: mỗi ứng viên chỉ một đơn đang xét; trượt CV → REJECTED (không nộp lại job đó); rút đơn được ở mọi giai đoạn còn đang xét, kể cả sau khi lọc CV (cập nhật 2026-10-16); restore chỉ bỏ lưu trữ. Chi tiết: [Candidate-Status.md](../Recruitment-Workflow/Candidate-Status.md#quy-tắc-ứng-tuyển-phía-ứng-viên-2026-10-12).",
+      "function": "Active Application & Withdraw",
+      "description": "Verify single active application per company, REJECTED non-reapply, anytime withdraw during active stages, and archive-only restore.",
+      "procedure": "1. Apply to Job B while active on Job A.\n2. Withdraw active application after CV screening.\n3. Re-apply to same job after withdraw vs after REJECTED.",
+      "expected": "Active second application is blocked; withdraw works from NEW..OFFER; withdrawn job allows re-apply while REJECTED blocks re-apply.",
+      "precondition": "Candidate and jobs exist."
+    },
+    "JOB-05-TC05": {
+      "rule": "Recruiter không POST /cvs.",
+      "function": "Staff CV Upload Block",
+      "description": "Verify recruiters cannot call POST /api/v1/cvs.",
+      "procedure": "1. Call POST /api/v1/cvs authenticated as Recruiter.",
+      "expected": "HTTP 403 CV_UPLOAD_CANDIDATE_ONLY.",
+      "precondition": "Recruiter is authenticated."
+    },
+    "JOB-05-TC06": {
+      "rule": "Recruiter không tạo ứng viên thủ công trên UI. List quản lý ứng viên không hiện WITHDRAWN.",
+      "function": "Applicant List Hygiene",
+      "description": "Verify recruiters cannot manually create candidates and default applicant list omits WITHDRAWN.",
+      "procedure": "1. Inspect applicant endpoints and call GET /api/v1/applications without includeWithdrawn.",
+      "expected": "No manual candidate creation endpoint exists; WITHDRAWN applications are excluded by default.",
+      "precondition": "Withdrawn application exists."
+    },
+    "JOB-05-TC07": {
+      "rule": "CV screening đạt → gửi một lần email mời phỏng vấn AI; không gửi lại nếu ai_interview_invited_at đã có.",
+      "function": "Single AI Invite Email",
+      "description": "Verify CV screening pass sends AI interview invitation email once and does not resend when ai_interview_invited_at is set.",
+      "procedure": "1. Pass CV screening to set ai_interview_invited_at.\n2. Re-trigger screening settlement.",
+      "expected": "Only one AI interview invitation email is queued/sent.",
+      "precondition": "Application passes CV screening."
+    },
+    "JOB-05-TC08": {
+      "rule": "Đánh giá cho candidate chỉ ở mức tóm tắt: không trả trọng số nội bộ, không trả chi tiết từng câu. Chi tiết từng câu phỏng vấn AI chỉ xem ở /interviews/:id và tuân theo cấu hình \"xem lại sau phỏng vấn\" của job. Chỉ chủ đơn (candidate) gọi được; người khác nhận 404 APPLICATION_NOT_FOUND.",
+      "function": "Candidate Evaluation Summary",
+      "description": "Verify candidate evaluation summary hides internal weights/question details and returns 404 APPLICATION_NOT_FOUND to other candidates.",
+      "procedure": "1. Candidate A fetches own application evaluation.\n2. Candidate B fetches Candidate A's evaluation.",
+      "expected": "Candidate A sees summary without internal weights; Candidate B receives 404 APPLICATION_NOT_FOUND.",
+      "precondition": "Two candidates exist."
+    }
+  }
+}

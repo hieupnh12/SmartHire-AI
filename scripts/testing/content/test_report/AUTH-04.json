@@ -1,0 +1,95 @@
+{
+  "feature_name": "Role-Based Access Control (RBAC)",
+  "actor": "Tenant Admin",
+  "test_requirement": "Verify system vs custom role lifecycle, post-login workspace routing, recruiter feature-matrix permissions, fixed 11-feature catalog, and staff role reassignment.",
+  "cases": {
+    "AUTH-04-TC01": {
+      "rule": "Role hệ thống (không bao giờ xóa): TENANT_ADMIN, ADMIN, HR, RECRUITER, CANDIDATE. Chỉ xóa được role custom khi chưa gán cho nhân viên / lời mời PENDING.",
+      "function": "System Roles",
+      "description": "Verify 5 system roles cannot be deleted and custom roles can only be deleted when unassigned.",
+      "procedure": "1. Attempt to delete TENANT_ADMIN/ADMIN/HR/RECRUITER/CANDIDATE.\n2. Attempt to delete a custom role assigned to a user or PENDING invitation.\n3. Unassign and delete custom role.",
+      "expected": "System roles and assigned custom roles are protected (HTTP 409/400); unassigned custom role deletes cleanly.",
+      "precondition": "Tenant Admin is authenticated."
+    },
+    "AUTH-04-TC02": {
+      "rule": "Role custom luôn thuộc workspace RECRUITER. Tên tự đặt; code sinh từ tên (uppercase, unique).",
+      "function": "Custom Role Creation",
+      "description": "Verify custom roles belong to RECRUITER workspace with unique uppercase generated codes.",
+      "procedure": "1. Create a custom role named 'Tech Sourcer'.\n2. Attempt to create another role resolving to the same code.",
+      "expected": "Step 1 generates unique uppercase code under RECRUITER workspace.\nStep 2 rejects duplicate with HTTP 409.",
+      "precondition": "Tenant Admin is authenticated."
+    },
+    "AUTH-04-TC03": {
+      "rule": "Sau login: workspace ADMIN → /internal/admin; RECRUITER → tính năng đầu tiên còn quyền trong /recruiter; CANDIDATE → /workspace.",
+      "function": "Post-Login Routing",
+      "description": "Verify users redirect by workspace: ADMIN->/internal/admin, RECRUITER->first permitted feature, CANDIDATE->/workspace.",
+      "procedure": "1. Log in as ADMIN, restricted RECRUITER (first enabled feature e.g. INTERVIEWS), and CANDIDATE.",
+      "expected": "Each user lands on their respective workspace route.",
+      "precondition": "Users with all three workspace types exist."
+    },
+    "AUTH-04-TC04": {
+      "rule": "Chỉ role workspace RECRUITER bị cắt tính năng. Không cấu hình TENANT_ADMIN / ADMIN / CANDIDATE.",
+      "function": "Feature Filtering Scope",
+      "description": "Verify feature trimming applies only to RECRUITER workspace roles, never TENANT_ADMIN/ADMIN/CANDIDATE.",
+      "procedure": "1. Attempt to disable features on TENANT_ADMIN, ADMIN, or CANDIDATE via role permissions API.",
+      "expected": "Request is rejected or ignored; system admin and candidate permissions remain intact.",
+      "precondition": "Tenant Admin is authenticated."
+    },
+    "AUTH-04-TC05": {
+      "rule": "Chỉ TENANT_ADMIN và ADMIN được CRUD vai trò.",
+      "function": "RBAC Management Access",
+      "description": "Verify only TENANT_ADMIN and ADMIN can CRUD roles.",
+      "procedure": "1. Call role CRUD endpoints as HR, RECRUITER, and CANDIDATE.",
+      "expected": "All non-admin calls return HTTP 403 FORBIDDEN.",
+      "precondition": "Staff and Candidate accounts exist."
+    },
+    "AUTH-04-TC06": {
+      "rule": "Catalog tính năng cố định trong code: / DASHBOARD, JOBS, APPLICANTS, CV_SCREENING, RANKING, PIPELINE, ANALYTICS, ASSESSMENTS, INTERVIEWS, SCHEDULES, NOTIFICATIONS.",
+      "function": "Feature Catalog",
+      "description": "Verify role permissions expose the fixed 11-module catalog.",
+      "procedure": "1. Fetch role feature catalog via RBAC endpoint.",
+      "expected": "Catalog contains exactly DASHBOARD, JOBS, APPLICANTS, CV_SCREENING, RANKING, PIPELINE, ANALYTICS, ASSESSMENTS, INTERVIEWS, SCHEDULES, NOTIFICATIONS.",
+      "precondition": "Tenant Admin is authenticated."
+    },
+    "AUTH-04-TC07": {
+      "rule": "Tenant mới: seed 5 role hệ thống; HR / RECRUITER mặc định bật hết 11 tính năng.",
+      "function": "Tenant Seeding",
+      "description": "Verify newly provisioned tenants seed all 5 system roles with HR/RECRUITER granted all 11 features.",
+      "procedure": "1. Provision a new tenant and inspect roles & role_permissions.",
+      "expected": "5 system roles exist; HR and RECRUITER have all 11 features enabled by default.",
+      "precondition": "New tenant is provisioned."
+    },
+    "AUTH-04-TC08": {
+      "rule": "JWT chứa role (code). Permission đọc từ DB mỗi lần login//me/API. Staff custom được thêm authority ROLE_STAFF.",
+      "function": "Authority Resolution",
+      "description": "Verify permissions are loaded from DB per request and custom staff roles receive ROLE_STAFF authority.",
+      "procedure": "1. Disable a feature on a custom role while user holds an active JWT.\n2. Call the disabled feature API.",
+      "expected": "Backend checks DB permissions and rejects access with HTTP 403 immediately.",
+      "precondition": "Custom role user is logged in."
+    },
+    "AUTH-04-TC09": {
+      "rule": "Đổi vai trò nhân viên đã có: PUT /api/v1/tenant/users/{id}/role. Không gắn role cho tài khoản CANDIDATE. Nhân viên cần đăng nhập lại vì JWT còn role cũ.",
+      "function": "Role Reassignment",
+      "description": "Verify PUT /api/v1/tenant/users/{id}/role updates staff roles and rejects CANDIDATE accounts.",
+      "procedure": "1. Change a staff member's role via PUT /api/v1/tenant/users/{id}/role.\n2. Attempt the same call for a CANDIDATE user ID.",
+      "expected": "Step 1 succeeds (user refreshes session for new JWT role).\nStep 2 returns HTTP 400/409.",
+      "precondition": "Tenant Admin, Staff, and Candidate exist."
+    },
+    "AUTH-04-TC10": {
+      "rule": "Bảng quản lý nhân viên không liệt kê tài khoản CANDIDATE.",
+      "function": "Staff Directory Isolation",
+      "description": "Verify GET /api/v1/tenant/users excludes CANDIDATE accounts.",
+      "procedure": "1. Create candidates and staff in Tenant A.\n2. Call GET /api/v1/tenant/users.",
+      "expected": "Only internal staff accounts are returned; CANDIDATE accounts are excluded.",
+      "precondition": "Tenant A has both staff and candidate users."
+    },
+    "AUTH-04-TC11": {
+      "rule": "Chưa phân quyền theo chức năng (nút/hành động) trong từng tính năng.",
+      "function": "Module-Level Scope",
+      "description": "Verify RBAC operates at feature-module granularity rather than per-button action permissions.",
+      "procedure": "1. Grant a custom role access to JOBS and call job actions within that module.",
+      "expected": "Access is governed uniformly by module permission without sub-button blocks.",
+      "precondition": "Custom role has JOBS module enabled."
+    }
+  }
+}

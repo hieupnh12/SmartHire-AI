@@ -10,6 +10,7 @@ import com.smarthire.tenant.applicant.dto.ApplicantModels.GateScoreView;
 import com.smarthire.tenant.applicant.dto.ApplicantModels.ScreeningRoundsView;
 import com.smarthire.tenant.applicant.dto.ApplicantModels.HistoryView;
 import com.smarthire.tenant.applicant.service.ApplicantService;
+import com.smarthire.tenant.job.dto.JobModels.WorkflowStepView;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.stereotype.Component;
@@ -18,6 +19,10 @@ import org.springframework.stereotype.Component;
 public class ApplicantMapper {
 
     public ApplicationSummary summary(Application application, boolean duplicate) {
+        return summary(application, duplicate, List.of());
+    }
+
+    public ApplicationSummary summary(Application application, boolean duplicate, List<WorkflowStepView> workflowSteps) {
         var job = application.getJob();
         var candidate = application.getCandidate();
         var assignee = application.getAssignee();
@@ -41,7 +46,8 @@ public class ApplicantMapper {
                 job.getDepartment(),
                 job.getWorkMode(),
                 job.getEmploymentType(),
-                ApplicantService.withdrawable(application));
+                ApplicantService.withdrawable(application),
+                workflowSteps == null ? List.of() : workflowSteps);
     }
 
     public ApplicationDetail detail(
@@ -51,6 +57,18 @@ public class ApplicantMapper {
             List<ApplicationStatusHistory> history,
             GateScoreView gateScore,
             ScreeningRoundsView rounds) {
+        return detail(application, candidateApplicationCount, cvs, history, gateScore, rounds, List.of(), false);
+    }
+
+    public ApplicationDetail detail(
+            Application application,
+            long candidateApplicationCount,
+            List<Cv> cvs,
+            List<ApplicationStatusHistory> history,
+            GateScoreView gateScore,
+            ScreeningRoundsView rounds,
+            List<WorkflowStepView> workflowSteps,
+            boolean canOffer) {
         var job = application.getJob();
         var candidate = application.getCandidate();
         var assignee = application.getAssignee();
@@ -86,7 +104,9 @@ public class ApplicantMapper {
                 application.getCvScreeningStatus() == null ? null : application.getCvScreeningStatus().name(),
                 job.getScreeningMode() == null ? null : job.getScreeningMode().name(),
                 application.getWithdrawReason(),
-                ApplicantService.withdrawable(application));
+                ApplicantService.withdrawable(application),
+                workflowSteps == null ? List.of() : workflowSteps,
+                canOffer);
     }
 
     public CvRef cv(Cv cv) {

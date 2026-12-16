@@ -49,6 +49,8 @@ public class InterviewService {
     private final FileStorageService storage;
     @Autowired(required = false)
     private RedisService roomRedis;
+    @Autowired(required = false)
+    private com.smarthire.tenant.workflow.service.RecruitmentWorkflowService workflow;
     private final java.util.concurrent.ConcurrentHashMap<String, RoomPeerView> localRoomPeers = new java.util.concurrent.ConcurrentHashMap<>();
 
     public InterviewService(
@@ -341,7 +343,7 @@ public class InterviewService {
 
     private void markHumanInterviewStage(Application a) {
         if (applicants == null) return;
-        if (a.getStatus() == ApplicationStatus.ASSESSMENT || a.getStatus() == ApplicationStatus.INTERVIEW) {
+        if (a.getStatus() != ApplicationStatus.HUMAN_INTERVIEW && a.getStatus() != ApplicationStatus.OFFER) {
             applicants.changeStatus(a.getId(), ApplicationStatus.HUMAN_INTERVIEW.name(), "Đã lên lịch phỏng vấn trực tiếp");
         }
     }
@@ -527,6 +529,10 @@ public class InterviewService {
     }
 
     private void requireEligibleForHumanInterview(Application a) {
+        if (workflow != null) {
+            workflow.requirePrerequisites(a, RecruitmentStageCode.HUMAN_INTERVIEW);
+            return;
+        }
         if (!HumanInterviewGate.cvPassed(a)) {
             throw new BusinessException(
                     "Ứng viên phải vượt qua sàng lọc CV trước khi lên lịch phỏng vấn trực tiếp",

@@ -1,0 +1,63 @@
+{
+  "feature_name": "Hiring Decision Management",
+  "actor": "Recruiter",
+  "test_requirement": "Verify primary-recruiter/admin decision RBAC, HIRE stage gate, mandatory REJECT/HOLD reason, terminal-application lock, candidate-only offer response, and separate audit storage.",
+  "cases": {
+    "WF-03-TC01": {
+      "rule": "Chỉ người phụ trách Job (OWNER/PRIMARY_RECRUITER) hoặc Company Admin được ra quyết định (CvAccess.requirePrimaryRecruiter); recruiter chỉ được xem Job vẫn đọc được lịch sử quyết định.",
+      "function": "Decision Authority",
+      "description": "Verify only job OWNER/PRIMARY_RECRUITER or Admin can record hiring decisions while read-only recruiters view history.",
+      "procedure": "1. Record decision as view-only secondary recruiter.\n2. Record decision as PRIMARY_RECRUITER and read history as secondary.",
+      "expected": "Secondary write returns HTTP 403; PRIMARY_RECRUITER write and secondary history read succeed.",
+      "precondition": "Primary and secondary recruiters exist."
+    },
+    "WF-03-TC02": {
+      "rule": "HIRE chỉ hợp lệ từ HUMAN_INTERVIEW hoặc OFFER → ngược lại 409 DECISION_NOT_ALLOWED.",
+      "function": "HIRE Stage Gate",
+      "description": "Verify HIRE decision is valid only from HUMAN_INTERVIEW or OFFER (409 DECISION_NOT_ALLOWED otherwise).",
+      "procedure": "1. Submit HIRE on an application in SCREENING or ASSESSMENT.\n2. Submit HIRE from HUMAN_INTERVIEW/OFFER.",
+      "expected": "Step 1: HTTP 409 DECISION_NOT_ALLOWED.\nStep 2: HTTP 200.",
+      "precondition": "Applications in ASSESSMENT and OFFER exist."
+    },
+    "WF-03-TC03": {
+      "rule": "REJECT và HOLD bắt buộc lý do → 400 DECISION_REASON_REQUIRED.",
+      "function": "Mandatory Reject/Hold Reason",
+      "description": "Verify REJECT and HOLD decisions require non-blank reason (400 DECISION_REASON_REQUIRED).",
+      "procedure": "1. Submit REJECT and HOLD with blank reason.",
+      "expected": "HTTP 400, code DECISION_REASON_REQUIRED.",
+      "precondition": "Eligible application exists."
+    },
+    "WF-03-TC04": {
+      "rule": "Hồ sơ đã HIRED/REJECTED/FAILED/WITHDRAWN hoặc đã lưu trữ không nhận quyết định mới → 409 APPLICATION_CLOSED.",
+      "function": "Terminal Application Lock",
+      "description": "Verify HIRED/REJECTED/FAILED/WITHDRAWN/archived applications reject new decisions (409 APPLICATION_CLOSED).",
+      "procedure": "1. Submit a hiring decision on a REJECTED or archived application.",
+      "expected": "HTTP 409, code APPLICATION_CLOSED.",
+      "precondition": "Closed application exists."
+    },
+    "WF-03-TC05": {
+      "rule": "Chỉ chính ứng viên phản hồi offer, và chỉ khi trạng thái OFFER → ngược lại 409 APPLICATION_NO_OFFER.",
+      "function": "Candidate Offer Response",
+      "description": "Verify only the owning candidate can accept/decline an offer when status is OFFER (409 APPLICATION_NO_OFFER otherwise).",
+      "procedure": "1. Respond to offer while status is HUMAN_INTERVIEW, or as another candidate.\n2. Respond while status is OFFER.",
+      "expected": "Invalid calls return 409 APPLICATION_NO_OFFER / 404; valid owner response succeeds.",
+      "precondition": "Candidate and offer exist."
+    },
+    "WF-03-TC06": {
+      "rule": "Quyết định của ứng viên không ghi vào hiring_decisions (cột decided_by là user nội bộ); nó nằm trong application_status_history.",
+      "function": "Offer Audit History",
+      "description": "Verify candidate offer response records in application_status_history without writing internal hiring_decisions.",
+      "procedure": "1. Candidate accepts/declines offer.\n2. Inspect hiring_decisions and application_status_history.",
+      "expected": "application_status_history records response while hiring_decisions stays reserved for internal staff decisions.",
+      "precondition": "Application in OFFER exists."
+    },
+    "WF-03-TC07": {
+      "rule": "Thời gian chờ sau khi bị loại: không áp dụng (đã chốt bỏ).",
+      "function": "No Cooldown Period",
+      "description": "Verify no mandatory cooldown period blocks applying to a different open job after rejection.",
+      "procedure": "1. Reject Candidate A on Job 1, then immediately apply Candidate A to Job 2.",
+      "expected": "Application to Job 2 succeeds immediately with no cooldown error.",
+      "precondition": "Rejected application on Job 1 and open Job 2 exist."
+    }
+  }
+}

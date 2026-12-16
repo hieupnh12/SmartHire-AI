@@ -5,15 +5,16 @@ import {
   ArrowLeft,
   CheckCircle2,
   CircleDashed,
+  FileSpreadsheet,
   FileText,
   GitBranch,
   ListChecks,
   LoaderCircle,
   RefreshCw,
-  Sparkles,
   Trash2,
   XCircle,
 } from "lucide-react";
+import { applicantApi } from "@/api/tenant/applicantApi";
 import { cvApi } from "@/api/tenant/cvApi";
 import { jobApi } from "@/api/tenant/jobApi";
 import { useLocale, useT, type Locale, type TranslateFn } from "@/i18n";
@@ -100,6 +101,14 @@ export function CvDetailPage() {
     refetchInterval: 5_000,
   });
 
+  const applicationIdForCv = detail.data?.data?.applicationId ?? null;
+  const appQuery = useQuery({
+    queryKey: queryKeys.applicants.detail(applicationIdForCv ?? 0),
+    queryFn: () => applicantApi.get(applicationIdForCv!),
+    enabled: applicationIdForCv !== null,
+    refetchInterval: 5_000,
+  });
+
   const jobQuery = useQuery({
     queryKey: ["jobs", "detail", String(jobId ?? "")],
     queryFn: () => jobApi.get(String(jobId!)),
@@ -149,7 +158,7 @@ export function CvDetailPage() {
       <section className="mx-auto flex w-full max-w-[1440px] flex-col gap-4" role="status" aria-busy="true">
         <Skeleton className="h-5 w-72 rounded-md" />
         <SkeletonCard className="h-24" />
-        <div className="grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
+        <div className="grid gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
           <SkeletonCard className="h-64" />
           <SkeletonCard className="h-96" />
         </div>
@@ -179,7 +188,12 @@ export function CvDetailPage() {
   const match = cv.match;
   const breakdown = match?.breakdown;
   const hasMatch = match != null;
-  const passed = breakdown?.passed === true;
+  const cvDecision = appQuery.data?.data?.cvScreeningStatus;
+  const passed = cvDecision === "PASSED"
+    ? true
+    : cvDecision === "FAILED"
+      ? false
+      : breakdown?.passed === true;
   const threshold = breakdown?.passThreshold;
   const canAnalyze = cv.status === "UPLOADED" || cv.status === "FAILED" || cv.status === "ANALYZED";
   const analyzed = cv.status === "ANALYZED";
@@ -193,7 +207,7 @@ export function CvDetailPage() {
     id: SectionTab;
     label: string;
     badge: string;
-    icon: typeof Sparkles;
+    icon: typeof FileSpreadsheet;
   }> = [
     {
       id: "overview",
@@ -201,7 +215,7 @@ export function CvDetailPage() {
       badge: hasMatch
         ? t("recruiter.screening.common.pointsShort", { score: formatScreeningScore(match.score, locale) })
         : t("recruiter.screening.cvDetail.tabs.unscoredBadge"),
-      icon: Sparkles,
+      icon: FileSpreadsheet,
     },
     {
       id: "skills",
@@ -233,24 +247,9 @@ export function CvDetailPage() {
 
   return (
     <section className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 pb-10 text-[var(--color-on-surface)]">
-      {/* 1. Breadcrumb Trail */}
-      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 px-1 text-xs sm:text-sm">
-        <Sparkles className="size-4 shrink-0 text-[var(--color-primary)]" aria-hidden="true" />
-        <Link
-          to={listUrl}
-          className="font-medium text-slate-600 transition-colors hover:text-[var(--color-primary)]"
-        >
-          {t("recruiter.screening.cvDetail.breadcrumbPrefix", { jobTitle })}
-        </Link>
-        <span className="text-slate-400" aria-hidden="true">/</span>
-        <span className="truncate font-semibold text-slate-900">
-          {cv.candidateName}
-        </span>
-      </nav>
-
-      {/* 2. Top Candidate Header Card */}
-      <header className="flex flex-col gap-4 rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] px-5 py-4 shadow-2xs lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex min-w-0 items-center gap-3.5">
+      {/* 1. Top Candidate Header Card */}
+      <header className="flex flex-col gap-4 rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex min-w-0 items-center gap-4">
           <Link
             to={listUrl}
             aria-label={t("recruiter.screening.cvDetail.backToList")}
@@ -261,13 +260,19 @@ export function CvDetailPage() {
           </Link>
 
           <div className="min-w-0 space-y-1">
+            <Link
+              to={listUrl}
+              className="block truncate text-xs font-medium text-slate-500 transition-colors hover:text-[var(--color-primary)]"
+            >
+              {t("recruiter.screening.cvDetail.breadcrumbPrefix", { jobTitle })}
+            </Link>
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="truncate text-base font-bold text-slate-900 sm:text-lg">{cv.candidateName}</h1>
+              <h1 className="truncate text-base font-semibold text-slate-900 sm:text-lg">{cv.candidateName}</h1>
               <CvStatusBadge status={cv.status} />
-              {hasMatch && (
+              {(hasMatch || cvDecision === "PASSED" || cvDecision === "FAILED") && (
                 <span
                   className={cn(
-                    "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold",
+                    "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium",
                     passed ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700",
                   )}
                 >
@@ -276,7 +281,7 @@ export function CvDetailPage() {
                 </span>
               )}
             </div>
-            <p className="truncate text-xs text-slate-500 sm:text-[13px]">
+            <p className="truncate text-xs text-slate-500">
               {cv.originalFilename} · {t("recruiter.screening.cvDetail.submittedAt", { date: formatCvDate(cv.createdAt, locale) })}
               {cv.extractionModel ? ` · ${cv.extractionModel}` : ""}
             </p>
@@ -286,11 +291,11 @@ export function CvDetailPage() {
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-100 pt-3 lg:border-t-0 lg:pt-0">
           {/* Score highlight */}
           <div className="lg:border-l lg:border-slate-200 lg:pl-5">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            <p className="text-xs font-medium text-slate-500">
               {t("recruiter.screening.breakdown.scoreCardTitle")}
             </p>
             <p className="mt-0.5 flex items-baseline gap-1.5 tabular-nums">
-              <span className={cn("text-2xl font-bold", hasMatch ? (passed ? "text-emerald-600" : "text-[var(--color-primary)]") : "text-slate-400")}>
+              <span className={cn("text-2xl font-semibold", hasMatch ? (passed ? "text-emerald-600" : "text-[var(--color-primary)]") : "text-slate-400")}>
                 {hasMatch ? formatScreeningScore(match.score, locale) : "—"}
               </span>
               <span className="text-xs text-slate-400">/ 100</span>
@@ -331,10 +336,6 @@ export function CvDetailPage() {
                 ? t("recruiter.screening.cvDetail.deletingBtn")
                 : t("recruiter.screening.cvDetail.deleteBtn")}
             </button>
-            <Link to={listUrl} className={button}>
-              <ArrowLeft className="size-4" aria-hidden="true" />
-              {t("recruiter.screening.common.back")}
-            </Link>
           </div>
         </div>
       </header>
@@ -347,13 +348,13 @@ export function CvDetailPage() {
       )}
 
       {/* 3. Main 2-Column Workspace (Left Section Nav + Right Content Panel) */}
-      <div className="grid items-start gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
+      <div className="grid items-start gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
         {/* Left Sidebar */}
-        <aside className={cn("rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] p-3 shadow-2xs", stickyDetailSidebar)}>
-          <p className="px-2.5 pb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+        <aside className={cn("rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] p-4", stickyDetailSidebar)}>
+          <p className="px-3 pb-2 text-xs font-medium text-slate-500">
             {t("recruiter.screening.cvDetail.sidebarHeading")}
           </p>
-          <nav className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-1" aria-label={t("recruiter.screening.cvDetail.sidebarNavAria")}>
+          <nav className="grid gap-1 sm:grid-cols-2 lg:grid-cols-1" aria-label={t("recruiter.screening.cvDetail.sidebarNavAria")}>
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = activeSection === item.id;
@@ -364,25 +365,29 @@ export function CvDetailPage() {
                   onClick={() => setActiveSection(item.id)}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-sm transition-all",
+                    "relative flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-sm transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.98]",
                     active
-                      ? "border-[var(--color-primary)]/30 bg-[var(--color-primary-subtle)] font-semibold text-[var(--color-primary-hover)] shadow-2xs"
-                      : "border-transparent text-slate-600 hover:border-slate-200/80 hover:bg-slate-50 hover:text-slate-900",
+                      ? "border-[var(--color-primary)]/25 bg-[var(--color-primary-subtle)] font-medium text-[var(--color-primary-hover)]"
+                      : "border-transparent text-slate-600 hover:bg-slate-50 hover:text-slate-900",
                   )}
                 >
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-[var(--color-primary)] animate-nav-panel-left"
+                    />
+                  )}
                   <span className="flex min-w-0 items-center gap-2.5">
                     <Icon
-                      className={cn("size-4 shrink-0", active ? "text-[var(--color-primary)]" : "text-slate-400")}
+                      className={cn("size-4 shrink-0", active ? "text-[var(--color-primary)] animate-nav-icon-pop" : "text-slate-400")}
                       aria-hidden="true"
                     />
                     <span className="truncate">{item.label}</span>
                   </span>
                   <span
                     className={cn(
-                      "shrink-0 rounded-md border px-2 py-0.5 text-[11px] font-semibold tabular-nums",
-                      active
-                        ? "border-[var(--color-primary)]/20 bg-white text-[var(--color-primary-hover)]"
-                        : "border-slate-200/80 bg-slate-50 text-slate-600",
+                      "shrink-0 text-xs tabular-nums",
+                      active ? "font-medium text-[var(--color-primary-hover)]" : "text-slate-500",
                     )}
                   >
                     {item.badge}
@@ -394,56 +399,33 @@ export function CvDetailPage() {
         </aside>
 
         {/* Right Detail Panel */}
-        <div className="min-w-0 space-y-5">
+        <div key={activeSection} className="min-w-0 space-y-5 animate-nav-panel-right">
           {activeSection === "overview" && (
             <>
               {hasMatch ? (
                 <div className="space-y-5">
                   {/* Summary Header Card */}
-                  <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] p-5 shadow-2xs">
-                    <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="flex items-start gap-3">
-                        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--color-primary-subtle)] text-[var(--color-primary)]">
-                          <Sparkles className="size-5" aria-hidden="true" />
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h2 className="text-base font-bold text-slate-900">
-                              {t("recruiter.screening.cvDetail.overview.cardTitle", { id: cv.id })}
-                            </h2>
-                            <span
-                              className={cn(
-                                "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold",
-                                passed ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700",
-                              )}
-                            >
-                              <span className={cn("size-1.5 rounded-full", passed ? "bg-emerald-600" : "bg-rose-600")} aria-hidden="true" />
-                              {passed
-                                ? t("recruiter.screening.cvDetail.overview.passed")
-                                : t("recruiter.screening.cvDetail.overview.failed")}
+                  <div className="rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-surface-card)] p-5">
+                    <div className="flex items-start gap-3">
+                      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--color-surface-container-low)] text-slate-600">
+                        <FileSpreadsheet className="size-5" aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h2 className="text-base font-semibold text-slate-900">
+                            {t("recruiter.screening.cvDetail.overview.cardTitle", { id: cv.id })}
+                          </h2>
+                          {modelLabel && (
+                            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+                              {modelLabel}
                             </span>
-                            {modelLabel && (
-                              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
-                                {modelLabel}
-                              </span>
-                            )}
-                          </div>
-                          <p className="mt-1 text-xs text-slate-500">
-                            {t("recruiter.screening.cvDetail.overview.extractedWith", {
-                              jobTitle,
-                              model: cv.extractionModel ?? t("recruiter.screening.cvDetail.overview.defaultModel"),
-                            })}
-                          </p>
+                          )}
                         </div>
-                      </div>
-
-                      <div className="shrink-0 rounded-xl border border-[var(--color-border-default)] bg-[var(--color-surface-alt)] px-4 py-2.5 text-right">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                          {t("recruiter.screening.cvDetail.overview.screeningScoreLabel")}
-                        </p>
-                        <p className={cn("mt-0.5 text-2xl font-bold tabular-nums", passed ? "text-emerald-600" : "text-[var(--color-primary)]")}>
-                          {formatScreeningScore(match.score, locale)}
-                          <span className="text-xs font-normal text-slate-400"> /100</span>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {t("recruiter.screening.cvDetail.overview.extractedWith", {
+                            jobTitle,
+                            model: cv.extractionModel ?? t("recruiter.screening.cvDetail.overview.defaultModel"),
+                          })}
                         </p>
                       </div>
                     </div>
@@ -602,17 +584,17 @@ function KpiBox({
   tone?: "pass" | "fail";
 }) {
   return (
-    <div className="rounded-xl border border-slate-200/80 bg-[var(--color-surface-alt)] px-3.5 py-3">
+    <div className="rounded-xl border border-slate-200/80 bg-[var(--color-surface-alt)] px-4 py-3">
       <p className="text-xs text-slate-500">{label}</p>
       <p
         className={cn(
-          "mt-1 text-sm font-bold tabular-nums",
+          "mt-1 text-sm font-semibold tabular-nums",
           tone === "pass" ? "text-emerald-600" : tone === "fail" ? "text-rose-600" : "text-slate-900",
         )}
       >
         {value}
       </p>
-      {hint && <p className="mt-0.5 text-[11px] text-slate-500">{hint}</p>}
+      {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
     </div>
   );
 }

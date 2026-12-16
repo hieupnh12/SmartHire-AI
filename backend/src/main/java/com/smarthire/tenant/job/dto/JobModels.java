@@ -59,6 +59,23 @@ public final class JobModels {
     public record StageView(
             long id, String stageCode, String name, int sortOrder, boolean terminal, boolean active) {}
 
+    public record WorkflowStepView(
+            String stageCode, String status, String name, int sortOrder, boolean terminal) {}
+
+    public record PublishReadinessItem(
+            String code,
+            String stageCode,
+            String severity,
+            boolean ready,
+            String message,
+            String actionPath) {}
+
+    public record PublishReadiness(
+            boolean readyToPublish,
+            boolean hasBlockers,
+            boolean hasWarnings,
+            List<PublishReadinessItem> items) {}
+
     public record StagesRequest(@NotEmpty @Valid List<StageItem> stages) {}
 
     public record JobListItem(
@@ -117,7 +134,9 @@ public final class JobModels {
             /** Role of the currently authenticated user on this job; null for admins (always full access). */
             String currentUserRole,
             boolean canEdit,
-            boolean canManagePermissions) {}
+            boolean canManagePermissions,
+            String workflowLockReason,
+            PublishReadiness publishReadiness) {}
 
     public record PublicJob(
             long id,

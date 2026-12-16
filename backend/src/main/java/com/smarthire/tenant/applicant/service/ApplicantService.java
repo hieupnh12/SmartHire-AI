@@ -4,6 +4,7 @@ import com.smarthire.common.exception.BusinessException;
 import com.smarthire.domain.enums.ApplicationStatus;
 import com.smarthire.domain.enums.CvScreeningStatus;
 import com.smarthire.domain.enums.CvStatus;
+import com.smarthire.domain.enums.RecruitmentStageCode;
 import com.smarthire.domain.enums.ScreeningMode;
 import com.smarthire.domain.enums.UserRole;
 import com.smarthire.domain.enums.UserStatus;
@@ -44,6 +45,7 @@ import com.smarthire.tenant.cv.service.CvAccess;
 import com.smarthire.tenant.cv.service.CvApplicationCopyService;
 import com.smarthire.tenant.job.mapper.JobMapper;
 import com.smarthire.tenant.job.screening.GateScreeningService;
+import com.smarthire.tenant.workflow.service.RecruitmentWorkflowService;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -185,6 +187,19 @@ public class ApplicantService {
         this.assessmentGeneration = assessmentGeneration;
     }
 
+    private RecruitmentWorkflowService workflow;
+
+    @Autowired(required = false)
+    public void setWorkflow(RecruitmentWorkflowService workflow) {
+        this.workflow = workflow;
+    }
+
+    private RecruitmentWorkflowService wf() {
+        return workflow != null
+                ? workflow
+                : new RecruitmentWorkflowService(stages, jobTests, assessmentSubmissions, aiInterviews);
+    }
+
     private void notifyStaff(Application application, String type, String title, String body) {
         if (staffNotifications == null) return;
         Job job = application.getJob();
@@ -208,6 +223,7 @@ public class ApplicantService {
             throw new BusinessException("Job is not open for applications", HttpStatus.BAD_REQUEST,
                     "JOB_NOT_PUBLISHED");
         }
+        requireHeadcountAvailable(job);
         Candidate actor = lockCandidate(access.candidateActor());
         var existing = applications.findByJob_IdAndCandidate_Id(jobId, actor.getId());
         if (existing.isPresent()) {
@@ -224,7 +240,7 @@ public class ApplicantService {
                 record(current, ApplicationStatus.NEW, "Re-applied");
                 notifyStaff(current, "STAFF_NEW_APPLICATION", "Ứng viên mới ứng tuyển",
                         actor.getFullName() + " vừa ứng tuyển lại vị trí " + job.getTitle() + ".");
-                return mapper.summary(current, false);
+                return mapper.summary(current, false, wf().workflowSteps(job));
             }
             if (current.getStatus() == ApplicationStatus.REJECTED || current.getStatus() == ApplicationStatus.FAILED) {
                 throw new BusinessException("Hồ sơ của bạn đã bị loại ở vị trí này nên không thể ứng tuyển lại",
@@ -245,7 +261,10 @@ public class ApplicantService {
         record(application, ApplicationStatus.NEW, "Applied");
         notifyStaff(application, "STAFF_NEW_APPLICATION", "Ứng viên mới ứng tuyển",
                 actor.getFullName() + " vừa nộp hồ sơ vào vị trí " + job.getTitle() + ".");
-        return mapper.summary(application, false);
+        if (candidateNotifications != null) {
+            candidateNotifications.notifyApplicationSubmitted(application);
+        }
+        return mapper.summary(application, false, wf().workflowSteps(job));
     }
 
     @Transactional
@@ -291,7 +310,7 @@ public class ApplicantService {
         application.setStage(firstActiveStage(jobId));
         applications.save(application);
         record(application, ApplicationStatus.NEW, "Created by recruiter");
-        return mapper.summary(application, false);
+        return mapper.summary(application, false, wf().workflowSteps(job));
     }
 
     @Transactional(readOnly = true)
@@ -307,7 +326,8 @@ public class ApplicantService {
                 includeWithdrawn,
                 PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50), Sort.by(Sort.Direction.DESC, "id")));
         List<ApplicationSummary> items = result.getContent().stream()
-                .map(app -> mapper.summary(app, applications.countByCandidate_Id(app.getCandidate().getId()) > 1))
+                .map(app -> mapper.summary(app, applications.countByCandidate_Id(app.getCandidate().getId()) > 1,
+                        wf().workflowSteps(app.getJob())))
                 .toList();
         return new PageResult<>(items, result.getNumber(), result.getSize(), result.getTotalElements());
     }
@@ -327,7 +347,8 @@ public class ApplicantService {
                 archived,
                 PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50), Sort.by(Sort.Direction.DESC, "id")));
         List<ApplicationSummary> items = result.getContent().stream()
-                .map(app -> mapper.summary(app, applications.countByCandidate_Id(app.getCandidate().getId()) > 1))
+                .map(app -> mapper.summary(app, applications.countByCandidate_Id(app.getCandidate().getId()) > 1,
+                        wf().workflowSteps(app.getJob())))
                 .toList();
         return new PageResult<>(items, result.getNumber(), result.getSize(), result.getTotalElements());
     }
@@ -356,7 +377,7 @@ public class ApplicantService {
         Candidate actor = access.candidateActor();
         return applications.findByCandidate_IdOrderByIdDesc(actor.getId()).stream()
                 .filter(app -> app.getStatus() != ApplicationStatus.WITHDRAWN)
-                .map(app -> mapper.summary(app, false))
+                .map(app -> mapper.summary(app, false, wf().workflowSteps(app.getJob())))
                 .toList();
     }
 
@@ -407,35 +428,80 @@ public class ApplicantService {
             throw new BusinessException("Application is in a terminal state", HttpStatus.CONFLICT,
                     "APPLICATION_BAD_STATUS");
         }
-        if (next == ApplicationStatus.INTERVIEW) {
-            if (application.getCvScreeningStatus() != CvScreeningStatus.PASSED) {
-                throw new BusinessException("Ứng viên phải vượt qua vòng lọc CV trước khi chuyển sang Phỏng vấn AI",
+        RecruitmentStageCode targetCode = RecruitmentWorkflowService.stageForStatus(next);
+        if (workflow != null && targetCode != null && targetCode != RecruitmentStageCode.APPLIED) {
+            workflow.requirePrerequisites(application, targetCode);
+        } else {
+            if (next == ApplicationStatus.INTERVIEW) {
+                if (application.getCvScreeningStatus() != CvScreeningStatus.PASSED) {
+                    throw new BusinessException("Ứng viên phải vượt qua vòng lọc CV trước khi chuyển sang Phỏng vấn AI",
+                            HttpStatus.CONFLICT, "CV_SCREENING_NOT_PASSED");
+                }
+                if (!HumanInterviewGate.officialAssessmentPassed(jobTests, assessmentSubmissions, application.getId())) {
+                    throw new BusinessException("Ứng viên phải vượt qua bài kiểm tra kỹ thuật trước khi chuyển sang Phỏng vấn AI",
+                            HttpStatus.CONFLICT, "ASSESSMENT_NOT_PASSED");
+                }
+            }
+            if (next == ApplicationStatus.ASSESSMENT && application.getCvScreeningStatus() != CvScreeningStatus.PASSED) {
+                throw new BusinessException("Ứng viên phải vượt qua vòng lọc CV trước khi chuyển sang Assessment",
                         HttpStatus.CONFLICT, "CV_SCREENING_NOT_PASSED");
             }
-            if (!HumanInterviewGate.officialAssessmentPassed(jobTests, assessmentSubmissions, application.getId())) {
-                throw new BusinessException("Ứng viên phải vượt qua bài kiểm tra kỹ thuật trước khi chuyển sang Phỏng vấn AI",
-                        HttpStatus.CONFLICT, "ASSESSMENT_NOT_PASSED");
-            }
-        }
-        if (next == ApplicationStatus.ASSESSMENT && application.getCvScreeningStatus() != CvScreeningStatus.PASSED) {
-            throw new BusinessException("Ứng viên phải vượt qua vòng lọc CV trước khi chuyển sang Assessment",
-                    HttpStatus.CONFLICT, "CV_SCREENING_NOT_PASSED");
         }
         if (next == ApplicationStatus.REJECTED) {
             application.setRejectReason(blankToNull(note));
         }
+        if (next == ApplicationStatus.HIRED && application.getStatus() != ApplicationStatus.HIRED) {
+            requireHeadcountAvailable(application.getJob());
+        }
         ApplicationStatus oldStatus = application.getStatus();
         record(application, next, note);
+        attachStageForStatus(application, next);
+        if (next == ApplicationStatus.HIRED) {
+            autoCloseJobIfHeadcountFilled(application);
+        }
         if (next == ApplicationStatus.INTERVIEW) {
-            attachInterviewStage(application);
             inviteAiInterview(application);
-        } else if (next == ApplicationStatus.ASSESSMENT) {
-            attachAssessmentStage(application);
+        } else if (next == ApplicationStatus.ASSESSMENT && oldStatus != ApplicationStatus.ASSESSMENT) {
+            triggerAssessmentGeneration(application);
         }
         if (ApplicationClosureService.closed(next)) {
             closures.onClosed(application, "Nhà tuyển dụng đã quyết định không tiếp tục với hồ sơ này.");
         } else if (candidateNotifications != null) {
             candidateNotifications.notifyStageChanged(application, oldStatus, next, note);
+        }
+        return toDetail(application);
+    }
+
+    /** Starts an application sitting at NEW when CV Screening is skipped (moves to the first active round). */
+    @Transactional
+    public ApplicationDetail startWorkflow(long id) {
+        Application application = loadForStaff(id);
+        application = applications.findByIdForUpdate(application.getId()).orElseThrow();
+        requireNotClosed(application);
+        if (application.getArchivedAt() != null || application.getWithdrawnAt() != null) {
+            throw new BusinessException("Application is unavailable", HttpStatus.CONFLICT, "APPLICATION_UNAVAILABLE");
+        }
+        if (application.getStatus() != ApplicationStatus.NEW) {
+            throw new BusinessException("Hồ sơ đã bắt đầu quy trình tuyển dụng", HttpStatus.CONFLICT, "APPLICATION_ALREADY_STARTED");
+        }
+        RecruitmentStageCode first = wf().firstRoundAfterApplied(application.getJob()).orElse(RecruitmentStageCode.OFFER);
+        if (first == RecruitmentStageCode.OFFER || first == RecruitmentStageCode.HIRED) {
+            return toDetail(application);
+        }
+        ApplicationStatus nextStatus = RecruitmentWorkflowService.statusForStage(first);
+        if (nextStatus == null) {
+            return toDetail(application);
+        }
+        ApplicationStatus oldStatus = application.getStatus();
+        record(application, nextStatus, "Bắt đầu quy trình: chuyển sang " + first.defaultName());
+        attachStageForStatus(application, nextStatus);
+        if (nextStatus == ApplicationStatus.ASSESSMENT) {
+            triggerAssessmentGeneration(application);
+        } else if (nextStatus == ApplicationStatus.INTERVIEW) {
+            inviteAiInterview(application);
+        }
+        if (candidateNotifications != null) {
+            candidateNotifications.notifyStageChanged(application, oldStatus, nextStatus, null);
         }
         return toDetail(application);
     }
@@ -484,6 +550,9 @@ public class ApplicantService {
         notifyStaff(application, "STAFF_APPLICATION_WITHDRAWN", "Ứng viên rút hồ sơ",
                 actor.getFullName() + " đã rút hồ sơ khỏi vị trí " + application.getJob().getTitle()
                         + (application.getWithdrawReason() == null ? "." : ". Lý do: " + application.getWithdrawReason()));
+        if (candidateNotifications != null) {
+            candidateNotifications.notifyApplicationWithdrawn(application);
+        }
         closures.onClosed(application, null);
         return toDetail(application);
     }
@@ -501,7 +570,9 @@ public class ApplicantService {
             throw new BusinessException("Application has no open offer", HttpStatus.CONFLICT, "APPLICATION_NO_OFFER");
         }
         if (accept) {
+            requireHeadcountAvailable(application.getJob());
             record(application, ApplicationStatus.HIRED, noteOr(reason, "Candidate accepted the offer"));
+            autoCloseJobIfHeadcountFilled(application);
         } else {
             application.setWithdrawnAt(Instant.now());
             application.setWithdrawReason(blankToValue(reason, "Declined offer"));
@@ -543,9 +614,14 @@ public class ApplicantService {
         ApplicationStatus current = application.getStatus();
         if (ApplicationClosureService.closed(current))
             return;
+        if (!wf().isEnabled(application.getJob(), RecruitmentStageCode.SCREENING)) {
+            gateScreening.recalculate(application);
+            return;
+        }
         if (application.getJob().getScreeningMode() != ScreeningMode.AUTO) {
             if (current == ApplicationStatus.NEW) {
                 record(application, ApplicationStatus.IN_REVIEW, "CV scored by AI; awaiting recruiter decision", null);
+                attachStageForStatus(application, ApplicationStatus.IN_REVIEW);
             }
             gateScreening.recalculate(application);
             return;
@@ -558,12 +634,7 @@ public class ApplicantService {
             return;
         }
         if (passed) {
-            record(application, ApplicationStatus.ASSESSMENT, "CV passed screening; moved to Technical Assessment", null);
-            attachAssessmentStage(application);
-            triggerAssessmentGeneration(application);
-            if (candidateNotifications != null) {
-                candidateNotifications.notifyCvPassed(application, "Hồ sơ đạt tiêu chuẩn sơ loại CV");
-            }
+            advanceAfterPassedRound(application, RecruitmentStageCode.SCREENING, "CV passed screening", null);
         } else {
             rejectAtCvRound(application, "CV did not pass screening", null);
         }
@@ -571,13 +642,14 @@ public class ApplicantService {
     }
 
     /**
-     * Recruiter decision on the CV round: pass → Technical Assessment (auto-generate if enabled);
+     * Recruiter decision on the CV round: pass → next active round (Assessment / AI Interview / Human Interview / ready for Offer);
      * fail → REJECTED.
      */
     @Transactional
     public ApplicationDetail decideCvScreening(long id, boolean passed, String note) {
         Application application = loadForStaff(id);
         application = applications.findByIdForUpdate(application.getId()).orElseThrow();
+        wf().requireStageEnabled(application.getJob(), RecruitmentStageCode.SCREENING);
         ApplicationStatus current = application.getStatus();
         if (application.getArchivedAt() != null || application.getWithdrawnAt() != null
                 || (current != ApplicationStatus.NEW && current != ApplicationStatus.IN_REVIEW)) {
@@ -586,18 +658,44 @@ public class ApplicantService {
         }
         if (passed) {
             application.setCvScreeningStatus(CvScreeningStatus.PASSED);
-            record(application, ApplicationStatus.ASSESSMENT, noteOr(note, "Recruiter passed CV screening"));
-            attachAssessmentStage(application);
-            triggerAssessmentGeneration(application);
-            if (candidateNotifications != null) {
-                candidateNotifications.notifyCvPassed(application, note);
-            }
+            advanceAfterPassedRound(application, RecruitmentStageCode.SCREENING,
+                    noteOr(note, "Recruiter passed CV screening"), actorIdOrNull());
         } else {
             application.setCvScreeningStatus(CvScreeningStatus.FAILED);
             rejectAtCvRound(application, noteOr(note, "Recruiter marked CV screening as not passed"), actorIdOrNull());
         }
         gateScreening.recalculate(application);
         return toDetail(application);
+    }
+
+    private void advanceAfterPassedRound(Application application, RecruitmentStageCode completedRound, String note, Long actorId) {
+        Job job = application.getJob();
+        RecruitmentStageCode nextStage = wf().nextActiveAfter(job, completedRound).orElse(RecruitmentStageCode.OFFER);
+        ApplicationStatus oldStatus = application.getStatus();
+        if (nextStage == RecruitmentStageCode.OFFER || nextStage == RecruitmentStageCode.HIRED) {
+            if (completedRound == RecruitmentStageCode.SCREENING && oldStatus == ApplicationStatus.NEW) {
+                record(application, ApplicationStatus.IN_REVIEW, note, actorId);
+                attachStageForStatus(application, ApplicationStatus.IN_REVIEW);
+            }
+            if (completedRound == RecruitmentStageCode.SCREENING && candidateNotifications != null) {
+                candidateNotifications.notifyCvPassed(application, note);
+            }
+            return;
+        }
+        ApplicationStatus nextStatus = RecruitmentWorkflowService.statusForStage(nextStage);
+        if (nextStatus == null) return;
+        record(application, nextStatus, note + "; moved to " + nextStage.defaultName(), actorId);
+        attachStageForStatus(application, nextStatus);
+        if (nextStatus == ApplicationStatus.ASSESSMENT) {
+            triggerAssessmentGeneration(application);
+        } else if (nextStatus == ApplicationStatus.INTERVIEW) {
+            inviteAiInterview(application);
+        }
+        if (completedRound == RecruitmentStageCode.SCREENING && candidateNotifications != null) {
+            candidateNotifications.notifyCvPassed(application, note);
+        } else if (candidateNotifications != null) {
+            candidateNotifications.notifyStageChanged(application, oldStatus, nextStatus, note);
+        }
     }
 
     private void triggerAssessmentGeneration(Application application) {
@@ -636,18 +734,12 @@ public class ApplicantService {
         if (application.getArchivedAt() != null || application.getWithdrawnAt() != null) {
             throw new BusinessException("Application is unavailable", HttpStatus.CONFLICT, "APPLICATION_UNAVAILABLE");
         }
-        if (application.getCvScreeningStatus() != CvScreeningStatus.PASSED) {
-            throw new BusinessException("CV screening must be passed first", HttpStatus.CONFLICT, "CV_SCREENING_NOT_PASSED");
-        }
         if (ApplicationClosureService.closed(application.getStatus())) {
             throw new BusinessException("Cannot invite closed application to AI Interview", HttpStatus.CONFLICT, "APPLICATION_CLOSED");
         }
-        if (!HumanInterviewGate.officialAssessmentPassed(jobTests, assessmentSubmissions, application.getId())) {
-            throw new BusinessException("Ứng viên phải vượt qua bài kiểm tra kỹ thuật trước khi mời phỏng vấn AI",
-                    HttpStatus.CONFLICT, "ASSESSMENT_NOT_PASSED");
-        }
+        wf().requirePrerequisites(application, RecruitmentStageCode.INTERVIEW);
 
-        record(application, ApplicationStatus.INTERVIEW, "Chuyển sang Vòng 3: Mời phỏng vấn AI sau vòng Technical Assessment");
+        record(application, ApplicationStatus.INTERVIEW, "Mời phỏng vấn AI");
         attachInterviewStage(application);
 
         if (invitations != null) {
@@ -658,10 +750,11 @@ public class ApplicantService {
     }
 
     /**
-     * Invites the candidate to AI Interview after CV screening passes.
+     * Invites the candidate to AI Interview when entering the INTERVIEW round.
      */
     private void inviteAiInterview(Application application) {
-        if (!InterviewPolicies.enabled(application.getJob()))
+        if (!wf().isEnabled(application.getJob(), RecruitmentStageCode.INTERVIEW)
+                || !InterviewPolicies.enabled(application.getJob()))
             return;
         try {
             invitations.invite(application.getId(), null);
@@ -672,7 +765,7 @@ public class ApplicantService {
 
     /**
      * Moves the application when the assigned paper has an official score.
-     * Human Interview unlocks only after CV + AI Interview + Assessment all pass.
+     * Next round follows the job's configured stage order; Offer waits for HiringDecision.
      * A miss closes the application. No threshold leaves the decision to the recruiter.
      */
     @Transactional
@@ -695,29 +788,32 @@ public class ApplicantService {
             return;
         boolean passed = latest.getScore().compareTo(paper.getPassingScore()) >= 0;
         if (passed) {
-            if (!HumanInterviewGate.aiInterviewPassed(aiInterviews, applicationId)) {
-                if (invitations != null && InterviewPolicies.enabled(application.getJob())) {
-                    record(application, ApplicationStatus.INTERVIEW,
-                            "Chuyển sang Vòng 3: Mời phỏng vấn AI sau khi đạt vòng Bài đánh giá", null);
-                    attachInterviewStage(application);
-                    try {
-                        invitations.invite(application.getId(), null);
-                    } catch (RuntimeException ex) {
-                        log.warn("Automatic AI interview invite failed for application {}: {}", application.getId(), ex.getMessage());
+            var workflowSvc = wf();
+            var nextOpt = workflowSvc.nextActiveAfter(application.getJob(), RecruitmentStageCode.ASSESSMENT);
+            if (nextOpt.isPresent() && nextOpt.get() == RecruitmentStageCode.INTERVIEW) {
+                if (!HumanInterviewGate.aiInterviewPassed(aiInterviews, applicationId)) {
+                    if (invitations != null && InterviewPolicies.enabled(application.getJob())) {
+                        record(application, ApplicationStatus.INTERVIEW,
+                                "Mời phỏng vấn AI sau khi đạt vòng Bài đánh giá", null);
+                        attachInterviewStage(application);
+                        try {
+                            invitations.invite(application.getId(), null);
+                        } catch (RuntimeException ex) {
+                            log.warn("Automatic AI interview invite failed for application {}: {}", application.getId(), ex.getMessage());
+                        }
+                        gateScreening.recalculate(application);
                     }
-                    gateScreening.recalculate(application);
+                    return;
                 }
-                return;
+                nextOpt = workflowSvc.nextActiveAfter(application.getJob(), RecruitmentStageCode.INTERVIEW);
             }
-            if (!HumanInterviewGate.cvPassed(application)) {
-                return;
+            if (nextOpt.isPresent() && nextOpt.get() == RecruitmentStageCode.HUMAN_INTERVIEW) {
+                if (!workflowSvc.areAllPrerequisitesMet(application, RecruitmentStageCode.HUMAN_INTERVIEW)) {
+                    return;
+                }
+                record(application, ApplicationStatus.HUMAN_INTERVIEW, "Assessment passed; moved to Human Interview", null);
+                attachStageForStatus(application, ApplicationStatus.HUMAN_INTERVIEW);
             }
-            record(application, ApplicationStatus.HUMAN_INTERVIEW, "CV, AI Interview and Assessment passed", null);
-            stages.findByJob_IdOrderBySortOrderAsc(application.getJob().getId()).stream()
-                    .filter(stage -> "HUMAN_INTERVIEW".equalsIgnoreCase(stage.getStageCode())
-                            || "Human Interview".equalsIgnoreCase(stage.getName()))
-                    .findFirst()
-                    .ifPresent(application::setStage);
             return;
         }
         String note = "Assessment score did not reach the passing score";
@@ -738,23 +834,19 @@ public class ApplicantService {
         return latest;
     }
 
-    private void attachInterviewStage(Application application) {
-        if (stages == null) return;
+    private void attachStageForStatus(Application application, ApplicationStatus status) {
+        if (stages == null || application == null || application.getJob() == null) return;
+        RecruitmentStageCode code = RecruitmentWorkflowService.stageForStatus(status);
+        if (code == null) return;
         stages.findByJob_IdOrderBySortOrderAsc(application.getJob().getId()).stream()
-                .filter(stage -> "INTERVIEW".equalsIgnoreCase(stage.getStageCode())
-                        || "AI Interview".equalsIgnoreCase(stage.getName())
-                        || "Interview".equalsIgnoreCase(stage.getName()))
+                .filter(stage -> code.name().equalsIgnoreCase(stage.getStageCode())
+                        || code.defaultName().equalsIgnoreCase(stage.getName()))
                 .findFirst()
                 .ifPresent(application::setStage);
     }
 
-    private void attachAssessmentStage(Application application) {
-        if (stages == null) return;
-        stages.findByJob_IdOrderBySortOrderAsc(application.getJob().getId()).stream()
-                .filter(stage -> "ASSESSMENT".equalsIgnoreCase(stage.getStageCode())
-                        || "Assessment".equalsIgnoreCase(stage.getName()))
-                .findFirst()
-                .ifPresent(application::setStage);
+    private void attachInterviewStage(Application application) {
+        attachStageForStatus(application, ApplicationStatus.INTERVIEW);
     }
 
     private void rejectAtCvRound(Application application, String note, Long actorId) {
@@ -789,7 +881,9 @@ public class ApplicantService {
                         application.getJob().getId()),
                 history.findByApplication_IdOrderByIdDesc(application.getId()),
                 gateScreening.view(application),
-                rounds);
+                rounds,
+                wf().workflowSteps(application.getJob()),
+                wf().canExtendOffer(application));
     }
 
     private void record(Application application, ApplicationStatus next, String note) {
@@ -827,6 +921,36 @@ public class ApplicantService {
                                     + ". Mỗi ứng viên chỉ được tham gia một vị trí tại một thời điểm";
                     throw new BusinessException(message, HttpStatus.CONFLICT, "APPLICATION_ACTIVE_EXISTS");
                 });
+    }
+
+    private void requireHeadcountAvailable(Job job) {
+        if (job == null || job.getId() == null || job.getHeadcount() == null || job.getHeadcount() <= 0) {
+            return;
+        }
+        long hired = applications.countByJob_IdAndStatusAndArchivedAtIsNull(job.getId(), ApplicationStatus.HIRED);
+        if (hired >= job.getHeadcount()) {
+            throw new BusinessException(
+                    "Vị trí này đã tuyển đủ số lượng yêu cầu (" + hired + "/" + job.getHeadcount() + ")",
+                    HttpStatus.CONFLICT,
+                    "JOB_HEADCOUNT_FILLED");
+        }
+    }
+
+    private void autoCloseJobIfHeadcountFilled(Application application) {
+        Job job = application.getJob();
+        if (job == null || job.getId() == null || job.getHeadcount() == null || job.getHeadcount() <= 0) {
+            return;
+        }
+        long hired = applications.countByJob_IdAndStatusAndArchivedAtIsNull(job.getId(), ApplicationStatus.HIRED);
+        if (hired >= job.getHeadcount() && job.getStatus() != com.smarthire.domain.enums.JobStatus.CLOSED) {
+            job.setStatus(com.smarthire.domain.enums.JobStatus.CLOSED);
+            job.setClosedAt(Instant.now());
+            jobs.save(job);
+            notifyStaff(application, "STAFF_JOB_HEADCOUNT_FILLED",
+                    "Đã tuyển đủ chỉ tiêu — tin tuyển dụng đã tự động đóng",
+                    "Vị trí " + job.getTitle() + " đã tuyển đủ " + hired + "/" + job.getHeadcount()
+                            + " ứng viên và được hệ thống tự động đóng.");
+        }
     }
 
     private static void requireNotClosed(Application application) {

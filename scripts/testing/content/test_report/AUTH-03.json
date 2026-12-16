@@ -1,0 +1,47 @@
+{
+  "feature_name": "Google OAuth Login",
+  "actor": "Candidate",
+  "test_requirement": "Verify Google OAuth login requires verified email, links existing accounts, redirects 401 routes properly, handles localhost tenant hop, and respects build/runtime client ID config.",
+  "cases": {
+    "AUTH-03-TC01": {
+      "rule": "Chỉ chấp nhận email Google đã được email_verified == true.",
+      "function": "OAuth Verification",
+      "description": "Verify Google OAuth rejects tokens where email_verified is false.",
+      "procedure": "1. Submit Google OAuth login with an unverified Google token payload (email_verified=false).",
+      "expected": "HTTP 400/401; login is rejected.",
+      "precondition": "Tenant A is ACTIVE."
+    },
+    "AUTH-03-TC02": {
+      "rule": "Tự động liên kết oauth_accounts nếu tài khoản email đã tồn tại trong Tenant DB.",
+      "function": "Account Linking",
+      "description": "Verify existing Tenant DB user with matching email is automatically linked in oauth_accounts.",
+      "procedure": "1. Log in via Google using an email that already exists in Tenant A.\n2. Query oauth_accounts.",
+      "expected": "oauth_accounts row is created linking the Google subject to the existing user without duplicating users.",
+      "precondition": "User exists in Tenant A."
+    },
+    "AUTH-03-TC03": {
+      "rule": "401 Axios trên luồng ứng viên (/workspace, /applications, /cv, /assessments, /interviews, /oauth/callback, /career, /jobs) chuyển về /login; tài khoản quản trị và nhân sự nội bộ tiếp tục dùng /internal/login.",
+      "function": "Frontend Redirect",
+      "description": "Verify 401 on candidate routes redirects to /login while internal routes redirect to /internal/login.",
+      "procedure": "1. Expire token on /workspace or /applications and trigger an API call.\n2. Expire token on /recruiter or /admin.",
+      "expected": "Candidate flow redirects to /login; internal staff flow redirects to /internal/login.",
+      "precondition": "Frontend app is running."
+    },
+    "AUTH-03-TC04": {
+      "rule": "Google callback local: Google trả về localhost rồi FE hop sang {tenant}.localhost trước khi gọi API, để giữ X-Tenant-ID.",
+      "function": "Tenant Subdomain Hop",
+      "description": "Verify local Google callback on localhost hops to {tenant}.localhost before calling backend APIs.",
+      "procedure": "1. Complete Google OAuth redirect to localhost callback with tenant state.\n2. Observe browser redirect and API request header.",
+      "expected": "Browser redirects to {tenant}.localhost preserving X-Tenant-ID before invoking backend auth endpoint.",
+      "precondition": "Local multi-tenant host mapping is active."
+    },
+    "AUTH-03-TC05": {
+      "rule": "Frontend nhận VITE_GOOGLE_CLIENT_ID tại thời điểm build image từ GitHub Actions Repository Variables; backend nhận GOOGLE_CLIENT_ID lúc runtime từ deploy/.env.production.",
+      "function": "Client ID Configuration",
+      "description": "Verify frontend uses VITE_GOOGLE_CLIENT_ID from build env and backend verifies audience against GOOGLE_CLIENT_ID.",
+      "procedure": "1. Verify Google Sign-In button renders with configured client ID.\n2. Send an ID token issued for a mismatched Google client ID.",
+      "expected": "Mismatched audience token is rejected by backend; matching client ID authenticates cleanly.",
+      "precondition": "GOOGLE_CLIENT_ID is configured."
+    }
+  }
+}

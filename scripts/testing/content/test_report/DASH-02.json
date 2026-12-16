@@ -1,0 +1,23 @@
+{
+  "feature_name": "Dashboard Charts",
+  "actor": "Recruiter",
+  "test_requirement": "Verify chart date-range validation and server-side aggregation.",
+  "cases": {
+    "DASH-02-TC01": {
+      "rule": "Giới hạn range ngày.",
+      "function": "Date Range Validation",
+      "description": "Verify dashboard chart endpoints enforce valid date-range bounds.",
+      "procedure": "1. Call chart API with startDate > endDate or excessive range.\n2. Call with valid 30-day range.",
+      "expected": "Invalid range returns HTTP 400; valid range returns HTTP 200.",
+      "precondition": "Recruiter is authenticated."
+    },
+    "DASH-02-TC02": {
+      "rule": "Aggregation server-side.",
+      "function": "Server Aggregation",
+      "description": "Verify chart series are aggregated server-side before returning to frontend.",
+      "procedure": "1. Inspect chart API payload for a job with multiple applications across stages.",
+      "expected": "Backend returns pre-aggregated counts/series per bucket rather than raw application rows.",
+      "precondition": "Tenant A has application history."
+    }
+  }
+}

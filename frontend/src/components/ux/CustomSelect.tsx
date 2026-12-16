@@ -40,43 +40,40 @@ export function CustomSelect<T extends string = string>({
     top: number;
     left: number;
     width: number;
-  }>({
-    top: 0,
-    left: 0,
-    width: 220,
-  });
+  } | null>(null);
 
   const selected = options.find((opt) => opt.value === value);
+
+  const computeCoords = () => {
+    const trigger = triggerRef.current;
+    if (!trigger) return null;
+    const rect = trigger.getBoundingClientRect();
+    const gap = 6;
+    const viewportPadding = 12;
+    const estimatedMenuHeight = Math.min(options.length * 38 + 14, 260);
+    const spaceBelow = window.innerHeight - rect.bottom - viewportPadding;
+    const spaceAbove = rect.top - viewportPadding;
+
+    const openTop = spaceBelow < estimatedMenuHeight && spaceAbove > spaceBelow;
+    const actualHeight = menuRef.current?.offsetHeight || estimatedMenuHeight;
+    const width = Math.max(rect.width, 210);
+    const left = Math.max(
+      viewportPadding,
+      Math.min(window.innerWidth - width - viewportPadding, rect.left),
+    );
+    const top = openTop
+      ? Math.max(viewportPadding, rect.top - actualHeight - gap)
+      : Math.min(window.innerHeight - actualHeight - viewportPadding, rect.bottom + gap);
+
+    return { top, left, width };
+  };
 
   useLayoutEffect(() => {
     if (!open || !triggerRef.current) return;
 
     const updatePosition = () => {
-      const trigger = triggerRef.current;
-      if (!trigger) return;
-      const rect = trigger.getBoundingClientRect();
-      const gap = 6;
-      const viewportPadding = 12;
-      const estimatedMenuHeight = Math.min(options.length * 38 + 14, 260);
-      const spaceBelow = window.innerHeight - rect.bottom - viewportPadding;
-      const spaceAbove = rect.top - viewportPadding;
-
-      const openTop = spaceBelow < estimatedMenuHeight && spaceAbove > spaceBelow;
-      const actualHeight = menuRef.current?.offsetHeight || estimatedMenuHeight;
-      const width = Math.max(rect.width, 210);
-      const left = Math.max(
-        viewportPadding,
-        Math.min(window.innerWidth - width - viewportPadding, rect.left),
-      );
-      const top = openTop
-        ? Math.max(viewportPadding, rect.top - actualHeight - gap)
-        : Math.min(window.innerHeight - actualHeight - viewportPadding, rect.bottom + gap);
-
-      setCoords({
-        top,
-        left,
-        width,
-      });
+      const next = computeCoords();
+      if (next) setCoords(next);
     };
 
     updatePosition();
@@ -123,7 +120,16 @@ export function CustomSelect<T extends string = string>({
         aria-label={ariaLabel}
         aria-haspopup="listbox"
         aria-expanded={open}
-        onClick={() => !disabled && setOpen((prev) => !prev)}
+        onClick={() => {
+          if (disabled) return;
+          if (open) {
+            setOpen(false);
+            return;
+          }
+          const next = computeCoords();
+          if (next) setCoords(next);
+          setOpen(true);
+        }}
         className={cn(
           "flex w-full min-h-10 items-center justify-between gap-2.5 rounded-xl border bg-white px-3.5 py-2 text-xs font-semibold shadow-2xs transition-all focus-visible:outline-none",
           open
@@ -157,6 +163,7 @@ export function CustomSelect<T extends string = string>({
       </button>
 
       {open &&
+        coords &&
         typeof document !== "undefined" &&
         createPortal(
           <div
@@ -169,7 +176,7 @@ export function CustomSelect<T extends string = string>({
               width: `${coords.width}px`,
             }}
             className={cn(
-              "z-[9999] max-h-64 overflow-y-auto rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-[0_14px_34px_-8px_rgba(15,23,42,0.18)] backdrop-blur-md animate-in fade-in-50 zoom-in-95 duration-150",
+              "z-[9999] max-h-64 overflow-y-auto rounded-2xl border border-slate-200/90 bg-white/95 p-1.5 shadow-[0_14px_34px_-8px_rgba(15,23,42,0.18)] backdrop-blur-md",
               menuClassName,
             )}
           >

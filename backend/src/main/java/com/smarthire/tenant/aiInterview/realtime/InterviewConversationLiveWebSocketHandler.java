@@ -3,14 +3,18 @@ package com.smarthire.tenant.aiInterview.realtime;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smarthire.messaging.TenantJobExecutor;
+import com.smarthire.multitenancy.quota.QuotaType;
+import com.smarthire.multitenancy.quota.TenantQuotaRedisService;
 import com.smarthire.tenant.aiInterview.dto.response.ConversationResponse;
 import com.smarthire.tenant.aiInterview.service.InterviewConversationLiveConfigService;
 import com.smarthire.tenant.aiInterview.service.InterviewConversationService;
 import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -35,11 +39,14 @@ public class InterviewConversationLiveWebSocketHandler extends AbstractWebSocket
     private final TenantJobExecutor tenants;
     private final TaskExecutor executor;
     private final ObjectMapper mapper;
+    private TenantQuotaRedisService quotaRedisService;
 
     private static class SessionState {
         final InterviewConversationLiveTickets.Identity identity;
         final StringBuilder userTurnTranscript = new StringBuilder();
         final StringBuilder assistantTurnTranscript = new StringBuilder();
+        final AtomicBoolean usageRecorded = new AtomicBoolean(false);
+        volatile long readyAtMillis = 0L;
         volatile boolean skipNextEmptyUserPersist = false;
         volatile boolean aiSpeaking = false;
         volatile boolean dialogueCompleted = false;
@@ -64,6 +71,11 @@ public class InterviewConversationLiveWebSocketHandler extends AbstractWebSocket
         this.tenants = tenants;
         this.executor = executor;
         this.mapper = mapper;
+    }
+
+    @Autowired(required = false)
+    public void setQuotaRedisService(TenantQuotaRedisService quotaRedisService) {
+        this.quotaRedisService = quotaRedisService;
     }
 
     @Override
@@ -98,6 +110,9 @@ public class InterviewConversationLiveWebSocketHandler extends AbstractWebSocket
             var callback = new InterviewConversationLiveBridge.ClientCallback() {
                 @Override
                 public void onReady(String modelName) {
+                    if (state.readyAtMillis == 0L) {
+                        state.readyAtMillis = System.currentTimeMillis();
+                    }
                     sendJson(session, Map.of("type", "ready", "model", modelName));
                     boolean hasHistory = systemInstruction.contains("[CONVERSATION HISTORY SO FAR");
                     state.skipNextEmptyUserPersist = hasHistory;
@@ -163,7 +178,8 @@ public class InterviewConversationLiveWebSocketHandler extends AbstractWebSocket
 
                 @Override
                 public void onClosed(int statusCode, String reason) {
-                    activeSessions.remove(session.getId());
+                    SessionState removed = activeSessions.remove(session.getId());
+                    recordLiveVoiceUsage(removed != null ? removed : state);
                     if (session.isOpen()) {
                         sendJson(session, Map.of("type", "closed", "statusCode", statusCode, "reason", reason));
                         closeQuietly(session, CloseStatus.NORMAL);
@@ -284,6 +300,7 @@ public class InterviewConversationLiveWebSocketHandler extends AbstractWebSocket
     private void cleanup(String sessionId) {
         SessionState state = activeSessions.remove(sessionId);
         if (state != null) {
+            recordLiveVoiceUsage(state);
             final String remainingUser;
             final String remainingAssistant;
             synchronized (state) {
@@ -306,6 +323,26 @@ public class InterviewConversationLiveWebSocketHandler extends AbstractWebSocket
             if (state.bridge != null) {
                 state.bridge.close();
             }
+        }
+    }
+
+    private void recordLiveVoiceUsage(SessionState state) {
+        if (quotaRedisService == null || state == null || state.readyAtMillis <= 0L) {
+            return;
+        }
+        if (!state.usageRecorded.compareAndSet(false, true)) {
+            return;
+        }
+        String tenant = state.identity != null ? state.identity.tenant() : null;
+        if (tenant == null || tenant.isBlank()) {
+            return;
+        }
+        long elapsedSeconds = Math.max(1L, (System.currentTimeMillis() - state.readyAtMillis) / 1000L);
+        long clamped = Math.min(elapsedSeconds, 7200L);
+        try {
+            quotaRedisService.recordConsumedQuota(tenant, QuotaType.AI_VOICE_SECONDS, clamped);
+        } catch (Exception ex) {
+            log.warn("Failed to record AI_VOICE_SECONDS ({}s) for tenant {}: {}", clamped, tenant, ex.getMessage());
         }
     }
 
