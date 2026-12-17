@@ -18,6 +18,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.experimental.FieldDefaults;
+import com.smarthire.domain.tenant.event.CandidateNotificationCreated;
 import com.smarthire.domain.tenant.event.NotificationChanged;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -68,7 +69,12 @@ public class Notification {
     void onCreate() { createdAt = Instant.now(); }
 
     @DomainEvents
-    java.util.List<NotificationChanged> changed() {
-        return java.util.List.of(new NotificationChanged(user == null ? null : user.getId(), candidate == null ? null : candidate.getId()));
+    java.util.List<Object> changed() {
+        var events = new java.util.ArrayList<Object>(2);
+        events.add(new NotificationChanged(user == null ? null : user.getId(), candidate == null ? null : candidate.getId()));
+        if (candidate != null && candidate.getId() != null && readAt == null) {
+            events.add(new CandidateNotificationCreated(candidate.getId(), type, title, body, payloadJson));
+        }
+        return events;
     }
 }

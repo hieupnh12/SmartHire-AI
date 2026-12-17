@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import QRCode from "qrcode";
 import {
   AlertTriangle,
   Camera,
@@ -14,6 +13,7 @@ import {
   Smartphone,
   UserCheck,
 } from "lucide-react";
+import { ExpandableQrCode } from "@/components/shared/ExpandableQrCode";
 import { Button } from "@/components/ux/Button";
 import { toast } from "@/stores/toastStore";
 import type { CandidateInterview } from "../api/candidateInterviewApi";
@@ -31,7 +31,6 @@ export function ProctoringPreFlight({ data, busy, onReady }: Props) {
   const [phoneReady, setPhoneReady] = useState(false);
   const [signalingReady, setSignalingReady] = useState(false);
   const [cameraToken, setCameraToken] = useState<string | null>(null);
-  const [qrCodeUrl, setQrCodeUrl] = useState<string>("");
 
   useEffect(() => {
     let cancelled = false;
@@ -48,22 +47,6 @@ export function ProctoringPreFlight({ data, busy, onReady }: Props) {
   const meetUrl = cameraToken
     ? `${window.location.origin}/proctor-camera/${data.id}?token=${encodeURIComponent(cameraToken)}`
     : "";
-
-  useEffect(() => {
-    if (!meetUrl) {
-      setQrCodeUrl("");
-      return;
-    }
-    let cancelled = false;
-    QRCode.toDataURL(meetUrl, { width: 220, margin: 1, errorCorrectionLevel: "M" })
-      .then((url) => {
-        if (!cancelled) setQrCodeUrl(url);
-      })
-      .catch(() => {
-        if (!cancelled) setQrCodeUrl("");
-      });
-    return () => { cancelled = true; };
-  }, [meetUrl]);
   const isApproved = !!data.proctorApproved;
   const isCandidateReady = phoneReady || !!data.proctorCandidateReady || isApproved;
 
@@ -198,21 +181,21 @@ export function ProctoringPreFlight({ data, busy, onReady }: Props) {
         <div className="mt-5 grid gap-6 md:grid-cols-[220px_1fr]">
           {/* QR Code Container */}
           <div className="flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 p-4 text-center">
-            {qrCodeUrl ? (
-              <img
-                src={qrCodeUrl}
-                alt="Mã QR mở camera giám sát trên điện thoại"
-                className="size-44 rounded-xl border border-white bg-white p-2 shadow-xs"
-                loading="lazy"
-              />
-            ) : (
-              <div className="size-44 rounded-xl border border-white bg-white p-2 shadow-xs grid place-items-center text-[11px] text-slate-400">
-                Đang tạo mã QR…
-              </div>
-            )}
+            <ExpandableQrCode
+              value={meetUrl}
+              loading={!meetUrl}
+              loadingText="Đang tạo mã QR…"
+              emptyText="Chưa có mã QR"
+              alt="Mã QR mở camera giám sát trên điện thoại"
+              sizeClassName="size-44"
+              modalTitle="Mã QR Camera giám sát phỏng vấn"
+              modalDescription="Dùng camera điện thoại quét mã QR bên dưới để mở trang camera giám sát trực tiếp (không cần cài app hay đăng nhập)."
+              onCopy={() => void copyMeetUrl()}
+              openHref={meetUrl || undefined}
+            />
             <span className="mt-2.5 inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
               <QrCode className="size-3.5 text-[#0066FF]" />
-              Quét bằng camera điện thoại
+              Quét trực tiếp hoặc nhấn để phóng to
             </span>
           </div>
 
