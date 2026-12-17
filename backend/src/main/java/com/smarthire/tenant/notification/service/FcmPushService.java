@@ -20,6 +20,7 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -78,14 +79,31 @@ public class FcmPushService {
         return configured;
     }
 
+    public record FcmSendReport(
+            boolean configured,
+            int tokenCount,
+            int sentCount,
+            int failedCount,
+            List<String> errors) {}
+
     public void sendToCandidate(Long candidateId, String title, String body, Map<String, String> data) {
+        sendToCandidateWithReport(candidateId, title, body, data);
+    }
+
+    public FcmSendReport sendToCandidateWithReport(Long candidateId, String title, String body, Map<String, String> data) {
         if (!configured || candidateId == null) {
-            return;
+            return new FcmSendReport(configured, 0, 0, 0, List.of());
         }
         List<CandidateDeviceToken> tokens = tokenRepository.findByCandidate_Id(candidateId);
         if (tokens.isEmpty()) {
-            return;
+            return new FcmSendReport(true, 0, 0, 0, List.of());
         }
+
+        String safeTitle = StringUtils.hasText(title) ? title : "SmarthireAI";
+        String safeBody = body != null ? body : "";
+        int sentCount = 0;
+        int failedCount = 0;
+        List<String> errors = new ArrayList<>();
 
         for (CandidateDeviceToken deviceToken : tokens) {
             String fcmToken = deviceToken.getFcmToken();
@@ -95,8 +113,8 @@ public class FcmPushService {
                 Message.Builder builder = Message.builder()
                         .setToken(fcmToken)
                         .setNotification(Notification.builder()
-                                .setTitle(title)
-                                .setBody(body)
+                                .setTitle(safeTitle)
+                                .setBody(safeBody)
                                 .build())
                         .setAndroidConfig(AndroidConfig.builder()
                                 .setPriority(AndroidConfig.Priority.HIGH)
@@ -112,13 +130,20 @@ public class FcmPushService {
                                 .build());
 
                 if (data != null && !data.isEmpty()) {
-                    builder.putAllData(data);
+                    data.forEach((key, value) -> {
+                        if (StringUtils.hasText(key) && value != null) {
+                            builder.putData(key, value);
+                        }
+                    });
                 }
 
                 String messageId = FirebaseMessaging.getInstance().send(builder.build());
+                sentCount++;
                 log.debug("Sent FCM push {} to candidate {}", messageId, candidateId);
             } catch (FirebaseMessagingException ex) {
+                failedCount++;
                 MessagingErrorCode code = ex.getMessagingErrorCode();
+                errors.add(code != null ? code.name() + ": " + ex.getMessage() : ex.getMessage());
                 if (code == MessagingErrorCode.UNREGISTERED || code == MessagingErrorCode.INVALID_ARGUMENT) {
                     log.info("Removing stale FCM token for candidate {} ({})", candidateId, code);
                     try {
@@ -129,9 +154,12 @@ public class FcmPushService {
                     log.warn("FCM push failed for candidate {}: {} ({})", candidateId, ex.getMessage(), code);
                 }
             } catch (Exception ex) {
+                failedCount++;
+                errors.add(ex.getMessage());
                 log.warn("Unexpected FCM push error for candidate {}: {}", candidateId, ex.getMessage());
             }
         }
+        return new FcmSendReport(true, tokens.size(), sentCount, failedCount, List.copyOf(errors));
     }
 
     private GoogleCredentials resolveCredentials() throws IOException {

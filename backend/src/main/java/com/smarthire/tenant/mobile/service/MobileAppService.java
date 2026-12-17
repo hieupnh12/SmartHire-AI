@@ -14,9 +14,12 @@ import com.smarthire.tenant.mobile.dto.MobileDashboardResponse;
 import com.smarthire.tenant.mobile.dto.MobileDashboardResponse.NextInterviewItem;
 import com.smarthire.tenant.mobile.dto.MobileDashboardResponse.RecentApplicationItem;
 import com.smarthire.tenant.notification.dto.NotificationView;
+import com.smarthire.tenant.notification.service.FcmPushService;
 import com.smarthire.tenant.notification.service.NotificationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,17 +39,29 @@ public class MobileAppService {
     private final NotificationService notificationService;
 
     private final CandidateDeviceTokenRepository deviceTokenRepository;
+    private final ObjectProvider<FcmPushService> fcmPushService;
 
     public MobileAppService(CvAccess access,
                             ApplicantService applicantService,
                             InterviewService interviewService,
                             NotificationService notificationService,
                             CandidateDeviceTokenRepository deviceTokenRepository) {
+        this(access, applicantService, interviewService, notificationService, deviceTokenRepository, null);
+    }
+
+    @Autowired
+    public MobileAppService(CvAccess access,
+                            ApplicantService applicantService,
+                            InterviewService interviewService,
+                            NotificationService notificationService,
+                            CandidateDeviceTokenRepository deviceTokenRepository,
+                            ObjectProvider<FcmPushService> fcmPushService) {
         this.access = access;
         this.applicantService = applicantService;
         this.interviewService = interviewService;
         this.notificationService = notificationService;
         this.deviceTokenRepository = deviceTokenRepository;
+        this.fcmPushService = fcmPushService;
     }
 
     public MobileConfigResponse getConfig() {
@@ -145,6 +160,39 @@ public class MobileAppService {
                 "registered", true,
                 "candidateEmail", candidate.getEmail(),
                 "registeredAt", Instant.now().toString()
+        );
+    }
+
+    public Map<String, Object> sendTestPushNotification() {
+        Candidate candidate = access.candidateActor();
+        FcmPushService pushService = fcmPushService != null ? fcmPushService.getIfAvailable() : null;
+        if (pushService == null || !pushService.isConfigured()) {
+            int registeredTokens = deviceTokenRepository.findByCandidate_Id(candidate.getId()).size();
+            return Map.of(
+                    "firebaseConfigured", false,
+                    "registeredTokens", registeredTokens,
+                    "sentCount", 0,
+                    "failedCount", 0,
+                    "errors", List.of("Firebase Admin SDK is not configured on backend")
+            );
+        }
+        FcmPushService.FcmSendReport report = pushService.sendToCandidateWithReport(
+                candidate.getId(),
+                "SmarthireAI",
+                "Thông báo đẩy từ máy chủ SmartHire đang hoạt động bình thường!",
+                Map.of(
+                        "type", "MOBILE_PUSH_TEST",
+                        "title", "SmarthireAI",
+                        "body", "Thông báo đẩy từ máy chủ SmartHire đang hoạt động bình thường!",
+                        "path", "/profile/notifications?tab=inbox"
+                )
+        );
+        return Map.of(
+                "firebaseConfigured", report.configured(),
+                "registeredTokens", report.tokenCount(),
+                "sentCount", report.sentCount(),
+                "failedCount", report.failedCount(),
+                "errors", report.errors()
         );
     }
 }
