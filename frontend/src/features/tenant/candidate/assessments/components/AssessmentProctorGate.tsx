@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type { AvailableAssessment } from "@/api/types/assessment";
 import { assessmentApi } from "@/api/tenant/assessmentApi";
+import { ExpandableQrCode } from "@/components/shared/ExpandableQrCode";
 import { Button } from "@/components/ux/Button";
 import { useT } from "@/i18n";
 import { getApiErrorMessage } from "@/lib/axios";
@@ -110,9 +111,6 @@ export function AssessmentProctorGate({ busy, label, test, applicationId, onRead
     cameraToken && resolvedSubId
       ? `${window.location.origin}/proctor-camera/${resolvedSubId}?token=${encodeURIComponent(cameraToken)}`
       : "";
-  const qrCodeUrl = cameraUrl
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(cameraUrl)}&margin=4`
-    : "";
 
   useEffect(() => {
     mounted.current = true;
@@ -239,19 +237,22 @@ export function AssessmentProctorGate({ busy, label, test, applicationId, onRead
           </div>
 
           <div className="flex flex-col sm:flex-row gap-3 items-center">
-            <div className="size-24 shrink-0 rounded-lg border border-slate-200 bg-slate-50 p-1 flex items-center justify-center">
-              {qrCodeUrl ? (
-                <img
-                  src={qrCodeUrl}
-                  alt="QR Code Camera giám sát"
-                  className="size-full object-contain"
-                  onError={(e) => {
-                    (e.target as HTMLElement).style.display = "none";
-                  }}
-                />
-              ) : (
-                <span className="text-[11px] text-slate-400 text-center px-1">
-                  {loadingCameraLink ? "Đang tạo QR..." : "Chưa có QR"}
+            <div className="flex flex-col items-center gap-1 shrink-0">
+              <ExpandableQrCode
+                value={cameraUrl}
+                loading={loadingCameraLink}
+                loadingText="Đang tạo QR..."
+                emptyText="Chưa có QR"
+                alt="QR Code Camera giám sát"
+                sizeClassName="size-28"
+                modalTitle="Mã QR Camera giám sát (45°)"
+                modalDescription="Dùng camera điện thoại quét mã QR bên dưới để mở trang camera giám sát trực tiếp (không cần đăng nhập)."
+                onCopy={() => void copyCameraUrl()}
+                openHref={cameraUrl || undefined}
+              />
+              {cameraUrl && (
+                <span className="text-[10px] font-medium text-slate-500">
+                  Nhấn mã để phóng to
                 </span>
               )}
             </div>
