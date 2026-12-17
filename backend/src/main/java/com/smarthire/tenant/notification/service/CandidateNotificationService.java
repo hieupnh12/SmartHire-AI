@@ -190,7 +190,7 @@ public class CandidateNotificationService {
         String emailBody = emailBody(candidate.getFullName(), title, body, jobTitle, path);
 
         try {
-            // 1. Web / Mobile in-app notification & FCM push
+            // 1. Web / Mobile in-app notification (triggers FCM push after commit via CandidateFcmPushListener)
             if (!preferences.webOff(candidate, category)) {
                 notifications.save(Notification.builder()
                         .candidate(candidate)
@@ -199,18 +199,6 @@ public class CandidateNotificationService {
                         .body(body)
                         .payloadJson(payload)
                         .build());
-
-                var pushService = fcmPush != null ? fcmPush.getIfAvailable() : null;
-                if (pushService != null) {
-                    var fcmData = new LinkedHashMap<String, String>();
-                    fcmData.put("type", type);
-                    fcmData.put("title", title);
-                    fcmData.put("body", body);
-                    if (path != null) fcmData.put("path", path);
-                    if (applicationId != null) fcmData.put("applicationId", String.valueOf(applicationId));
-                    if (jobId != null) fcmData.put("jobId", String.valueOf(jobId));
-                    pushService.sendToCandidate(candidate.getId(), title, body, fcmData);
-                }
             }
 
             // 2. Email outbox to candidate login gmail

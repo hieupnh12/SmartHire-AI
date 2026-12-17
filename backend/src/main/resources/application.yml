@@ -116,6 +116,9 @@ app:
     admin-password: ${BOOTSTRAP_ADMIN_PASSWORD}
   cors:
     allowed-origins: ${CORS_ORIGINS}
+  firebase:
+    credentials-path: ${FIREBASE_CREDENTIALS_PATH:}
+    credentials-json: ${FIREBASE_CREDENTIALS_JSON:}
   redis:
     ttl:
       job-list-seconds: 120
