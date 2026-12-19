@@ -4,7 +4,9 @@ import com.smarthire.tenant.aiInterview.realtime.ProctorSignalingWebSocketHandle
 import com.smarthire.tenant.aiInterview.realtime.ProctorTokenService;
 import com.smarthire.tenant.aiInterview.service.AiInterviewService;
 import com.smarthire.tenant.assessment.service.SubmissionService;
+import java.util.ArrayList;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.http.server.ServerHttpRequest;
@@ -24,22 +26,33 @@ public class ProctorSignalingWebSocketConfig implements WebSocketConfigurer {
     private final ProctorTokenService tokens;
     private final AiInterviewService aiInterviewService;
     private final SubmissionService submissionService;
+    private final String[] allowedOriginPatterns;
 
     public ProctorSignalingWebSocketConfig(
             ProctorSignalingWebSocketHandler handler,
             ProctorTokenService tokens,
             @Lazy AiInterviewService aiInterviewService,
-            @Lazy SubmissionService submissionService) {
+            @Lazy SubmissionService submissionService,
+            @Value("${app.cors.allowed-origins:http://localhost:5173}") String origins) {
         this.handler = handler;
         this.tokens = tokens;
         this.aiInterviewService = aiInterviewService;
         this.submissionService = submissionService;
+        ArrayList<String> patterns = new ArrayList<>();
+        for (String origin : origins.split(",")) {
+            if (!origin.isBlank()) patterns.add(origin.trim());
+        }
+        patterns.add("http://localhost:*");
+        patterns.add("http://*.localhost:*");
+        patterns.add("https://*.smarthire.top");
+        patterns.add("https://smarthire.top");
+        this.allowedOriginPatterns = patterns.toArray(String[]::new);
     }
 
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
         registry.addHandler(handler, "/ws/proctor")
-                .setAllowedOriginPatterns("*")
+                .setAllowedOriginPatterns(allowedOriginPatterns)
                 .addInterceptors(new HandshakeInterceptor() {
                     @Override
                     public boolean beforeHandshake(ServerHttpRequest request, ServerHttpResponse response,

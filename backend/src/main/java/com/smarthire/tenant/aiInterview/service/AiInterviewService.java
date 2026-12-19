@@ -1056,7 +1056,7 @@ public class AiInterviewService {
         }
         String tenantId = com.smarthire.multitenancy.context.TenantContext.getCurrentTenant();
         String subject = access.staff() ? "staff" : String.valueOf(interview.getApplication().getCandidate().getId());
-        return proctorTokens.createToken(tenantId, id, com.smarthire.tenant.aiInterview.realtime.ProctorTokenService.Role.CANDIDATE, subject, 86400);
+        return proctorTokens.createToken(tenantId, id, com.smarthire.tenant.aiInterview.realtime.ProctorTokenService.Role.CANDIDATE, subject, 14400);
     }
 
     @Transactional(readOnly = true)

@@ -46,7 +46,7 @@ export function ProctoringStart({ busy, label, onReady }: StartProps) {
     let handedOff: ProctorSession | null = null;
     try {
       if (!prepared.current) {
-        const devices = await prepareProctorDevices(enableCamera, "monitor", true);
+        const devices = await prepareProctorDevices(enableCamera, "monitor", false);
         if (!mounted.current) { stopProctorSession(devices); return; }
         prepared.current = devices;
         setReady(true);
@@ -152,6 +152,7 @@ export function ProctoredInterviewGuard({
   const user = useAuthStore(state => state.user);
   const videoRef = useRef<HTMLVideoElement>(null);
   const hiddenAt = useRef<number | null>(null);
+  const lastFocusViolationAt = useRef<number>(0);
   const autoSubmitted = useRef(false);
   const autoSubmitRef = useRef(onAutoSubmit);
   const violationStorageKey = `smarthire_proctor_violations_${interviewId}`;
@@ -179,7 +180,7 @@ export function ProctoredInterviewGuard({
   useEffect(() => { warningRef.current = warning; }, [warning]);
 
   const send = useCallback((event: ProctorEvent) => {
-    void candidateInterviewApi.proctorEvent(interviewId, event).catch(() => undefined);
+    return candidateInterviewApi.proctorEvent(interviewId, event).catch(() => undefined);
   }, [interviewId]);
 
   useEffect(() => { autoSubmitRef.current = onAutoSubmit; }, [onAutoSubmit]);
@@ -192,7 +193,16 @@ export function ProctoredInterviewGuard({
   }, [initialViolations]);
 
   const violate = useCallback((event: ProctorEvent["event"], message: string, durationSeconds?: number) => {
-    send({ event, detail: message, durationSeconds });
+    const isFocusEvent = event === "FULLSCREEN_EXIT" || event === "PAGE_HIDDEN" || event === "WINDOW_BLUR";
+    const now = Date.now();
+    // Collapse simultaneous blur + visibilitychange + fullscreenchange from a single Alt+Tab into 1 violation.
+    if (isFocusEvent && now - lastFocusViolationAt.current < 2000) {
+      return;
+    }
+    if (isFocusEvent) {
+      lastFocusViolationAt.current = now;
+    }
+    const eventPromise = send({ event, detail: message, durationSeconds });
     const next = violationCount.current + 1;
     violationCount.current = next;
     setViolations(next);
@@ -204,8 +214,11 @@ export function ProctoredInterviewGuard({
     );
     if (next >= MAX_VIOLATIONS && !autoSubmitted.current) {
       autoSubmitted.current = true;
-      send({ event: "PROCTOR_EARLY_EXIT", detail: `Đạt giới hạn vi phạm (${next}/${MAX_VIOLATIONS}): ${message}` });
-      window.setTimeout(() => autoSubmitRef.current(), 800);
+      void (async () => {
+        await eventPromise;
+        await send({ event: "PROCTOR_EARLY_EXIT", detail: `Đạt giới hạn vi phạm (${next}/${MAX_VIOLATIONS}): ${message}` });
+        window.setTimeout(() => autoSubmitRef.current(), 300);
+      })();
     }
   }, [send, t, violationStorageKey]);
 
@@ -312,6 +325,22 @@ export function ProctoredInterviewGuard({
     if (zeroTouchMode) {
       document.addEventListener("mousedown", pointerdown, true);
     }
+    let lastExtendedAt = 0;
+    const checkExtendedScreen = () => {
+      if ((window.screen as Screen & { isExtended?: boolean }).isExtended) {
+        const now = Date.now();
+        if (now - lastExtendedAt >= 15_000) {
+          lastExtendedAt = now;
+          violate("DEVICE_TOUCH_ATTEMPT", "Phát hiện kết nối thêm màn hình phụ trong khi phỏng vấn.");
+        }
+      }
+    };
+    const extendedTimer = window.setInterval(checkExtendedScreen, 5_000);
+    const screenTarget = window.screen as Screen & {
+      addEventListener?: (type: string, listener: () => void) => void;
+      removeEventListener?: (type: string, listener: () => void) => void;
+    };
+    screenTarget.addEventListener?.("change", checkExtendedScreen);
     const heartbeat = window.setInterval(() => send({ event: "HEARTBEAT", detail: "Active proctored session" }), 20_000);
     return () => {
       document.removeEventListener("fullscreenchange", fullscreen);
@@ -324,6 +353,8 @@ export function ProctoredInterviewGuard({
       if (zeroTouchMode) {
         document.removeEventListener("mousedown", pointerdown, true);
       }
+      window.clearInterval(extendedTimer);
+      screenTarget.removeEventListener?.("change", checkExtendedScreen);
       window.clearInterval(heartbeat);
     };
   }, [send, violate, zeroTouchMode, t]);
