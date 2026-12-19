@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock3,
+  CalendarClock,
   FileSearch,
   FlaskConical,
   Play,
@@ -375,6 +376,15 @@ function AssessmentCard({
             label={t("candidate.assess.assessmentsList.statusLabel")}
             value={statusLabel}
           />
+          {test.displayTimeNote ? (
+            <div className="sm:col-span-2">
+              <Fact
+                icon={CalendarClock}
+                label="Thời gian / Hạn tham gia"
+                value={test.displayTimeNote}
+              />
+            </div>
+          ) : null}
         </div>
 
         {test.description ? (

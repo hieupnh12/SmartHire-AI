@@ -3,6 +3,7 @@ package com.smarthire.tenant.notification.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smarthire.domain.enums.ApplicationStatus;
 import com.smarthire.domain.enums.NotificationCategory;
+import com.smarthire.domain.enums.NotificationStatus;
 import com.smarthire.domain.tenant.entity.Application;
 import com.smarthire.domain.tenant.entity.Candidate;
 import com.smarthire.domain.tenant.entity.EmailOutbox;
@@ -36,6 +37,9 @@ public class CandidateNotificationService {
     private final ObjectProvider<TenantPublicUrlService> publicUrls;
     private final ObjectProvider<com.smarthire.tenant.notification.email.TenantEmailRenderer> emailRenderer;
     private final ObjectProvider<FcmPushService> fcmPush;
+
+    @Autowired(required = false)
+    private com.smarthire.tenant.auth.service.InviteMailSender mailSender;
 
     public CandidateNotificationService(
             NotificationRepository notifications,
@@ -201,15 +205,28 @@ public class CandidateNotificationService {
                         .build());
             }
 
-            // 2. Email outbox to candidate login gmail
+            // 2. Email outbox to candidate login gmail (send immediately via company Gmail / SMTP, fallback to outbox retry)
             if (StringUtils.hasText(candidate.getEmail()) && !preferences.emailOff(candidate, category)) {
                 String brand = brand();
                 String subject = "[" + brand + "] " + title + (jobTitle != null ? " - " + jobTitle : "");
+                String trimmedSubject = subject.substring(0, Math.min(255, subject.length()));
+                String toEmail = candidate.getEmail().trim();
+                boolean sent = false;
+                if (mailSender != null) {
+                    try {
+                        sent = mailSender.send(toEmail, trimmedSubject, emailBody);
+                    } catch (Exception ex) {
+                        log.warn("Immediate email failed for {} ({}): {}", toEmail, type, ex.getMessage());
+                    }
+                }
                 outbox.save(EmailOutbox.builder()
                         .purpose(EMAIL_PURPOSE)
-                        .toEmail(candidate.getEmail().trim())
-                        .subject(subject.substring(0, Math.min(255, subject.length())))
+                        .toEmail(toEmail)
+                        .subject(trimmedSubject)
                         .body(emailBody)
+                        .status(sent ? NotificationStatus.SENT : NotificationStatus.PENDING)
+                        .attempts(sent ? 1 : 0)
+                        .sentAt(sent ? java.time.Instant.now() : null)
                         .build());
             }
         } catch (Exception ex) {
