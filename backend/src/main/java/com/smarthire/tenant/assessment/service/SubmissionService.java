@@ -104,7 +104,7 @@ public class SubmissionService {
         submission.setCandidate(candidate);
         if (test.isStrictProctorEnabled()) {
             if (!submission.isProctorApproved()) {
-                throw conflict("Giám sát viên chưa phê duyệt góc máy qua Meet cho bài thi này.", "ASSESSMENT_PROCTOR_NOT_APPROVED");
+                throw conflict("Giám sát viên chưa phê duyệt góc máy camera 45° cho bài thi này.", "ASSESSMENT_PROCTOR_NOT_APPROVED");
             }
         } else {
             submission.setProctorApproved(true);
@@ -217,6 +217,11 @@ public class SubmissionService {
         if (!expire(submission) && submission.getStatus() == TestSubmissionStatus.IN_PROGRESS) {
             requirePlayable(submission.getApplication(), submission.getTest());
             grade(submission, false);
+            if (proctorSignaling != null) {
+                proctorSignaling.notifyAssessmentCompleted(
+                        com.smarthire.multitenancy.context.TenantContext.getCurrentTenant(),
+                        submission.getId());
+            }
         } else if (!submission.getStatus().isFinished()
                 && !submission.getStatus().isPendingOrSubmitted()
                 && !submission.getStatus().isGrading()
@@ -445,6 +450,11 @@ public class SubmissionService {
         if (submission.getStatus() == TestSubmissionStatus.IN_PROGRESS
                 && !Instant.now().isBefore(deadline(submission))) {
             grade(submission, true);
+            if (proctorSignaling != null) {
+                proctorSignaling.notifyAssessmentCompleted(
+                        com.smarthire.multitenancy.context.TenantContext.getCurrentTenant(),
+                        submission.getId());
+            }
             return true;
         }
         return false;
@@ -618,6 +628,112 @@ public class SubmissionService {
         return new BusinessException(message, HttpStatus.BAD_REQUEST, "INVALID_ANSWERS");
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.smarthire.tenant.aiInterview.realtime.ProctorTokenService proctorTokens;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.smarthire.tenant.aiInterview.realtime.ProctorSignalingWebSocketHandler proctorSignaling;
+
+    @Transactional(readOnly = true)
+    public String issueProctorCameraToken(long id) {
+        Candidate currentCandidate = candidate();
+        Submission submission = submissions.findById(id)
+                .filter(s -> s.getCandidate() != null && s.getCandidate().getId().equals(currentCandidate.getId()))
+                .orElseThrow(this::notFound);
+        if (submission.getStatus() != TestSubmissionStatus.NOT_STARTED && submission.getStatus() != TestSubmissionStatus.IN_PROGRESS) {
+            throw conflict("Lượt thi đã kết thúc", "SUBMISSION_CLOSED");
+        }
+        String tenantId = com.smarthire.multitenancy.context.TenantContext.getCurrentTenant();
+        if (proctorTokens == null || tenantId == null || tenantId.isBlank()) {
+            throw conflict("Không thể khởi tạo phiên giám sát camera", "PROCTOR_UNAVAILABLE");
+        }
+        String subject = "candidate:" + currentCandidate.getId();
+        return proctorTokens.createToken(
+                tenantId,
+                submission.getId(),
+                com.smarthire.tenant.aiInterview.realtime.ProctorTokenService.Role.CANDIDATE,
+                subject,
+                4 * 3600L,
+                com.smarthire.tenant.aiInterview.realtime.ProctorTokenService.SCOPE_ASSESSMENT);
+    }
+
+    @Transactional(readOnly = true)
+    public String issueProctorViewerToken(long id) {
+        requireStaff();
+        var staff = access.actor();
+        Submission submission = submissions.findById(id)
+                .orElseThrow(() -> new BusinessException("Submission not found", HttpStatus.NOT_FOUND, "SUBMISSION_NOT_FOUND"));
+        access.requireJob(submission.getApplication().getJob());
+        String tenantId = com.smarthire.multitenancy.context.TenantContext.getCurrentTenant();
+        if (proctorTokens == null || tenantId == null || tenantId.isBlank()) {
+            throw conflict("Không thể khởi tạo phiên xem camera giám sát", "PROCTOR_UNAVAILABLE");
+        }
+        String subject = staff != null ? "staff:" + staff.getId() : "staff";
+        return proctorTokens.createToken(
+                tenantId,
+                submission.getId(),
+                com.smarthire.tenant.aiInterview.realtime.ProctorTokenService.Role.STAFF,
+                subject,
+                4 * 3600L,
+                com.smarthire.tenant.aiInterview.realtime.ProctorTokenService.SCOPE_ASSESSMENT);
+    }
+
+    public boolean isProctorSessionActive(String tenantId, long id) {
+        if (tenantId == null || tenantId.isBlank()) return false;
+        String previous = com.smarthire.multitenancy.context.TenantContext.getCurrentTenant();
+        try {
+            com.smarthire.multitenancy.context.TenantContext.setCurrentTenant(tenantId);
+            return submissions.findById(id)
+                    .map(s -> (s.getStatus() == TestSubmissionStatus.NOT_STARTED || s.getStatus() == TestSubmissionStatus.IN_PROGRESS)
+                            && (s.getProctorTerminatedReason() == null || s.getProctorTerminatedReason().isBlank()))
+                    .orElse(false);
+        } finally {
+            if (previous != null) com.smarthire.multitenancy.context.TenantContext.setCurrentTenant(previous);
+            else com.smarthire.multitenancy.context.TenantContext.clear();
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.Map<String, Object> publicProctorInfo(long id) {
+        Submission submission = submissions.findById(id)
+                .orElseThrow(() -> new BusinessException("Submission not found", HttpStatus.NOT_FOUND, "SUBMISSION_NOT_FOUND"));
+        boolean finished = isFinished(submission.getStatus())
+                || (submission.getProctorTerminatedReason() != null && !submission.getProctorTerminatedReason().isBlank());
+        java.util.Map<String, Object> info = new java.util.LinkedHashMap<>();
+        info.put("interviewId", submission.getId());
+        info.put("submissionId", submission.getId());
+        info.put("candidateName", submission.getCandidate() != null ? submission.getCandidate().getFullName() : "Ứng viên");
+        info.put("jobTitle", submission.getTest() != null ? submission.getTest().getTitle() : "Bài kiểm tra kỹ thuật");
+        info.put("status", submission.getStatus().name());
+        info.put("proctorApproved", submission.isProctorApproved());
+        info.put("proctorCandidateReady", submission.isProctorCandidateReady());
+        info.put("finished", finished);
+        return info;
+    }
+
+    @Transactional
+    public void signalProctorCandidateReadyByToken(long id) {
+        Submission submission = submissions.findById(id)
+                .orElseThrow(() -> new BusinessException("Submission not found", HttpStatus.NOT_FOUND, "SUBMISSION_NOT_FOUND"));
+        if (submission.getStatus() != TestSubmissionStatus.NOT_STARTED && submission.getStatus() != TestSubmissionStatus.IN_PROGRESS) {
+            return;
+        }
+        boolean wasReady = submission.isProctorCandidateReady();
+        submission.setProctorCandidateReady(true);
+        Submission saved = submissions.save(submission);
+        if (!wasReady && staffNotifications != null && !isDemoPaper(saved.getTest())) {
+            var application = saved.getApplication();
+            var job = application.getJob();
+            staffNotifications.notifyJobStaff(job, application, com.smarthire.domain.enums.NotificationCategory.ASSESSMENT,
+                    "STAFF_PROCTOR_CANDIDATE_READY",
+                    "Ứng viên đang chờ duyệt góc máy camera",
+                    saved.getCandidate().getFullName() + " đã kết nối điện thoại góc 45° cho bài \""
+                            + saved.getTest().getTitle() + "\" — vị trí " + job.getTitle()
+                            + ". Vui lòng mở Xem Camera trực tiếp để kiểm tra và duyệt góc máy.",
+                    "/recruiter/jobs/" + job.getId() + "/assessments/submissions");
+        }
+    }
+
     @Transactional
     public SubmissionResponse signalProctorCandidateReady(long id) {
         Submission submission = owned(id, candidate());
@@ -632,10 +748,10 @@ public class SubmissionService {
             var job = application.getJob();
             staffNotifications.notifyJobStaff(job, application, com.smarthire.domain.enums.NotificationCategory.ASSESSMENT,
                     "STAFF_PROCTOR_CANDIDATE_READY",
-                    "Ứng viên đang chờ duyệt góc máy Meet",
+                    "Ứng viên đang chờ duyệt góc máy camera",
                     saved.getCandidate().getFullName() + " đã kết nối điện thoại góc 45° cho bài \""
                             + saved.getTest().getTitle() + "\" — vị trí " + job.getTitle()
-                            + ". Vui lòng mở phòng Meet kiểm tra và bấm Duyệt Meet để ứng viên vào thi.",
+                            + ". Vui lòng mở Xem Camera trực tiếp để kiểm tra và bấm Duyệt góc máy.",
                     "/recruiter/jobs/" + job.getId() + "/assessments/submissions");
         }
         return response(saved);
@@ -684,7 +800,14 @@ public class SubmissionService {
         submission.setSubmittedAt(Instant.now());
         submission.setProctorTerminatedReason(cleanReason);
         submission.setNotes((submission.getNotes() == null ? "" : submission.getNotes() + "\n") + "[PROCTOR_TERMINATED] " + cleanReason);
-        return response(submissions.save(submission));
+        Submission saved = submissions.save(submission);
+        if (proctorSignaling != null) {
+            proctorSignaling.notifyAssessmentTerminated(
+                    com.smarthire.multitenancy.context.TenantContext.getCurrentTenant(),
+                    saved.getId(),
+                    cleanReason);
+        }
+        return response(saved);
     }
 
     @Transactional

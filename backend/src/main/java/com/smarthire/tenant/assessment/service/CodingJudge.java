@@ -40,8 +40,8 @@ public class CodingJudge {
             this.http = customClient;
         } else {
             var factory = new SimpleClientHttpRequestFactory();
-            factory.setConnectTimeout(5000);
-            factory.setReadTimeout(30000);
+            factory.setConnectTimeout(3000);
+            factory.setReadTimeout(12000);
 
             var builder = RestClient.builder().requestFactory(factory);
 

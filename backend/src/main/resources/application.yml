@@ -3,8 +3,8 @@ spring:
     name: smarthire-backend
   servlet:
     multipart:
-      max-file-size: ${CV_MAX_FILE:10MB}
-      max-request-size: ${CV_MAX_REQUEST:12MB}
+      max-file-size: ${MULTIPART_MAX_FILE:500MB}
+      max-request-size: ${MULTIPART_MAX_REQUEST:510MB}
   config:
     import: optional:file:.env[.properties]
   jpa:
@@ -116,6 +116,9 @@ app:
     admin-password: ${BOOTSTRAP_ADMIN_PASSWORD}
   cors:
     allowed-origins: ${CORS_ORIGINS}
+  firebase:
+    credentials-path: ${FIREBASE_CREDENTIALS_PATH:}
+    credentials-json: ${FIREBASE_CREDENTIALS_JSON:}
   redis:
     ttl:
       job-list-seconds: 120

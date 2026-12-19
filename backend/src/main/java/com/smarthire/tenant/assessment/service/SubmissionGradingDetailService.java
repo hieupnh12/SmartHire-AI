@@ -56,9 +56,20 @@ public class SubmissionGradingDetailService {
         return submission;
     }
 
-    @Transactional
+    private Submission completedRead(long id) {
+        if (!access.staff()) throw new BusinessException("Staff access required", HttpStatus.FORBIDDEN, "ASSESSMENT_FORBIDDEN");
+        access.actor();
+        var submission = submissions.findById(id).or(() -> submissions.findLockedById(id))
+                .orElseThrow(() -> new BusinessException("Submission not found", HttpStatus.NOT_FOUND, "ASSESSMENT_NOT_FOUND"));
+        access.requireJob(submission.getTest().getJob());
+        if (submission.getStatus() == TestSubmissionStatus.NOT_STARTED || submission.getStatus() == TestSubmissionStatus.IN_PROGRESS)
+            throw conflict("Submit before reviewing", "SUBMISSION_NOT_SUBMITTED");
+        return submission;
+    }
+
+    @Transactional(readOnly = true)
     public SubmissionGradingDetailResponse detail(long id) {
-        return response(completed(id));
+        return response(completedRead(id));
     }
 
     private SubmissionGradingDetailResponse response(Submission submission) {
@@ -78,12 +89,17 @@ public class SubmissionGradingDetailService {
                         .map(answer -> new SubmissionGradingDetailResponse.CustomRunRow(answer.getQuestion().getId(),
                                 answer.getQuestion().getQuestionText(), answer.getCustomRunCount())).toList(),
                 risk.score(), risk.level(), risk.counts());
+        String resultEmailStatus = emails
+                .findTopByPurposeAndReferenceKeyOrderByIdDesc("ASSESSMENT_RESULT", "assessment-result:" + submission.getId())
+                .map(email -> email.getStatus().name())
+                .orElse(null);
         return new SubmissionGradingDetailResponse(submission.getId(), submission.getTest().getTitle(), candidate.getFullName(), candidate.getEmail(),
                 submission.getStatus(), submission.getScore(), paper.stream().mapToInt(question -> question.getPoints()).sum(), submission.getTest().getPassingScore(), canEmail,
                 new SubmissionGradingDetailResponse.ObjectiveSummary((int) objectiveAnswers.stream().filter(answer -> Boolean.TRUE.equals(answer.getCorrect())).count(), objective.size(),
                     objectiveAnswers.stream().map(answer -> answer.getScore() == null ? BigDecimal.ZERO : answer.getScore()).reduce(BigDecimal.ZERO, BigDecimal::add),
                     objective.stream().mapToInt(question -> question.getPoints()).sum()), grading.reviews(submission.getId()), integrity,
-                submission.getScreenRecordingUrl(), submission.getScreenRecordingDurationSeconds(), submission.getScreenRecordingUploadedAt());
+                submission.getScreenRecordingUrl(), submission.getScreenRecordingDurationSeconds(), submission.getScreenRecordingUploadedAt(),
+                submission.getTest().isAutoGradingEnabled(), resultEmailStatus);
     }
 
     @Transactional

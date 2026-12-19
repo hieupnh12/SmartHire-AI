@@ -62,10 +62,20 @@ public class RankingDataRepository {
     /** Submission scores are raw earned points; ranking components are on a 0-100 scale. */
     public java.math.BigDecimal assessmentPercent(Submission submission) {
         if (submission.getScore() == null) return null;
+        return normalizeAssessmentPoints(submission, submission.getScore());
+    }
+
+    public java.math.BigDecimal assessmentPassingPercent(Submission submission) {
+        if (submission == null || submission.getTest() == null || submission.getTest().getPassingScore() == null) return null;
+        return normalizeAssessmentPoints(submission, submission.getTest().getPassingScore());
+    }
+
+    private java.math.BigDecimal normalizeAssessmentPoints(Submission submission, java.math.BigDecimal rawPoints) {
+        if (submission == null || submission.getTest() == null || rawPoints == null) return null;
         Long total = em.createQuery("select coalesce(sum(q.points), 0) from Question q where q.test.id = :id", Long.class)
                 .setParameter("id", submission.getTest().getId()).getSingleResult();
         if (total == null || total <= 0) return null;
-        return submission.getScore().multiply(java.math.BigDecimal.valueOf(100))
+        return rawPoints.multiply(java.math.BigDecimal.valueOf(100))
                 .divide(java.math.BigDecimal.valueOf(total), 2, java.math.RoundingMode.HALF_UP);
     }
     public List<AiInterview> aiInterviews(long appId) {

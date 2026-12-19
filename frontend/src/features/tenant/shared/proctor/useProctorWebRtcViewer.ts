@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { aiInterviewApi } from "@/api/tenant/aiInterviewApi";
+import { assessmentApi } from "@/api/tenant/assessmentApi";
 import { PROCTOR_ICE_CONFIG } from "./proctorIceConfig";
 
 export type ProctorViewerStatus = "waiting" | "connecting" | "connected" | "disconnected" | "error";
 
-export function useProctorWebRtcViewer(interviewId: number, enabled: boolean) {
+export function useProctorWebRtcViewer(
+  entityId: number,
+  enabled: boolean,
+  mode: "ai-interview" | "assessment" = "ai-interview",
+) {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [status, setStatus] = useState<ProctorViewerStatus>("waiting");
   const [error, setError] = useState<string | null>(null);
@@ -13,13 +18,14 @@ export function useProctorWebRtcViewer(interviewId: number, enabled: boolean) {
   const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
-    if (!enabled || !interviewId) {
+    if (!enabled || !entityId) {
       setStream(null);
       setStatus("disconnected");
       return;
     }
 
     let cancelled = false;
+    let terminalStop = false;
     let reconnectTimer: number | undefined;
     let pingTimer: number | undefined;
     let pendingIce: RTCIceCandidateInit[] = [];
@@ -51,7 +57,10 @@ export function useProctorWebRtcViewer(interviewId: number, enabled: boolean) {
       if (cancelled) return;
       try {
         setError(null);
-        const { token } = await aiInterviewApi.proctorViewerToken(interviewId);
+        const { token } =
+          mode === "assessment"
+            ? await assessmentApi.proctorViewerToken(entityId)
+            : await aiInterviewApi.proctorViewerToken(entityId);
         if (cancelled) return;
 
         const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -74,6 +83,19 @@ export function useProctorWebRtcViewer(interviewId: number, enabled: boolean) {
           try {
             msg = JSON.parse(event.data);
           } catch {
+            return;
+          }
+
+          if (msg.type === "proctor-completed" || msg.type === "proctor-terminated") {
+            terminalStop = true;
+            if (pingTimer) window.clearInterval(pingTimer);
+            cleanupPeer();
+            setStatus("disconnected");
+            try {
+              ws.close();
+            } catch {
+              // ignore
+            }
             return;
           }
 
@@ -162,9 +184,11 @@ export function useProctorWebRtcViewer(interviewId: number, enabled: boolean) {
         ws.onclose = () => {
           if (pingTimer) window.clearInterval(pingTimer);
           cleanupPeer();
-          if (!cancelled) {
+          if (!cancelled && !terminalStop) {
             setStatus("waiting");
             reconnectTimer = window.setTimeout(() => void connect(), 3000);
+          } else if (terminalStop && !cancelled) {
+            setStatus("disconnected");
           }
         };
       } catch (err) {
@@ -188,7 +212,7 @@ export function useProctorWebRtcViewer(interviewId: number, enabled: boolean) {
       }
       cleanupPeer();
     };
-  }, [interviewId, enabled]);
+  }, [entityId, enabled, mode]);
 
   const sendNote = useCallback((message: string): boolean => {
     const trimmed = message.trim();

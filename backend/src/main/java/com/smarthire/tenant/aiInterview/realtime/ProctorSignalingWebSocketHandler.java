@@ -147,17 +147,29 @@ public class ProctorSignalingWebSocketHandler extends TextWebSocketHandler {
 
     /** Immediately broadcasts a proctor termination event to all active room listeners, viewers, and phone camera. */
     public void notifyTerminated(String tenantId, long interviewId, String reason) {
-        broadcastRoomEvent(tenantId, interviewId, "proctor-terminated", reason);
+        broadcastRoomEvent(tenantId + ":" + interviewId, "proctor-terminated", reason);
     }
 
     /** Broadcasts interview completion so the phone camera and viewers stop streaming automatically. */
     public void notifyCompleted(String tenantId, long interviewId) {
-        broadcastRoomEvent(tenantId, interviewId, "proctor-completed", null);
+        broadcastRoomEvent(tenantId + ":" + interviewId, "proctor-completed", null);
     }
 
-    private void broadcastRoomEvent(String tenantId, long interviewId, String type, String reason) {
+    /** Broadcasts assessment termination so the phone camera and viewers stop streaming automatically. */
+    public void notifyAssessmentTerminated(String tenantId, long submissionId, String reason) {
         if (tenantId == null || tenantId.isBlank()) return;
-        Room room = rooms.get(tenantId + ":" + interviewId);
+        broadcastRoomEvent(tenantId + ":assessment:" + submissionId, "proctor-terminated", reason);
+    }
+
+    /** Broadcasts assessment completion so the phone camera and viewers stop streaming automatically. */
+    public void notifyAssessmentCompleted(String tenantId, long submissionId) {
+        if (tenantId == null || tenantId.isBlank()) return;
+        broadcastRoomEvent(tenantId + ":assessment:" + submissionId, "proctor-completed", null);
+    }
+
+    private void broadcastRoomEvent(String roomKey, String type, String reason) {
+        if (roomKey == null || roomKey.isBlank() || roomKey.startsWith("null:")) return;
+        Room room = rooms.remove(roomKey);
         if (room == null) return;
         ObjectNode node = mapper.createObjectNode().put("type", type);
         if (reason != null) {
@@ -165,12 +177,24 @@ public class ProctorSignalingWebSocketHandler extends TextWebSocketHandler {
         }
         for (WebSocketSession listener : room.roomListeners.values()) {
             sendJson(listener, node);
+            closeQuietly(listener);
         }
         for (WebSocketSession viewer : room.viewers.values()) {
             sendJson(viewer, node);
+            closeQuietly(viewer);
         }
         if (room.candidateSession != null) {
             sendJson(room.candidateSession, node);
+            closeQuietly(room.candidateSession);
+        }
+    }
+
+    private void closeQuietly(WebSocketSession session) {
+        if (session == null || !session.isOpen()) return;
+        synchronized (session) {
+            try {
+                session.close(CloseStatus.NORMAL);
+            } catch (IOException ignored) {}
         }
     }
 

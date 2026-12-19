@@ -13,8 +13,10 @@ import {
 } from "lucide-react";
 import type { AvailableAssessment } from "@/api/types/assessment";
 import { assessmentApi } from "@/api/tenant/assessmentApi";
+import { ExpandableQrCode } from "@/components/shared/ExpandableQrCode";
 import { Button } from "@/components/ux/Button";
 import { useT } from "@/i18n";
+import { getApiErrorMessage } from "@/lib/axios";
 import { toast } from "@/stores/toastStore";
 import {
   prepareProctorDevices,
@@ -43,19 +45,72 @@ export function AssessmentProctorGate({ busy, label, test, applicationId, onRead
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [signalingReady, setSignalingReady] = useState(false);
+  const [resolvedSubId, setResolvedSubId] = useState<number | null>(test?.submissionId ?? null);
+  const [cameraToken, setCameraToken] = useState<string | null>(null);
+  const [loadingCameraLink, setLoadingCameraLink] = useState(false);
+  const [cameraLinkError, setCameraLinkError] = useState<string | null>(null);
   const prepared = useRef<ProctorSession | null>(null);
   const mounted = useRef(true);
   const preparingRef = useRef(false);
 
   const isStrictMode = !!test?.strictProctorEnabled;
-  const isApproved = !isStrictMode || !!test?.proctorApproved;
-  const isCandidateReady = !!test?.proctorCandidateReady;
-  const meetUrl =
-    test?.proctorMeetUrl ||
-    `https://meet.jit.si/smarthire-proctor-test-${test?.id ?? 0}#config.prejoinPageEnabled=false&config.disableDeepLinking=true`;
-  const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(
-    meetUrl
-  )}&margin=4`;
+  const finishedStatuses = ["SUBMITTED", "COMPLETED", "GRADED", "FAILED", "EXPIRED"];
+  const isFinishedPrev = Boolean(test?.submissionStatus && finishedStatuses.includes(test.submissionStatus));
+  const isApproved = !isStrictMode || (!isFinishedPrev && !!test?.proctorApproved);
+  const isCandidateReady = !isFinishedPrev && !!test?.proctorCandidateReady;
+
+  useEffect(() => {
+    if (test?.submissionId && test.submissionId !== resolvedSubId) {
+      setResolvedSubId(test.submissionId);
+    }
+  }, [test?.submissionId, resolvedSubId]);
+
+  useEffect(() => {
+    if (!isStrictMode || !test?.id || !applicationId) return;
+    let cancelled = false;
+
+    const loadCameraLink = async () => {
+      setLoadingCameraLink(true);
+      setCameraLinkError(null);
+      try {
+        const finishedStatuses = ["SUBMITTED", "COMPLETED", "GRADED", "FAILED", "EXPIRED"];
+        const isFinishedPrev = Boolean(test.submissionStatus && finishedStatuses.includes(test.submissionStatus));
+        let subId = isFinishedPrev ? null : (test.submissionId ?? resolvedSubId);
+        if (!subId) {
+          const sub = await assessmentApi.prepare(test.id, applicationId);
+          subId = sub.id;
+          if (!cancelled) {
+            setResolvedSubId(subId);
+            onRefreshTest?.();
+          }
+        }
+        const res = await assessmentApi.proctorCameraToken(subId);
+        if (!cancelled) {
+          setCameraToken(res.token);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setCameraLinkError(
+            getApiErrorMessage(err, "Không thể tạo mã QR camera giám sát. Vui lòng tải lại trang."),
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoadingCameraLink(false);
+        }
+      }
+    };
+
+    void loadCameraLink();
+    return () => {
+      cancelled = true;
+    };
+  }, [isStrictMode, test?.id, test?.submissionId, applicationId]);
+
+  const cameraUrl =
+    cameraToken && resolvedSubId
+      ? `${window.location.origin}/proctor-camera/${resolvedSubId}?token=${encodeURIComponent(cameraToken)}`
+      : "";
 
   useEffect(() => {
     mounted.current = true;
@@ -66,10 +121,11 @@ export function AssessmentProctorGate({ busy, label, test, applicationId, onRead
     };
   }, []);
 
-  const copyMeetUrl = async () => {
+  const copyCameraUrl = async () => {
+    if (!cameraUrl) return;
     try {
-      await navigator.clipboard.writeText(meetUrl);
-      toast.success("Đã sao chép đường dẫn phòng giám sát!");
+      await navigator.clipboard.writeText(cameraUrl);
+      toast.success("Đã sao chép đường dẫn camera giám sát!");
     } catch {
       toast.error("Không thể sao chép đường dẫn.");
     }
@@ -79,15 +135,16 @@ export function AssessmentProctorGate({ busy, label, test, applicationId, onRead
     if (!test || !applicationId) return;
     setSignalingReady(true);
     try {
-      let subId = test.submissionId;
+      let subId = resolvedSubId ?? test.submissionId;
       if (!subId) {
         const sub = await assessmentApi.prepare(test.id, applicationId);
         subId = sub.id;
+        setResolvedSubId(subId);
       }
       await assessmentApi.proctorReady(subId);
       toast.success("Đã thông báo tới Giám sát viên! Vui lòng giữ nguyên góc máy điện thoại.");
       onRefreshTest?.();
-    } catch (err) {
+    } catch {
       toast.error("Không thể gửi trạng thái sẵn sàng. Vui lòng thử lại.");
     } finally {
       setSignalingReady(false);
@@ -102,7 +159,7 @@ export function AssessmentProctorGate({ busy, label, test, applicationId, onRead
     let handedOff: ProctorSession | null = null;
     try {
       if (!prepared.current) {
-        const devices = await prepareProctorDevices(true, "monitor");
+        const devices = await prepareProctorDevices(true, "monitor", false, true);
         if (!mounted.current) {
           stopProctorSession(devices);
           return;
@@ -149,7 +206,7 @@ export function AssessmentProctorGate({ busy, label, test, applicationId, onRead
         <p className="text-sm font-semibold">{t("candidate.assess.proctorGate.title")}</p>
         <p className="mt-0.5 text-xs text-[var(--color-on-surface-variant)]">
           {isStrictMode
-            ? "Bài thi yêu cầu giám sát nâng cao: Kiểm tra thiết bị và kết nối Meet qua điện thoại phụ."
+            ? "Bài thi yêu cầu giám sát nâng cao: Kiểm tra thiết bị và kết nối camera điện thoại phụ trực tiếp."
             : "Kiểm tra quyền truy cập microphone, camera và chia sẻ toàn màn hình."}
         </p>
       </div>
@@ -166,53 +223,68 @@ export function AssessmentProctorGate({ busy, label, test, applicationId, onRead
         </span>
         {isStrictMode && (
           <span className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 px-2.5 py-1.5 font-medium shadow-2xs">
-            <Smartphone className="size-3.5 text-indigo-600" aria-hidden="true" /> Meet 45°
+            <Smartphone className="size-3.5 text-indigo-600" aria-hidden="true" /> Camera 45°
           </span>
         )}
       </div>
 
-      {/* Strict Live Proctoring: Secondary Phone Meet & HR Approval */}
+      {/* Strict Live Proctoring: Secondary Phone Direct WebRTC Camera & HR Approval */}
       {isStrictMode && (
         <div className="rounded-xl border border-indigo-200 bg-white p-3.5 space-y-3 shadow-2xs">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-indigo-900 border-b border-indigo-100 pb-2">
             <Smartphone className="size-4 text-indigo-600" />
-            <span>Kết nối điện thoại giám sát (Góc nghiêng 45°)</span>
+            <span>Kết nối điện thoại giám sát trực tiếp (Góc nghiêng 45°)</span>
           </div>
 
           <div className="flex flex-col sm:flex-row gap-3 items-center">
-            <div className="size-24 shrink-0 rounded-lg border border-slate-200 bg-slate-50 p-1 flex items-center justify-center">
-              <img
-                src={qrCodeUrl}
-                alt="QR Code Meet"
-                className="size-full object-contain"
-                onError={(e) => {
-                  (e.target as HTMLElement).style.display = "none";
-                }}
+            <div className="flex flex-col items-center gap-1 shrink-0">
+              <ExpandableQrCode
+                value={cameraUrl}
+                loading={loadingCameraLink}
+                loadingText="Đang tạo QR..."
+                emptyText="Chưa có QR"
+                alt="QR Code Camera giám sát"
+                sizeClassName="size-28"
+                modalTitle="Mã QR Camera giám sát (45°)"
+                modalDescription="Dùng camera điện thoại quét mã QR bên dưới để mở trang camera giám sát trực tiếp (không cần đăng nhập)."
+                onCopy={() => void copyCameraUrl()}
+                openHref={cameraUrl || undefined}
               />
+              {cameraUrl && (
+                <span className="text-[10px] font-medium text-slate-500">
+                  Nhấn mã để phóng to
+                </span>
+              )}
             </div>
             <div className="text-xs text-slate-600 space-y-1.5 flex-1 min-w-0">
               <p className="font-medium text-slate-900">
-                1. Dùng điện thoại quét mã QR để tham gia phòng Meet.
+                1. Dùng điện thoại quét mã QR để mở camera giám sát trực tiếp (không cần đăng nhập).
               </p>
               <p>
                 2. Đặt điện thoại nghiêng <strong>45°</strong> bao quát: 2 bàn tay, bàn phím và màn hình máy tính.
               </p>
+              {cameraLinkError && (
+                <p className="text-[11px] font-medium text-rose-600">{cameraLinkError}</p>
+              )}
               <div className="flex items-center gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={copyMeetUrl}
-                  className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-200"
+                  onClick={copyCameraUrl}
+                  disabled={!cameraUrl}
+                  className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-200 disabled:opacity-50"
                 >
-                  <Copy className="size-3" /> Copy link Meet
+                  <Copy className="size-3" /> Copy link camera
                 </button>
-                <a
-                  href={meetUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-600 hover:underline"
-                >
-                  Mở Meet <ExternalLink className="size-3" />
-                </a>
+                {cameraUrl && (
+                  <a
+                    href={cameraUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-600 hover:underline"
+                  >
+                    Mở camera <ExternalLink className="size-3" />
+                  </a>
+                )}
               </div>
             </div>
           </div>
@@ -228,13 +300,13 @@ export function AssessmentProctorGate({ busy, label, test, applicationId, onRead
                 onClick={handleSignalReady}
               >
                 <Smartphone className="size-3.5" />
-                {signalingReady ? "Đang gửi tín hiệu..." : "Tôi đã vào Meet & đặt góc máy 45°"}
+                {signalingReady ? "Đang gửi tín hiệu..." : "Tôi đã mở camera & đặt góc máy 45°"}
               </Button>
             ) : !isApproved ? (
               <div className="flex items-center gap-2 rounded-lg bg-amber-50 p-2.5 text-xs text-amber-800 border border-amber-200 animate-pulse">
                 <Clock3 className="size-4 shrink-0 text-amber-600" />
                 <span>
-                  <strong>Đang chờ Giám sát viên phê duyệt:</strong> HR đang kiểm tra góc máy điện thoại của bạn trên Meet. Nút làm bài sẽ tự mở khi được duyệt.
+                  <strong>Đang chờ Giám sát viên phê duyệt:</strong> HR đang kiểm tra góc máy trực tiếp từ điện thoại của bạn. Nút làm bài sẽ tự mở khi được duyệt.
                 </span>
               </div>
             ) : (

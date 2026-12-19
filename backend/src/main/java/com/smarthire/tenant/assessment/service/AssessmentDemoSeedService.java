@@ -61,6 +61,10 @@ public class AssessmentDemoSeedService {
             test.setAutoGradingEnabled(true);
             test = tests.save(test);
         }
+        if (test.isStrictProctorEnabled()) {
+            test.setStrictProctorEnabled(false);
+            test = tests.save(test);
+        }
         updateDemoCodingStarter(test);
         return test;
     }

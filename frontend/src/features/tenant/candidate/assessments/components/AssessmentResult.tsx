@@ -315,7 +315,7 @@ export function AssessmentResult({ submission, back, onRetake, retaking }: Props
                     </span>
                   </div>
 
-                  {evaluatedAnswers.map(({ answer, question }) => {
+                  {evaluatedAnswers.map(({ answer, question }, idx) => {
                     const evalData = (answer.evaluation ?? {}) as Record<string, any>;
                     const codeReview = (evalData.code_review ?? evalData) as Record<string, any>;
                     const isCoding = question?.questionType === "CODING";
@@ -327,7 +327,8 @@ export function AssessmentResult({ submission, back, onRetake, retaking }: Props
                     const cleanCode = codeReview.clean_code;
                     const hardcodeFlag = evalData.hardcode_suspected || codeReview.hardcode_suspected;
                     const criteria = Array.isArray(evalData.criteria_results) ? evalData.criteria_results : [];
-                    const order = question?.questionOrder ?? 1;
+                    const qIndex = (submission.questions ?? []).findIndex((q) => q.id === answer.questionId);
+                    const order = qIndex >= 0 ? qIndex + 1 : idx + 1;
 
                     return (
                       <div

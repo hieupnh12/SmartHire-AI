@@ -203,6 +203,7 @@ export function HumanInterviewRoomPage() {
   const [recordedBlobUrl, setRecordedBlobUrl] = useState<string | null>(null);
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
   const [isSavingRecording, setIsSavingRecording] = useState(false);
+  const [autoSaveSucceeded, setAutoSaveSucceeded] = useState(false);
 
   // Timer for recording
   useEffect(() => {
@@ -217,7 +218,7 @@ export function HumanInterviewRoomPage() {
     };
   }, [isRecording]);
 
-  // Clean up recording stream on unmount
+  // Clean up recording stream on unmount only
   useEffect(() => {
     return () => {
       if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
@@ -226,11 +227,56 @@ export function HumanInterviewRoomPage() {
       if (recordingStreamRef.current) {
         recordingStreamRef.current.getTracks().forEach((track) => track.stop());
       }
+    };
+  }, []);
+
+  // Revoke previous object URL when replaced or unmounted
+  useEffect(() => {
+    return () => {
       if (recordedBlobUrl) {
         URL.revokeObjectURL(recordedBlobUrl);
       }
     };
   }, [recordedBlobUrl]);
+
+  const saveRecordedBlob = async (blob: Blob, closeOnSuccess = false) => {
+    if (blob.size === 0) return;
+    setIsSavingRecording(true);
+    setAutoSaveSucceeded(false);
+    try {
+      try {
+        const signed = await humanInterviewApi.recordingUploadSignature(interviewId);
+        const uploaded = await uploadBlobToCloudinary(
+          signed,
+          blob,
+          `smarthire-room-session-${interviewId}-${Date.now()}.webm`,
+        );
+        await humanInterviewApi.attachRecordingLink(interviewId, {
+          recordingUrl: uploaded.videoUrl,
+          recordingType: blob.type || "video/webm",
+          recordingSize: blob.size,
+          source: "SMARTHIRE_RECORDER",
+        });
+      } catch {
+        // Fallback to backend multipart upload (supports local disk storage)
+        await humanInterviewApi.uploadRecording(interviewId, blob, "SMARTHIRE_RECORDER");
+      }
+      setAutoSaveSucceeded(true);
+      toast.success("Đã tự động lưu video bản ghi mới nhất vào buổi phỏng vấn!");
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["human-interview", interviewId] }),
+        client.invalidateQueries({ queryKey: ["human-interviews", "detail", interviewId] }),
+        client.invalidateQueries({ queryKey: ["human-interviews"] }),
+      ]);
+      if (closeOnSuccess) {
+        setPreviewModalOpen(false);
+      }
+    } catch (err) {
+      toast.error(`Không thể tự động lưu video: ${getApiErrorMessage(err)}`);
+    } finally {
+      setIsSavingRecording(false);
+    }
+  };
 
   const startRecording = async () => {
     try {
@@ -269,6 +315,9 @@ export function HumanInterviewRoomPage() {
         setPreviewModalOpen(true);
         setIsRecording(false);
         stream.getTracks().forEach((track) => track.stop());
+        if (!isCandidate && blob.size > 0) {
+          void saveRecordedBlob(blob, false);
+        }
       };
 
       const videoTrack = stream.getVideoTracks()[0];
@@ -308,28 +357,7 @@ export function HumanInterviewRoomPage() {
 
   const handleSaveToInterview = async () => {
     if (!recordedBlob) return;
-    setIsSavingRecording(true);
-    try {
-      const signed = await humanInterviewApi.recordingUploadSignature(interviewId);
-      const uploaded = await uploadBlobToCloudinary(
-        signed,
-        recordedBlob,
-        `smarthire-room-session-${interviewId}.webm`,
-      );
-      await humanInterviewApi.attachRecordingLink(interviewId, {
-        recordingUrl: uploaded.videoUrl,
-        recordingType: recordedBlob.type || "video/webm",
-        source: "SMARTHIRE_RECORDER",
-      });
-      toast.success(t("candidate.assess.humanMeeting.saveSuccess"));
-      await client.invalidateQueries({ queryKey: ["human-interview", interviewId] });
-      await client.invalidateQueries({ queryKey: ["human-interviews"] });
-      setPreviewModalOpen(false);
-    } catch (err) {
-      toast.error(getApiErrorMessage(err));
-    } finally {
-      setIsSavingRecording(false);
-    }
+    await saveRecordedBlob(recordedBlob, true);
   };
 
   const interview = useQuery({
@@ -720,7 +748,11 @@ export function HumanInterviewRoomPage() {
                 </div>
               )}
               <p className="text-xs text-slate-300 leading-relaxed">
-                {t("candidate.assess.humanMeeting.recordingModalDesc")}
+                {isSavingRecording
+                  ? "Đang tự động tải lên và lưu video vào buổi phỏng vấn..."
+                  : autoSaveSucceeded
+                    ? "Video đã được tự động lưu thành công và ưu tiên làm bản ghi mới nhất cho buổi phỏng vấn."
+                    : t("candidate.assess.humanMeeting.recordingModalDesc")}
               </p>
             </div>
 

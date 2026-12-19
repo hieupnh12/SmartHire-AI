@@ -165,6 +165,7 @@ export function getApiErrorMessage(error: unknown, fallback?: string): string {
     if (!error.response) return t("errors.network");
     if (error.response.status === 403) return t("errors.forbidden");
     if (error.response.status === 404) return t("errors.notFound");
+    if (error.response.status === 413) return "Tệp tải lên vượt quá dung lượng tối đa cho phép.";
     if (error.response.status >= 500) return t("errors.codes.INTERNAL_ERROR");
     if (data?.message) return data.message;
   }

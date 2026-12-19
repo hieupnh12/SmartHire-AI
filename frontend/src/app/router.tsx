@@ -91,6 +91,7 @@ import { RankingCandidateDetailPage } from "@/features/tenant/recruiter/matching
 import { PipelinePage } from "@/features/tenant/recruiter/pipeline/pages/PipelinePage";
 import { AssessmentsPage as RecruiterAssessmentsPage } from "@/features/tenant/recruiter/assessments/pages/AssessmentsPage";
 import { AssessmentDetailPage } from "@/features/tenant/recruiter/assessments/pages/AssessmentDetailPage";
+import { AssessmentProctorHubPage } from "@/features/tenant/recruiter/assessments/pages/AssessmentProctorHubPage";
 import { AssessmentSubmissionsPage } from "@/features/tenant/recruiter/assessments/pages/AssessmentSubmissionsPage";
 import { AssessmentSubmissionDetailPage } from "@/features/tenant/recruiter/assessments/pages/AssessmentSubmissionDetailPage";
 import { GeneralQuestionBankPage } from "@/features/tenant/recruiter/assessments/pages/GeneralQuestionBankPage";
@@ -275,6 +276,7 @@ export function AppRouter() {
             <Route path="jobs/:id/assessments/new" element={<JobRecruitmentWorkspace><AssessmentCreationPage /></JobRecruitmentWorkspace>} />
             <Route path="jobs/:id/assessments/manual-new" element={<JobRecruitmentWorkspace><ManualAssessmentCreationPage /></JobRecruitmentWorkspace>} />
             <Route path="jobs/:id/assessments/submissions" element={<JobRecruitmentWorkspace><AssessmentSubmissionsPage /></JobRecruitmentWorkspace>} />
+            <Route path="jobs/:id/assessments/proctor-hub" element={<JobRecruitmentWorkspace><AssessmentProctorHubPage /></JobRecruitmentWorkspace>} />
             <Route path="jobs/:id/assessments/submissions/:submissionId" element={<JobRecruitmentWorkspace><AssessmentSubmissionDetailPage /></JobRecruitmentWorkspace>} />
             <Route path="jobs/:id/assessments/:assessmentId" element={<JobRecruitmentWorkspace><AssessmentDetailPage /></JobRecruitmentWorkspace>} />
             <Route path="assessments" element={<RecruiterJobScopedFallbackRoute subpath="assessments" />} />

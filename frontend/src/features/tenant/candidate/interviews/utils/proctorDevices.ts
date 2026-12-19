@@ -76,9 +76,14 @@ function isVirtualCameraLabel(label: string): boolean {
   return VIRTUAL_CAMERA_PATTERNS.some(pattern => normalized.includes(pattern));
 }
 
-export async function prepareProctorDevices(enableCamera = false, capture: CaptureKind = "none", cameraOptional = false): Promise<ProctorSession> {
+export async function prepareProctorDevices(
+  enableCamera = false,
+  capture: CaptureKind = "none",
+  cameraOptional = false,
+  allowExtendedScreen = false,
+): Promise<ProctorSession> {
   if (!window.isSecureContext) throw new Error(globalT("candidate.assess.proctorDevices.secureContextRequired"));
-  if ((window.screen as Screen & { isExtended?: boolean }).isExtended) {
+  if (!allowExtendedScreen && (window.screen as Screen & { isExtended?: boolean }).isExtended) {
     throw new Error("Phát hiện đang kết nối nhiều màn hình. Vui lòng ngắt kết nối màn hình phụ trước khi vào phòng phỏng vấn.");
   }
   if (!navigator.mediaDevices?.getUserMedia) {

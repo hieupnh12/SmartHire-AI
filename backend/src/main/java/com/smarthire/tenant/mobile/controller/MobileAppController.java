@@ -40,4 +40,10 @@ public class MobileAppController {
     public ApiResponse<Map<String, Object>> registerDeviceToken(@Valid @RequestBody DeviceTokenRequest request) {
         return ApiResponse.ok(mobileAppService.registerDeviceToken(request));
     }
+
+    @PostMapping("/mobile/notifications/test")
+    @Operation(summary = "Send a test FCM push notification to the current candidate's devices")
+    public ApiResponse<Map<String, Object>> sendTestPushNotification() {
+        return ApiResponse.ok(mobileAppService.sendTestPushNotification());
+    }
 }

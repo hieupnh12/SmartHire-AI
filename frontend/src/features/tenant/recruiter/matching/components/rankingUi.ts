@@ -30,7 +30,7 @@ export const applicationStatusLabel = (status: string, translate: TranslateFn = 
   if (status === "FAILED") {
     const path = "recruiter.screening.ranking.labels.APP_FAILED";
     const value = translate(path);
-    return value === path ? "Trượt phỏng vấn AI" : value;
+    return value === path ? "Không đạt vòng đánh giá" : value;
   }
   return getRankingLabel(status, translate);
 };

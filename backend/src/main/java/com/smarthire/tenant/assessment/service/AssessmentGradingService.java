@@ -71,16 +71,25 @@ public class AssessmentGradingService {
             String language, JsonNode rubric, JsonNode evaluation, BigDecimal suggestedScore, BigDecimal score, Instant reviewedAt) {}
 
     @Transactional
+    public void suggestAll(long id) {
+        suggestInternal(id, null);
+    }
+
+    @Transactional
     public void suggest(long id, String type) {
-        Submission submission = submissions.findLockedById(id).orElse(null);
+        suggestInternal(id, type);
+    }
+
+    private void suggestInternal(long id, String typeFilter) {
+        Submission submission = submissions.findById(id).or(() -> submissions.findLockedById(id)).orElse(null);
         if (submission == null) return;
         if (submission.getStatus() == TestSubmissionStatus.IN_PROGRESS || submission.getStatus() == TestSubmissionStatus.NOT_STARTED) return;
         if (isProctorTerminated(submission)) {
-            log.info("Submission {} was terminated by proctor. Skipping grading task for type {}.", id, type);
+            log.info("Submission {} was terminated by proctor. Skipping grading task for type {}.", id, typeFilter);
             return;
         }
         if (submission.getStatus().isFinished()) {
-            log.info("Submission {} is already graded/completed. Skipping duplicate task for type {}.", id, type);
+            log.info("Submission {} is already graded/completed. Skipping duplicate task for type {}.", id, typeFilter);
             return;
         }
 
@@ -90,20 +99,28 @@ public class AssessmentGradingService {
         }
 
         try {
-            for (Answer answer : answers.findBySubmission_IdOrderByQuestion_QuestionOrderAscQuestion_IdAsc(id)) {
-                if (!type.equals(answer.getQuestion().getQuestionType()) || answer.getReviewedAt() != null || answer.getSuggestedScore() != null) continue;
+            var allAnswers = answers.findBySubmission_IdOrderByQuestion_QuestionOrderAscQuestion_IdAsc(id);
+            for (Answer answer : allAnswers) {
+                String qType = answer.getQuestion().getQuestionType();
+                if (!"ESSAY".equals(qType) && !"CODING".equals(qType)) continue;
+                if (typeFilter != null && !typeFilter.equals(qType)) continue;
+                if (answer.getReviewedAt() != null || answer.getSuggestedScore() != null) continue;
                 try {
                     if (answer.getAnswerText() == null || answer.getAnswerText().isBlank()) {
                         answer.setSuggestedScore(BigDecimal.ZERO);
                         answer.setEvaluationJson(json.createObjectNode().put("status", "READY").put("general_comment", "Chưa nộp câu trả lời"));
-                    } else if ("ESSAY".equals(type)) essay(answer);
-                    else code(answer);
+                    } else if ("ESSAY".equals(qType)) {
+                        essay(answer);
+                    } else {
+                        code(answer);
+                    }
                 } catch (RuntimeException failure) {
-                    log.error("Error evaluating answer {} for submission {}: {}", answer.getId(), id, failure.getMessage(), failure);
+                    log.error("Error evaluating answer {} ({}) for submission {}: {}", answer.getId(), qType, id, failure.getMessage(), failure);
                     answer.setEvaluationJson(json.createObjectNode().put("status", "ERROR")
                             .put("general_comment", "Chấm điểm tự động tạm thời chưa khả dụng. Vui lòng thử lại hoặc chấm thủ công."));
                 }
             }
+            answers.saveAll(allAnswers);
             boolean isDemo = AssessmentDemoSeedService.isDemoPaper(submission.getTest());
             if (!isDemo && requiresProctorReview(submission)) {
                 log.info("Submission {} has {} proctor violation(s) under strict proctoring; holding for HR manual review.",
@@ -140,7 +157,7 @@ public class AssessmentGradingService {
                 submissions.save(submission);
             }
         } catch (Exception ex) {
-            log.error("Fatal error during asynchronous grading for submission {} and type {}: {}", id, type, ex.getMessage(), ex);
+            log.error("Fatal error during asynchronous grading for submission {} and type {}: {}", id, typeFilter, ex.getMessage(), ex);
             try {
                 submission.setStatus(TestSubmissionStatus.FAILED);
                 submissions.save(submission);
@@ -254,17 +271,24 @@ public class AssessmentGradingService {
         int passedAll = 0; int hiddenPassed = 0;
         BigDecimal acceptedWeight = BigDecimal.ZERO;
         boolean hasHidden = problem.getTestCases().stream().anyMatch(test -> !test.isSample());
+        boolean judgeUnavailable = false;
         for (var test : problem.getTestCases()) {
             JsonNode run = null;
-            try {
-                run = judge.run(problem, answer.getLanguage(), answer.getAnswerText(), test.getInputData(), test.getExpectedOutput());
-            } catch (Exception ex) {
-                if (localRunner != null) {
-                    run = localRunner.run(problem, answer.getLanguage(), answer.getAnswerText(), test.getInputData(), test.getExpectedOutput());
+            if (!judgeUnavailable) {
+                try {
+                    run = judge.run(problem, answer.getLanguage(), answer.getAnswerText(), test.getInputData(), test.getExpectedOutput());
+                } catch (Exception ex) {
+                    judgeUnavailable = true;
+                    log.warn("Judge0 failed for submission {} question {}, falling back to localRunner for remaining test cases: {}",
+                            answer.getSubmission() != null ? answer.getSubmission().getId() : null,
+                            question.getId(), ex.getMessage());
                 }
             }
             int status = run == null ? 0 : run.path("status").path("id").asInt();
-            if ((status < 3 || status == 13 || status == 14) && localRunner != null) {
+            if ((judgeUnavailable || status < 3 || status == 13 || status == 14) && localRunner != null) {
+                if (status < 3 || status == 13 || status == 14) {
+                    judgeUnavailable = true;
+                }
                 run = localRunner.run(problem, answer.getLanguage(), answer.getAnswerText(), test.getInputData(), test.getExpectedOutput());
                 status = run == null ? 0 : run.path("status").path("id").asInt();
             }
@@ -351,7 +375,7 @@ public class AssessmentGradingService {
     }
     @Transactional(readOnly = true)
     public List<Review> reviews(long id) {
-        staff(id);
+        staffRead(id);
         return answers.findBySubmission_IdOrderByQuestion_QuestionOrderAscQuestion_IdAsc(id).stream()
                 .filter(a -> !SubmissionService.isObjective(a.getQuestion()))
                 .map(a -> new Review(a.getQuestion().getId(), a.getQuestion().getQuestionText(), a.getQuestion().getQuestionType(),
@@ -371,7 +395,8 @@ public class AssessmentGradingService {
         if (all.stream().allMatch(a -> a.getScore() != null)) {
             submission.setScore(all.stream().map(Answer::getScore).reduce(BigDecimal.ZERO, BigDecimal::add));
             if (submission.getStatus() != TestSubmissionStatus.EXPIRED) submission.setStatus(TestSubmissionStatus.GRADED);
-            if (submission.getTest().isAutoGradingEnabled()) {
+            if (submission.getTest().isAutoGradingEnabled()
+                    || submission.getApplication().getStatus() == ApplicationStatus.FAILED) {
                 var applicantService = applicants == null ? null : applicants.getIfAvailable();
                 if (applicantService != null) applicantService.settleAfterAssessment(submission.getApplication().getId());
             }
@@ -379,9 +404,22 @@ public class AssessmentGradingService {
     }
     @Transactional
     public void retry(long id) {
-        Submission submission = staff(id);
+        Submission submission = staffRead(id);
         if (submission.getStatus() == TestSubmissionStatus.IN_PROGRESS || submission.getStatus() == TestSubmissionStatus.NOT_STARTED) throw invalid("Submit before grading");
-        events.publishEvent(new AssessmentGradeEvent(id, com.smarthire.multitenancy.context.TenantContext.getCurrentTenant()));
+        if (submission.getStatus() == TestSubmissionStatus.FAILED && !isProctorTerminated(submission)) {
+            submission.setStatus(TestSubmissionStatus.SUBMITTED);
+            submissions.save(submission);
+        }
+        var existing = answers.findBySubmission_IdOrderByQuestion_QuestionOrderAscQuestion_IdAsc(id);
+        for (Answer answer : existing) {
+            if (answer.getSuggestedScore() == null && answer.getEvaluationJson() != null
+                    && "ERROR".equals(answer.getEvaluationJson().path("status").asText())) {
+                answer.setEvaluationJson(null);
+            }
+        }
+        answers.saveAll(existing);
+        // Run directly so clicking "Retry AI Grading" immediately produces suggestions without RabbitMQ delay/drop.
+        suggestInternal(id, null);
     }
     @Transactional
     public boolean autoGradeSubmission(long id) {
@@ -495,6 +533,14 @@ public class AssessmentGradingService {
         if (!access.staff()) throw new BusinessException("Staff access required", HttpStatus.FORBIDDEN, "ASSESSMENT_FORBIDDEN");
         access.actor();
         var submission = submissions.findLockedById(id).orElseThrow(() -> new BusinessException("Submission not found", HttpStatus.NOT_FOUND, "ASSESSMENT_NOT_FOUND"));
+        access.requireJob(submission.getTest().getJob()); return submission;
+    }
+
+    private Submission staffRead(long id) {
+        if (!access.staff()) throw new BusinessException("Staff access required", HttpStatus.FORBIDDEN, "ASSESSMENT_FORBIDDEN");
+        access.actor();
+        var submission = submissions.findById(id).or(() -> submissions.findLockedById(id))
+                .orElseThrow(() -> new BusinessException("Submission not found", HttpStatus.NOT_FOUND, "ASSESSMENT_NOT_FOUND"));
         access.requireJob(submission.getTest().getJob()); return submission;
     }
     private BusinessException invalid(String message) { return new BusinessException(message, HttpStatus.BAD_REQUEST, "INVALID_GRADE"); }
