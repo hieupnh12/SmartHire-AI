@@ -52,6 +52,8 @@ public class HiringDecisionService {
     private com.smarthire.multitenancy.service.TenantPublicUrlService publicUrls;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private RecruitmentWorkflowService workflow;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.smarthire.tenant.auth.service.InviteMailSender mailSender;
 
     public HiringDecisionService(ApplicationRepository applications, HiringDecisionRepository decisions,
             UserRepository users, ApplicantService applicants, CvAccess access, NotificationRepository notifications,
@@ -174,7 +176,9 @@ public class HiringDecisionService {
                         .build();
                 emailBody = emailRenderer.renderOrFallback("tenant-general.html", model);
             }
-            emails.save(EmailOutbox.builder().purpose(EMAIL_PURPOSE).toEmail(candidate.getEmail()).subject(title).body(emailBody).build());
+            emails.save(mailSender != null
+                    ? mailSender.sendAndBuildOutbox(EMAIL_PURPOSE, null, candidate.getEmail(), title, emailBody)
+                    : EmailOutbox.builder().purpose(EMAIL_PURPOSE).toEmail(candidate.getEmail()).subject(title).body(emailBody).build());
         }
     }
 
@@ -216,7 +220,9 @@ public class HiringDecisionService {
                             .build();
                     emailBody = emailRenderer.renderOrFallback("tenant-staff-alert.html", model);
                 }
-                emails.save(EmailOutbox.builder().purpose(EMAIL_PURPOSE).toEmail(user.getEmail()).subject(title).body(emailBody).build());
+                emails.save(mailSender != null
+                        ? mailSender.sendAndBuildOutbox(EMAIL_PURPOSE, null, user.getEmail(), title, emailBody)
+                        : EmailOutbox.builder().purpose(EMAIL_PURPOSE).toEmail(user.getEmail()).subject(title).body(emailBody).build());
             }
         }
     }

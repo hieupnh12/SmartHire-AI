@@ -205,6 +205,19 @@ public class CompanyEmailSettingService {
     }
 
     public boolean sendMail(String to, String subject, String textBody, String htmlBody) {
+        return sendMail(to, subject, textBody, htmlBody, null, null, null, null, null);
+    }
+
+    public boolean sendMail(
+            String to,
+            String subject,
+            String textBody,
+            String htmlBody,
+            String replyToEmail,
+            String replyToName,
+            String attachmentFilename,
+            byte[] attachmentBytes,
+            String attachmentContentType) {
         String tenantCode = TenantContext.getCurrentTenant();
         CompanyEmailSetting setting = settingRepository.findFirstByIsActiveTrueOrderByIdDesc()
                 .orElseThrow(() -> new BusinessException(
@@ -222,15 +235,31 @@ public class CompanyEmailSettingService {
                     : setting.getMailUsername();
 
             helper.setFrom(setting.getMailUsername(), fromName);
+            if (StringUtils.hasText(replyToEmail)) {
+                if (StringUtils.hasText(replyToName)) {
+                    helper.setReplyTo(replyToEmail.trim(), replyToName.trim());
+                } else {
+                    helper.setReplyTo(replyToEmail.trim());
+                }
+            }
             helper.setTo(to);
             helper.setSubject(subject);
 
-            if (StringUtils.hasText(htmlBody) && StringUtils.hasText(textBody)) {
+            boolean hasHtml = StringUtils.hasText(htmlBody);
+            boolean isTextHtml = textBody != null && (textBody.contains("<html") || textBody.contains("<!DOCTYPE") || textBody.contains("<table"));
+            if (hasHtml && StringUtils.hasText(textBody)) {
                 helper.setText(textBody, htmlBody);
-            } else if (StringUtils.hasText(htmlBody)) {
+            } else if (hasHtml) {
                 helper.setText(htmlBody, true);
             } else {
-                helper.setText(textBody != null ? textBody : "", false);
+                helper.setText(textBody != null ? textBody : "", isTextHtml);
+            }
+
+            if (StringUtils.hasText(attachmentFilename) && attachmentBytes != null) {
+                helper.addAttachment(
+                        attachmentFilename,
+                        new org.springframework.core.io.ByteArrayResource(attachmentBytes),
+                        StringUtils.hasText(attachmentContentType) ? attachmentContentType : "application/octet-stream");
             }
 
             mailSender.send(message);

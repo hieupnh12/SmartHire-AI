@@ -168,7 +168,8 @@ public class SubmissionService {
                             latest == null ? null : latest.getStatus(),
                             test.isStrictProctorEnabled(), test.getProctorMeetUrl(),
                             latest == null ? null : latest.isProctorApproved(),
-                            latest == null ? null : latest.isProctorCandidateReady());
+                            latest == null ? null : latest.isProctorCandidateReady(),
+                            test.getDisplayTimeNote());
                 }).toList();
     }
 

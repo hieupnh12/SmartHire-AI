@@ -4,6 +4,7 @@ import com.smarthire.domain.enums.NotificationStatus;
 import com.smarthire.domain.tenant.repository.EmailOutboxRepository;
 import com.smarthire.multitenancy.service.TenantRegistryService;
 import com.smarthire.tenant.auth.service.InviteMailSender;
+import com.smarthire.tenant.company.service.CompanyEmailSettingService;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
@@ -25,6 +26,9 @@ public class HumanInterviewEmailService {
     private final ObjectMapper json;
     private final String from;
     private final ObjectProvider<TenantRegistryService> tenantRegistry;
+
+    @Autowired(required = false)
+    private ObjectProvider<CompanyEmailSettingService> companyEmailSettings;
 
     public HumanInterviewEmailService(
             EmailOutboxRepository outbox,
@@ -54,17 +58,74 @@ public class HumanInterviewEmailService {
     public void send(long id) {
         var e=outbox.findLockedById(id).orElse(null);
         if(e==null || !HumanInterviewNotificationService.PURPOSE.equals(e.getPurpose()) || e.getStatus()==NotificationStatus.SENT || e.getAttempts()>=5) return;
-        var mail=sender.getIfAvailable();
-        if(mail==null || from.isBlank()) {
-            log.warn("Skip human interview email id={} — JavaMailSender or spring.mail.username is not configured", id);
+
+        if (!isAnyMailerConfigured()) {
+            log.warn("Skip human interview email id={} — neither company Gmail nor platform JavaMailSender is configured", id);
             return;
         }
         e.setAttempts(e.getAttempts()+1);
         try {
             var content=json.readValue(e.getBody(),HumanInterviewNotificationService.EmailContent.class);
-            var identity = InviteMailSender.resolveSenderIdentity(
-                    tenantRegistry, content.replyToEmail(), content.replyToName());
-            var message=mail.createMimeMessage(); var helper=new MimeMessageHelper(message,true,StandardCharsets.UTF_8.name());
+            if (sendContent(e.getToEmail(), e.getSubject(), content)) {
+                e.setStatus(NotificationStatus.SENT);
+                e.setSentAt(Instant.now());
+            } else {
+                e.setStatus(NotificationStatus.FAILED);
+            }
+        } catch(Exception ex) {
+            e.setStatus(NotificationStatus.FAILED);
+            log.warn("Failed human interview email id={} to={}: {}", id, e.getToEmail(), ex.toString());
+        }
+    }
+
+    public boolean isAnyMailerConfigured() {
+        CompanyEmailSettingService companyMail = companyEmailSettings != null ? companyEmailSettings.getIfAvailable() : null;
+        try {
+            if (companyMail != null && companyMail.isConfigured()) {
+                return true;
+            }
+        } catch (Exception ex) {
+            log.warn("Could not check company mail settings: {}", ex.getMessage());
+        }
+        var mail = sender.getIfAvailable();
+        return mail != null && !from.isBlank();
+    }
+
+    public boolean sendContent(String toEmail, String subject, HumanInterviewNotificationService.EmailContent content) {
+        if (!StringUtils.hasText(toEmail) || content == null) {
+            return false;
+        }
+        var identity = InviteMailSender.resolveSenderIdentity(
+                tenantRegistry, content.replyToEmail(), content.replyToName());
+        byte[] icsBytes = content.calendar() != null ? content.calendar().getBytes(StandardCharsets.UTF_8) : null;
+
+        CompanyEmailSettingService companyMail = companyEmailSettings != null ? companyEmailSettings.getIfAvailable() : null;
+        if (companyMail != null) {
+            try {
+                if (companyMail.isConfigured() && companyMail.sendMail(
+                        toEmail,
+                        subject,
+                        content.text(),
+                        content.html(),
+                        identity.replyToEmail(),
+                        identity.replyToName(),
+                        icsBytes != null ? "interview.ics" : null,
+                        icsBytes,
+                        "text/calendar")) {
+                    return true;
+                }
+            } catch (Exception ex) {
+                log.warn("Company Gmail human interview delivery failed for {}: {}", toEmail, ex.getMessage());
+            }
+        }
+
+        var mail = sender.getIfAvailable();
+        if (mail == null || from.isBlank()) {
+            return false;
+        }
+        try {
+            var message = mail.createMimeMessage();
+            var helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
             helper.setFrom(from.trim(), identity.fromName());
             if (StringUtils.hasText(identity.replyToEmail())) {
                 if (StringUtils.hasText(identity.replyToName())) {
@@ -73,17 +134,21 @@ public class HumanInterviewEmailService {
                     helper.setReplyTo(identity.replyToEmail());
                 }
             }
-            helper.setTo(e.getToEmail());helper.setSubject(e.getSubject());
+            helper.setTo(toEmail);
+            helper.setSubject(subject);
             if (StringUtils.hasText(content.html())) {
                 helper.setText(content.text(), content.html());
             } else {
                 helper.setText(content.text());
             }
-            if(content.calendar()!=null) helper.addAttachment("interview.ics",new ByteArrayResource(content.calendar().getBytes(StandardCharsets.UTF_8)),"text/calendar");
-            mail.send(message);e.setStatus(NotificationStatus.SENT);e.setSentAt(Instant.now());
-        } catch(Exception ex) {
-            e.setStatus(NotificationStatus.FAILED);
-            log.warn("Failed human interview email id={} to={}: {}", id, e.getToEmail(), ex.toString());
+            if (icsBytes != null) {
+                helper.addAttachment("interview.ics", new ByteArrayResource(icsBytes), "text/calendar");
+            }
+            mail.send(message);
+            return true;
+        } catch (Exception ex) {
+            log.warn("Platform SMTP human interview email failed to {}: {}", toEmail, ex.getMessage());
+            return false;
         }
     }
 }

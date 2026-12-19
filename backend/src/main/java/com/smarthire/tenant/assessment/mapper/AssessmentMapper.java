@@ -67,6 +67,7 @@ public class AssessmentMapper {
                 test.getOrigin() == null ? TestOrigin.AUTHORED : test.getOrigin(),
                 test.isAutoGradingEnabled(),
                 test.isStrictProctorEnabled(),
-                test.getProctorMeetUrl());
+                test.getProctorMeetUrl(),
+                test.getDisplayTimeNote());
     }
 }

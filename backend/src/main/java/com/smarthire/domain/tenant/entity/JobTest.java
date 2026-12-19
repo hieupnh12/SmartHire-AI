@@ -81,6 +81,10 @@ public class JobTest {
     @Column(name = "proctor_meet_url", length = 512)
     String proctorMeetUrl;
 
+    /** Informational schedule/deadline note shown in invitation emails and candidate card; does not enforce timing. */
+    @Column(name = "display_time_note", length = 255)
+    String displayTimeNote;
+
     @Builder.Default
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)

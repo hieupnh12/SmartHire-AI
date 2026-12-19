@@ -32,8 +32,21 @@ export const assessmentApi = {
   updateQuestion: (id: number, questionId: number, body: QuestionRequest) => api.put<ApiResponse<Question>>(`/assessments/${id}/update_question/${questionId}`, body).then(r => r.data.data),
   deleteQuestion: (id: number, questionId: number) => api.delete(`/assessments/${id}/delete_question/${questionId}`),
   publish: (id: number) => api.post<ApiResponse<JobTest>>(`/assessments/${id}/publish_test`).then(r => r.data.data),
-  send: (id: number, applicationId: number) => api.post<ApiResponse<SendAssessmentResult>>(`/assessments/${id}/send_assessment`, { applicationId }).then(r => r.data.data),
-  assignToApplication: (id: number, applicationId: number) => api.post<ApiResponse<SendAssessmentResult>>(`/assessments/${id}/assign-to-application/${applicationId}`).then(r => r.data.data),
+  send: (id: number, applicationId: number, displayTimeNote?: string) =>
+    api
+      .post<ApiResponse<SendAssessmentResult>>(`/assessments/${id}/send_assessment`, {
+        applicationId,
+        displayTimeNote: displayTimeNote?.trim() || undefined,
+      })
+      .then((r) => r.data.data),
+  assignToApplication: (id: number, applicationId: number, displayTimeNote?: string) =>
+    api
+      .post<ApiResponse<SendAssessmentResult>>(
+        `/assessments/${id}/assign-to-application/${applicationId}`,
+        undefined,
+        displayTimeNote?.trim() ? { params: { displayTimeNote: displayTimeNote.trim() } } : undefined,
+      )
+      .then((r) => r.data.data),
   recordProctorEvent: (id: number, body: { event: string; detail?: string; durationSeconds?: number }) => api.post(`/submissions/${id}/proctor-events`, body),
   available: (applicationId: number) => api.get<ApiResponse<AvailableAssessment[]>>(`/applications/${applicationId}/list_available_assessments`).then(r => r.data.data),
   start: (id: number, applicationId: number) => api.post<ApiResponse<Submission>>(`/assessments/${id}/start_submission`, { applicationId }).then(r => r.data.data),

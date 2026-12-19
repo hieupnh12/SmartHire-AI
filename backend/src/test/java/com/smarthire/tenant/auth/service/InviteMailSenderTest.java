@@ -3,6 +3,7 @@ package com.smarthire.tenant.auth.service;
 import com.smarthire.domain.master.entity.TenantInfo;
 import com.smarthire.multitenancy.context.TenantContext;
 import com.smarthire.multitenancy.service.TenantRegistryService;
+import com.smarthire.tenant.company.service.CompanyEmailSettingService;
 import jakarta.mail.Session;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
@@ -15,10 +16,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -33,6 +36,10 @@ class InviteMailSenderTest {
     private ObjectProvider<TenantRegistryService> tenantRegistryProvider;
     @Mock
     private TenantRegistryService tenantRegistryService;
+    @Mock
+    private ObjectProvider<CompanyEmailSettingService> companyEmailSettingProvider;
+    @Mock
+    private CompanyEmailSettingService companyEmailSettingService;
 
     private InviteMailSender inviteMailSender;
     private MimeMessage mimeMessage;
@@ -102,5 +109,44 @@ class InviteMailSenderTest {
         assertEquals("FPT Software (via SmartHire)", from.getPersonal());
         assertEquals("recruiter.an@fpt.com", replyTo.getAddress());
         assertEquals("Nguyen Van An - FPT Software", replyTo.getPersonal());
+    }
+
+    @Test
+    void send_PrefersCompanyGmailWhenConfiguredForTenant() {
+        TenantInfo tenant = new TenantInfo();
+        tenant.setCode("fpt");
+        tenant.setName("FPT Software");
+        tenant.setContactEmail("tuyendung@fpt.com");
+
+        TenantContext.setCurrentTenant("fpt");
+        when(tenantRegistryService.requireActive("fpt")).thenReturn(tenant);
+        ReflectionTestUtils.setField(inviteMailSender, "companyEmailSettings", companyEmailSettingProvider);
+        when(companyEmailSettingProvider.getIfAvailable()).thenReturn(companyEmailSettingService);
+        when(companyEmailSettingService.isConfigured()).thenReturn(true);
+        when(companyEmailSettingService.sendMail(
+                "candidate@gmail.com",
+                "Subject",
+                "Hello Candidate",
+                null,
+                "tuyendung@fpt.com",
+                "FPT Software",
+                null,
+                null,
+                null)).thenReturn(true);
+
+        boolean sent = inviteMailSender.send("candidate@gmail.com", "Subject", "Hello Candidate");
+
+        assertTrue(sent);
+        verify(companyEmailSettingService).sendMail(
+                "candidate@gmail.com",
+                "Subject",
+                "Hello Candidate",
+                null,
+                "tuyendung@fpt.com",
+                "FPT Software",
+                null,
+                null,
+                null);
+        verify(javaMailSender, never()).send(mimeMessage);
     }
 }

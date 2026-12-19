@@ -41,6 +41,9 @@ public class StaffNotificationService {
     private final ObjectProvider<TenantPublicUrlService> publicUrls;
     private final ObjectProvider<com.smarthire.tenant.notification.email.TenantEmailRenderer> emailRenderer;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.smarthire.tenant.auth.service.InviteMailSender mailSender;
+
     public StaffNotificationService(
             JobAssignmentRepository assignments,
             NotificationRepository notifications,
@@ -103,8 +106,11 @@ public class StaffNotificationService {
                 }
                 if (StringUtils.hasText(user.getEmail()) && !preferences.emailOff(user, category)) {
                     String subject = jobTitle == null ? title : title + " - " + jobTitle;
-                    outbox.save(EmailOutbox.builder().purpose(EMAIL_PURPOSE).toEmail(user.getEmail())
-                            .subject(subject.substring(0, Math.min(255, subject.length()))).body(emailBody).build());
+                    String trimmedSubject = subject.substring(0, Math.min(255, subject.length()));
+                    outbox.save(mailSender != null
+                            ? mailSender.sendAndBuildOutbox(EMAIL_PURPOSE, null, user.getEmail(), trimmedSubject, emailBody)
+                            : EmailOutbox.builder().purpose(EMAIL_PURPOSE).toEmail(user.getEmail())
+                                    .subject(trimmedSubject).body(emailBody).build());
                 }
             } catch (Exception ex) {
                 log.warn("Staff notification {} skipped for user {}: {}", type, user.getId(), ex.toString());
