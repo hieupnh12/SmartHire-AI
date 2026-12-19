@@ -50,6 +50,8 @@ public class AssessmentGenerationService {
     private com.smarthire.multitenancy.service.TenantPublicUrlService publicUrls;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.smarthire.tenant.workflow.service.RecruitmentWorkflowService workflow;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.smarthire.tenant.auth.service.InviteMailSender mailSender;
 
     public AssessmentGenerationService(JobRepository jobs, JobTestRepository tests, JobSkillRepository skills,
             QuestionRepository questions, OptionRepository options, ApplicationRepository applications,
@@ -123,6 +125,11 @@ public class AssessmentGenerationService {
 
     @Transactional
     public JobTestResponse generateForApplicationExplicit(long jobId, long applicationId) {
+        return generateForApplicationExplicit(jobId, applicationId, null);
+    }
+
+    @Transactional
+    public JobTestResponse generateForApplicationExplicit(long jobId, long applicationId, String displayTimeNote) {
         Job job = staffJob(jobId);
         var config = readConfig(job);
         if (config == null) throw invalid("Cần cấu hình bài tập cho vị trí trước khi tạo đề");
@@ -147,6 +154,11 @@ public class AssessmentGenerationService {
             throw invalid("Ứng viên này đã có bài đánh giá riêng");
         }
         JobTest test = create(job, config, application, access.actor());
+        if (displayTimeNote != null && !displayTimeNote.trim().isEmpty()) {
+            String note = displayTimeNote.trim();
+            test.setDisplayTimeNote(note.length() > 255 ? note.substring(0, 255) : note);
+            tests.save(test);
+        }
         if (application.getStatus() != ApplicationStatus.ASSESSMENT) {
             if (history != null) {
                 var row = new ApplicationStatusHistory();
@@ -170,6 +182,9 @@ public class AssessmentGenerationService {
         String body = "Bạn đã được giao bài đánh giá năng lực cho vị trí " + test.getJob().getTitle()
                 + ". Bài \"" + test.getTitle() + "\" đã được tạo riêng cho bạn. Thời gian làm bài "
                 + test.getDurationMinutes() + " phút, tính từ lúc bắt đầu."
+                + (test.getDisplayTimeNote() != null && !test.getDisplayTimeNote().isBlank()
+                        ? " Thời gian / hạn tham gia: " + test.getDisplayTimeNote() + "."
+                        : "")
                 + (test.isStrictProctorEnabled()
                         ? " Lưu ý: Bài thi áp dụng Giám sát trực tiếp (Strict Live Proctoring) — bạn cần quét mã QR vào phòng Meet bằng điện thoại phụ góc 45° và chờ Giám sát viên duyệt trước khi bắt đầu."
                         : "");
@@ -178,35 +193,7 @@ public class AssessmentGenerationService {
                     .title(title).body(body).payloadJson("{\"testId\":" + test.getId() + ",\"applicationId\":" + applicationId
                             + ",\"path\":\"" + path + "\"}").build());
         }
-        if (application.getCandidate().getEmail() != null && !application.getCandidate().getEmail().isBlank()
-                && !preferences.emailOff(application.getCandidate(), NotificationCategory.ASSESSMENT)) {
-            String subject = title + " — " + test.getJob().getTitle();
-            String link = publicUrls != null ? publicUrls.path(path) : null;
-            String htmlBody = null;
-            if (emailRenderer != null) {
-                String brand = com.smarthire.multitenancy.service.TenantPublicUrlService.brandOrDefault(publicUrls);
-                var model = com.smarthire.tenant.notification.email.TenantEmailModel.builder()
-                        .brand(brand)
-                        .title(subject)
-                        .badgeText("Vòng Đánh Giá Chuyên Môn")
-                        .badgeColor("blue")
-                        .headline("Bài Đánh Giá Năng Lực Đã Sẵn Sàng")
-                        .recipientName(application.getCandidate().getFullName())
-                        .paragraphs(java.util.List.of(body))
-                        .details(java.util.List.of(
-                                new com.smarthire.tenant.notification.email.TenantEmailModel.DetailRow("Vị trí tuyển dụng", test.getJob().getTitle()),
-                                new com.smarthire.tenant.notification.email.TenantEmailModel.DetailRow("Tên bài đánh giá", test.getTitle()),
-                                new com.smarthire.tenant.notification.email.TenantEmailModel.DetailRow("Thời gian làm bài", test.getDurationMinutes() + " phút")))
-                        .ctaLabel("Làm Bài Assessment")
-                        .ctaUrl(link)
-                        .build();
-                htmlBody = emailRenderer.renderHtml("tenant-invitation.html", model);
-            }
-            outbox.save(EmailOutbox.builder().purpose("ASSESSMENT_INVITATION")
-                    .toEmail(application.getCandidate().getEmail()).subject(subject)
-                    .body(htmlBody != null ? htmlBody : (body + "\n\nĐăng nhập vào workspace để mở mục Bài đánh giá."))
-                    .status(NotificationStatus.PENDING).attempts(0).build());
-        }
+        sendAssessmentInvitationEmail(application, test, title, body, path);
         return mapper.response(test);
     }
 
@@ -259,36 +246,65 @@ public class AssessmentGenerationService {
                     .title(title).body(body).payloadJson("{\"testId\":" + test.getId() + ",\"applicationId\":" + id
                             + ",\"path\":\"" + path + "\"}").build());
         }
-        if (application.getCandidate().getEmail() != null && !application.getCandidate().getEmail().isBlank()
-                && !preferences.emailOff(application.getCandidate(), NotificationCategory.ASSESSMENT)) {
-            String subject = title + " — " + test.getJob().getTitle();
-            String link = publicUrls != null ? publicUrls.path(path) : null;
-            String htmlBody = null;
-            if (emailRenderer != null) {
-                String brand = com.smarthire.multitenancy.service.TenantPublicUrlService.brandOrDefault(publicUrls);
-                var model = com.smarthire.tenant.notification.email.TenantEmailModel.builder()
-                        .brand(brand)
-                        .title(subject)
-                        .badgeText("Vòng Đánh Giá Chuyên Môn")
-                        .badgeColor("blue")
-                        .headline("Bài Đánh Giá Năng Lực Đã Sẵn Sàng")
-                        .recipientName(application.getCandidate().getFullName())
-                        .paragraphs(java.util.List.of(body))
-                        .details(java.util.List.of(
-                                new com.smarthire.tenant.notification.email.TenantEmailModel.DetailRow("Vị trí tuyển dụng", test.getJob().getTitle()),
-                                new com.smarthire.tenant.notification.email.TenantEmailModel.DetailRow("Tên bài đánh giá", test.getTitle()),
-                                new com.smarthire.tenant.notification.email.TenantEmailModel.DetailRow("Thời gian làm bài", test.getDurationMinutes() + " phút")))
-                        .ctaLabel("Làm Bài Assessment")
-                        .ctaUrl(link)
-                        .build();
-                htmlBody = emailRenderer.renderHtml("tenant-invitation.html", model);
-            }
-            outbox.save(EmailOutbox.builder().purpose("ASSESSMENT_INVITATION")
-                    .toEmail(application.getCandidate().getEmail()).subject(subject)
-                    .body(htmlBody != null ? htmlBody : (body + "\n\nĐăng nhập vào workspace để mở mục Bài đánh giá."))
-                    .status(NotificationStatus.PENDING).attempts(0).build());
-        }
+        sendAssessmentInvitationEmail(application, test, title, body, path);
         return true;
+    }
+
+    private void sendAssessmentInvitationEmail(Application application, JobTest test, String title, String body, String path) {
+        if (application.getCandidate().getEmail() == null || application.getCandidate().getEmail().isBlank()
+                || preferences.emailOff(application.getCandidate(), NotificationCategory.ASSESSMENT)) {
+            return;
+        }
+        String toEmail = application.getCandidate().getEmail().trim();
+        String subject = title + " — " + test.getJob().getTitle();
+        String link = publicUrls != null ? publicUrls.path(path) : null;
+        String textFallback = body + "\n\nĐăng nhập vào workspace để mở mục Bài đánh giá.";
+        String htmlBody = null;
+        if (emailRenderer != null) {
+            String brand = com.smarthire.multitenancy.service.TenantPublicUrlService.brandOrDefault(publicUrls);
+            var model = com.smarthire.tenant.notification.email.TenantEmailModel.builder()
+                    .brand(brand)
+                    .title(subject)
+                    .badgeText("Vòng Đánh Giá Chuyên Môn")
+                    .badgeColor("blue")
+                    .headline("Bài Đánh Giá Năng Lực Đã Sẵn Sàng")
+                    .recipientName(application.getCandidate().getFullName())
+                    .paragraphs(java.util.List.of(body))
+                    .details(buildDetails(test))
+                    .ctaLabel("Làm Bài Assessment")
+                    .ctaUrl(link)
+                    .build();
+            htmlBody = emailRenderer.renderHtml("tenant-invitation.html", model);
+        }
+        boolean sent = false;
+        if (mailSender != null) {
+            try {
+                sent = htmlBody != null
+                        ? mailSender.send(toEmail, subject, textFallback, htmlBody)
+                        : mailSender.send(toEmail, subject, textFallback);
+            } catch (Exception ignored) {
+                // Keep PENDING in EmailOutbox for background retry if immediate send fails
+            }
+        }
+        outbox.save(EmailOutbox.builder().purpose("ASSESSMENT_INVITATION")
+                .toEmail(toEmail).subject(subject)
+                .body(htmlBody != null ? htmlBody : textFallback)
+                .status(sent ? NotificationStatus.SENT : NotificationStatus.PENDING)
+                .attempts(sent ? 1 : 0)
+                .sentAt(sent ? java.time.Instant.now() : null)
+                .build());
+    }
+
+    private static List<com.smarthire.tenant.notification.email.TenantEmailModel.DetailRow> buildDetails(JobTest test) {
+        var rows = new ArrayList<com.smarthire.tenant.notification.email.TenantEmailModel.DetailRow>();
+        rows.add(new com.smarthire.tenant.notification.email.TenantEmailModel.DetailRow("Vị trí tuyển dụng", test.getJob().getTitle()));
+        rows.add(new com.smarthire.tenant.notification.email.TenantEmailModel.DetailRow("Tên bài đánh giá", test.getTitle()));
+        rows.add(new com.smarthire.tenant.notification.email.TenantEmailModel.DetailRow("Thời gian làm bài", test.getDurationMinutes() + " phút"));
+        if (test.getDisplayTimeNote() != null && !test.getDisplayTimeNote().isBlank()) {
+            rows.add(new com.smarthire.tenant.notification.email.TenantEmailModel.DetailRow(
+                    "Thời gian / Hạn tham gia", test.getDisplayTimeNote()));
+        }
+        return rows;
     }
 
     private JobTest create(Job job, AssessmentConfigRequest config, Application application, User creator) {

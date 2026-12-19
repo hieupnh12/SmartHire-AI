@@ -14,6 +14,7 @@ export function SendAssessmentPanel({ detail, onSent }: { detail: ApplicationDet
   const t = useT();
   const client = useQueryClient();
   const [testId, setTestId] = useState<number | null>(null);
+  const [displayTimeNote, setDisplayTimeNote] = useState("");
 
   const tests = useQuery({
     queryKey: [...queryKeys.assessments.all(), "job", detail.jobId],
@@ -32,7 +33,7 @@ export function SendAssessmentPanel({ detail, onSent }: { detail: ApplicationDet
   const selected = availableTests.find((test) => test.id === testId) ?? (candidateAssignedTest ?? availableTests[0] ?? null);
 
   const assignAndSend = useMutation({
-    mutationFn: (id: number) => assessmentApi.assignToApplication(id, detail.id),
+    mutationFn: (id: number) => assessmentApi.assignToApplication(id, detail.id, displayTimeNote),
     onSuccess: async (result) => {
       toast.success(
         result.emailSent
@@ -81,7 +82,32 @@ export function SendAssessmentPanel({ detail, onSent }: { detail: ApplicationDet
         <p className={muted}>{t("recruiter.ops.applicants.sendAssessment.noPublishedTests")}</p>
       )}
       {selected && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="space-y-2.5">
+          <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center">
+            <input
+              type="text"
+              maxLength={255}
+              value={displayTimeNote}
+              onChange={(e) => setDisplayTimeNote(e.target.value)}
+              placeholder="Thời gian hiển thị trong lời mời (tùy chọn, không khóa bài)"
+              className={`${input} flex-1`}
+            />
+            <input
+              type="datetime-local"
+              aria-label="Chọn ngày giờ hiển thị"
+              onChange={(e) => {
+                const val = e.target.value;
+                if (!val) return;
+                const [d, hm] = val.split("T");
+                if (d && hm) {
+                  const [y, m, day] = d.split("-");
+                  setDisplayTimeNote(`Trước ${hm} ngày ${day}/${m}/${y}`);
+                }
+              }}
+              className={`${input} sm:w-auto`}
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
           {!candidateAssignedTest && (
             <select
               className={`${input} sm:max-w-xs`}
@@ -126,6 +152,7 @@ export function SendAssessmentPanel({ detail, onSent }: { detail: ApplicationDet
               </>
             )}
           </button>
+          </div>
         </div>
       )}
 

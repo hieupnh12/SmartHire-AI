@@ -35,6 +35,8 @@ public class SubmissionGradingDetailService {
     private com.smarthire.multitenancy.service.TenantPublicUrlService publicUrls;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private org.springframework.beans.factory.ObjectProvider<com.smarthire.tenant.applicant.service.ApplicantService> applicants;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.smarthire.tenant.auth.service.InviteMailSender mailSender;
 
     public SubmissionGradingDetailService(SubmissionRepository submissions, QuestionRepository questions,
             AnswerRepository answers, EmailOutboxRepository emails, ProctorEventRepository proctorEvents,
@@ -158,15 +160,29 @@ public class SubmissionGradingDetailService {
                 email.setSubject(subject);
                 email.setBody(emailBody);
                 email.setToEmail(candidate.getEmail());
-                if (email.getStatus() == NotificationStatus.FAILED) {
+                boolean sent = false;
+                if (mailSender != null && candidate.getEmail() != null && !candidate.getEmail().isBlank()) {
+                    try {
+                        sent = mailSender.send(candidate.getEmail().trim(), subject, emailBody);
+                    } catch (Exception ignored) {
+                        // Keep PENDING for background retry
+                    }
+                }
+                if (sent) {
+                    email.setStatus(NotificationStatus.SENT);
+                    email.setAttempts(email.getAttempts() + 1);
+                    email.setSentAt(java.time.Instant.now());
+                } else if (email.getStatus() == NotificationStatus.FAILED) {
                     email.setAttempts(0);
                     email.setStatus(NotificationStatus.PENDING);
                 }
             }
             receipt = new EmailReceipt(email.getId(), email.getStatus());
         } else {
-            var email = emails.save(EmailOutbox.builder().purpose("ASSESSMENT_RESULT").referenceKey(reference)
-                    .toEmail(candidate.getEmail()).subject(subject).body(emailBody).build());
+            var email = emails.save(mailSender != null
+                    ? mailSender.sendAndBuildOutbox("ASSESSMENT_RESULT", reference, candidate.getEmail(), subject, emailBody)
+                    : EmailOutbox.builder().purpose("ASSESSMENT_RESULT").referenceKey(reference)
+                            .toEmail(candidate.getEmail()).subject(subject).body(emailBody).build());
             receipt = new EmailReceipt(email.getId(), email.getStatus());
         }
         var applicantService = applicants == null ? null : applicants.getIfAvailable();
@@ -199,9 +215,11 @@ public class SubmissionGradingDetailService {
             String reference = "assessment-result:" + id;
             var existing = emails.findFirstByPurposeAndReferenceKeyOrderByIdDesc("ASSESSMENT_RESULT", reference);
             if (existing.isEmpty()) {
-                emails.save(EmailOutbox.builder().purpose("ASSESSMENT_RESULT").referenceKey(reference)
-                        .toEmail(candidate.getEmail()).subject(subject).body(emailBody)
-                        .status(NotificationStatus.PENDING).attempts(0).build());
+                emails.save(mailSender != null
+                        ? mailSender.sendAndBuildOutbox("ASSESSMENT_RESULT", reference, candidate.getEmail(), subject, emailBody)
+                        : EmailOutbox.builder().purpose("ASSESSMENT_RESULT").referenceKey(reference)
+                                .toEmail(candidate.getEmail()).subject(subject).body(emailBody)
+                                .status(NotificationStatus.PENDING).attempts(0).build());
             }
         } catch (Exception ignored) {
             // Do not fail auto-grading flow on notification delivery issue

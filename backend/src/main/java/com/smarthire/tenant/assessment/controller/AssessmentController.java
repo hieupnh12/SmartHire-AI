@@ -84,8 +84,11 @@ public class AssessmentController {
     @PostMapping("/{testId}/assign-to-application/{applicationId}")
     @Operation(summary = "Assign a published template test to one application (staff only)",
             description = "Clones a published template test or sends existing assignment. Moves application to ASSESSMENT.")
-    public ApiResponse<SendAssessmentResponse> assignToApplication(@PathVariable long testId, @PathVariable long applicationId) {
-        return ApiResponse.ok(invitationService.assignToApplication(testId, applicationId));
+    public ApiResponse<SendAssessmentResponse> assignToApplication(
+            @PathVariable long testId,
+            @PathVariable long applicationId,
+            @RequestParam(required = false) String displayTimeNote) {
+        return ApiResponse.ok(invitationService.assignToApplication(testId, applicationId, displayTimeNote));
     }
 
     @GetMapping("/health")

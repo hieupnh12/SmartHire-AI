@@ -24,6 +24,7 @@ export type JobTest = {
   strictProctorEnabled?: boolean;
   proctorMeetUrl?: string | null;
   proctorViolationsCount?: number;
+  displayTimeNote?: string | null;
 };
 export type TestRequest = Pick<JobTest, "jobId" | "title" | "description" | "durationMinutes" | "passingScore" | "objectiveDurationMinutes"> & {
   codingTestWeightPercent?: number | null;
@@ -31,6 +32,7 @@ export type TestRequest = Pick<JobTest, "jobId" | "title" | "description" | "dur
   strictProctorEnabled?: boolean;
   proctorMeetUrl?: string | null;
   proctorViolationsCount?: number;
+  displayTimeNote?: string | null;
 };
 export type TestPage = { items: JobTest[]; total: number; page: number; size: number };
 export type QuestionRequest = {
@@ -102,6 +104,7 @@ export type AvailableAssessment = Pick<JobTest, "id" | "title" | "description" |
   proctorMeetUrl?: string | null;
   proctorApproved?: boolean | null;
   proctorCandidateReady?: boolean | null;
+  displayTimeNote?: string | null;
 };
 
 export type EssayCategory =

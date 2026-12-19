@@ -1,11 +1,15 @@
 package com.smarthire.tenant.auth.service;
 
+import com.smarthire.domain.enums.NotificationStatus;
 import com.smarthire.domain.master.entity.TenantInfo;
+import com.smarthire.domain.tenant.entity.EmailOutbox;
 import com.smarthire.multitenancy.context.TenantContext;
 import com.smarthire.multitenancy.service.TenantRegistryService;
+import com.smarthire.tenant.company.service.CompanyEmailSettingService;
 import com.smarthire.tenant.notification.service.TenantAdminNotificationService;
 import jakarta.mail.internet.MimeMessage;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -33,6 +37,9 @@ public class InviteMailSender {
 
     @Autowired(required = false)
     private TenantAdminNotificationService tenantAdminNotifications;
+
+    @Autowired(required = false)
+    private ObjectProvider<CompanyEmailSettingService> companyEmailSettings;
 
     public InviteMailSender(ObjectProvider<JavaMailSender> mailSender, String from) {
         this(mailSender, from, null);
@@ -91,12 +98,39 @@ public class InviteMailSender {
         return send(to, subject, body, null, replyToEmail, replyToName);
     }
 
+    public EmailOutbox sendAndBuildOutbox(
+            String purpose, String referenceKey, String toEmail, String subject, String body) {
+        String cleanEmail = StringUtils.hasText(toEmail) ? toEmail.trim() : toEmail;
+        boolean sent = false;
+        if (StringUtils.hasText(cleanEmail)) {
+            try {
+                sent = send(cleanEmail, subject, body);
+            } catch (Exception ex) {
+                log.warn("Immediate email failed for {} ({}): {}", cleanEmail, purpose, ex.getMessage());
+            }
+        }
+        return EmailOutbox.builder()
+                .purpose(purpose)
+                .referenceKey(referenceKey)
+                .toEmail(cleanEmail)
+                .subject(subject)
+                .body(body)
+                .status(sent ? NotificationStatus.SENT : NotificationStatus.PENDING)
+                .attempts(sent ? 1 : 0)
+                .sentAt(sent ? Instant.now() : null)
+                .build();
+    }
+
     public boolean send(String to, String subject, String textBody, String htmlBody, String replyToEmail, String replyToName) {
+        SenderIdentity identity = resolveSenderIdentity(tenantRegistry, replyToEmail, replyToName);
+        if (trySendViaCompanyGmail(to, subject, textBody, htmlBody, identity)) {
+            return true;
+        }
+
         JavaMailSender sender = mailSender != null ? mailSender.getIfAvailable() : null;
         if (sender == null || !StringUtils.hasText(from)) {
             return false;
         }
-        SenderIdentity identity = resolveSenderIdentity(tenantRegistry, replyToEmail, replyToName);
         try {
             MimeMessage mimeMessage = sender.createMimeMessage();
             if (mimeMessage != null) {
@@ -141,6 +175,42 @@ public class InviteMailSender {
         } catch (Exception ex) {
             log.warn("Invite email was not delivered to {}: {}", to, ex.getMessage());
             notifySmtpFailure(to);
+            return false;
+        }
+    }
+
+    private boolean trySendViaCompanyGmail(
+            String to,
+            String subject,
+            String textBody,
+            String htmlBody,
+            SenderIdentity identity) {
+        String currentTenant = TenantContext.getCurrentTenant();
+        if (!StringUtils.hasText(currentTenant) || "master".equalsIgnoreCase(currentTenant)) {
+            return false;
+        }
+        CompanyEmailSettingService companyMail = companyEmailSettings != null
+                ? companyEmailSettings.getIfAvailable()
+                : null;
+        if (companyMail == null) {
+            return false;
+        }
+        try {
+            if (!companyMail.isConfigured()) {
+                return false;
+            }
+            return companyMail.sendMail(
+                    to,
+                    subject,
+                    textBody,
+                    htmlBody,
+                    identity.replyToEmail(),
+                    identity.replyToName(),
+                    null,
+                    null,
+                    null);
+        } catch (Exception ex) {
+            log.warn("Company Gmail delivery failed for {} (tenant {}): {}", to, currentTenant, ex.getMessage());
             return false;
         }
     }

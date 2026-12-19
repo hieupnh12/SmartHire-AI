@@ -48,6 +48,9 @@ public class JobAlertService {
     private final ObjectProvider<TenantPublicUrlService> publicUrls;
     private final ObjectProvider<com.smarthire.tenant.notification.email.TenantEmailRenderer> emailRenderer;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.smarthire.tenant.auth.service.InviteMailSender mailSender;
+
     public JobAlertService(
             CvAccess access,
             JobAlertRepository alerts,
@@ -178,12 +181,15 @@ public class JobAlertService {
                         && StringUtils.hasText(candidate.getEmail())
                         && !preferences.emailOff(candidate, NotificationCategory.APPLICATION)) {
                     String subject = "[" + brand + "] " + title;
-                    outbox.save(EmailOutbox.builder()
-                            .purpose(EMAIL_PURPOSE)
-                            .toEmail(candidate.getEmail().trim())
-                            .subject(subject.substring(0, Math.min(255, subject.length())))
-                            .body(emailBody)
-                            .build());
+                    String trimmedSubject = subject.substring(0, Math.min(255, subject.length()));
+                    outbox.save(mailSender != null
+                            ? mailSender.sendAndBuildOutbox(EMAIL_PURPOSE, null, candidate.getEmail(), trimmedSubject, emailBody)
+                            : EmailOutbox.builder()
+                                    .purpose(EMAIL_PURPOSE)
+                                    .toEmail(candidate.getEmail().trim())
+                                    .subject(trimmedSubject)
+                                    .body(emailBody)
+                                    .build());
                 }
             }
         } catch (Exception ex) {

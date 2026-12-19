@@ -153,9 +153,18 @@ public class AssessmentInvitationService {
                     .ifPresent(application::setStage);
         }
 
+        if (request.displayTimeNote() != null) {
+            String note = request.displayTimeNote().trim();
+            test.setDisplayTimeNote(note.isEmpty() ? null : (note.length() > 255 ? note.substring(0, 255) : note));
+            tests.save(test);
+        }
+
         return notifyCandidate(application, test, actor,
                 "Nhà tuyển dụng mời bạn làm bài \"" + test.getTitle() + "\" cho vị trí " + application.getJob().getTitle()
                         + ". Thời gian làm bài " + test.getDurationMinutes() + " phút, bắt đầu tính khi bạn bấm bắt đầu."
+                        + (test.getDisplayTimeNote() != null && !test.getDisplayTimeNote().isBlank()
+                                ? " Thời gian / hạn tham gia: " + test.getDisplayTimeNote() + "."
+                                : "")
                         + (test.isStrictProctorEnabled()
                                 ? " Lưu ý: Bài thi áp dụng Giám sát trực tiếp (Strict Live Proctoring) — bạn cần quét mã QR vào phòng Meet bằng điện thoại phụ góc 45° và chờ Giám sát viên duyệt trước khi bắt đầu."
                                 : ""));
@@ -163,6 +172,11 @@ public class AssessmentInvitationService {
 
     @Transactional
     public SendAssessmentResponse assignToApplication(long testId, long applicationId) {
+        return assignToApplication(testId, applicationId, null);
+    }
+
+    @Transactional
+    public SendAssessmentResponse assignToApplication(long testId, long applicationId, String displayTimeNote) {
         if (!access.staff()) {
             throw new BusinessException("Staff access required", HttpStatus.FORBIDDEN, "ASSESSMENT_FORBIDDEN");
         }
@@ -187,13 +201,13 @@ public class AssessmentInvitationService {
 
         // If this test is already assigned to this application, simply send/resend:
         if (test.getAssignedApplication() != null && test.getAssignedApplication().getId().equals(application.getId())) {
-            return send(testId, new SendAssessmentRequest(applicationId));
+            return send(testId, new SendAssessmentRequest(applicationId, displayTimeNote));
         }
 
         // Check if application already has a dedicated test:
         var existing = tests.findByAssignedApplication_Id(applicationId);
         if (existing.isPresent()) {
-            return send(existing.get().getId(), new SendAssessmentRequest(applicationId));
+            return send(existing.get().getId(), new SendAssessmentRequest(applicationId, displayTimeNote));
         }
 
         // Clone the published template test into a dedicated paper for this application:
@@ -211,6 +225,10 @@ public class AssessmentInvitationService {
                 ? AssessmentGenerationService.shortTitle(test.getJob().getTitle())
                 : test.getTitle();
 
+        String cleanTimeNote = displayTimeNote != null && !displayTimeNote.trim().isEmpty()
+                ? (displayTimeNote.trim().length() > 255 ? displayTimeNote.trim().substring(0, 255) : displayTimeNote.trim())
+                : null;
+
         JobTest paper = JobTest.builder()
                 .job(test.getJob())
                 .assignedApplication(application)
@@ -224,6 +242,7 @@ public class AssessmentInvitationService {
                 .autoGradingEnabled(test.isAutoGradingEnabled())
                 .strictProctorEnabled(strictProctor)
                 .proctorMeetUrl(meetUrl)
+                .displayTimeNote(cleanTimeNote)
                 .origin(test.getOrigin())
                 .status(TestStatus.PUBLISHED)
                 .build();
@@ -347,10 +366,7 @@ public class AssessmentInvitationService {
                         .paragraphs(java.util.List.of(
                                 "Bạn đã nhận được lời mời làm bài kiểm tra đánh giá năng lực chuyên môn cho vị trí " + jobTitle + ".",
                                 body))
-                        .details(java.util.List.of(
-                                new com.smarthire.tenant.notification.email.TenantEmailModel.DetailRow("Vị trí tuyển dụng", jobTitle),
-                                new com.smarthire.tenant.notification.email.TenantEmailModel.DetailRow("Bài kiểm tra", test.getTitle() != null ? test.getTitle() : "Bài đánh giá năng lực"),
-                                new com.smarthire.tenant.notification.email.TenantEmailModel.DetailRow("Thời gian làm bài", test.getDurationMinutes() + " phút")))
+                        .details(buildInvitationDetails(jobTitle, test))
                         .ctaLabel("Bắt Đầu Làm Bài Ngay")
                         .ctaUrl(examUrl)
                         .securityNote("Bài kiểm tra có giám sát tự động. Vui lòng đảm bảo làm bài trung thực và hoàn thành trong thời gian quy định.")
@@ -382,6 +398,21 @@ public class AssessmentInvitationService {
             if (!emailSent) log.warn("Assessment invitation email was not delivered for application {}", application.getId());
         }
         return new SendAssessmentResponse(test.getId(), application.getId(), application.getStatus(), emailSent);
+    }
+
+    private static java.util.List<com.smarthire.tenant.notification.email.TenantEmailModel.DetailRow> buildInvitationDetails(
+            String jobTitle, JobTest test) {
+        var rows = new java.util.ArrayList<com.smarthire.tenant.notification.email.TenantEmailModel.DetailRow>();
+        rows.add(new com.smarthire.tenant.notification.email.TenantEmailModel.DetailRow("Vị trí tuyển dụng", jobTitle));
+        rows.add(new com.smarthire.tenant.notification.email.TenantEmailModel.DetailRow(
+                "Bài kiểm tra", test.getTitle() != null ? test.getTitle() : "Bài đánh giá năng lực"));
+        rows.add(new com.smarthire.tenant.notification.email.TenantEmailModel.DetailRow(
+                "Thời gian làm bài", test.getDurationMinutes() + " phút"));
+        if (test.getDisplayTimeNote() != null && !test.getDisplayTimeNote().isBlank()) {
+            rows.add(new com.smarthire.tenant.notification.email.TenantEmailModel.DetailRow(
+                    "Thời gian / Hạn tham gia", test.getDisplayTimeNote()));
+        }
+        return rows;
     }
 
     private static User resolveReplyUser(User actor, Job job) {

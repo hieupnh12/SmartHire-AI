@@ -81,6 +81,7 @@ export function AutomaticAssessmentCandidateAssigner() {
   const [search, setSearch] = useState("");
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [templateId, setTemplateId] = useState<number | null>(null);
+  const [displayTimeNote, setDisplayTimeNote] = useState("");
 
   // Lấy cấu hình bài tập hiện tại của job
   const configQuery = useQuery({
@@ -190,7 +191,7 @@ export function AutomaticAssessmentCandidateAssigner() {
     mutationFn: async (appIds: number[]) => {
       const results = [];
       for (const id of appIds) {
-        const test = await assessmentGenerationApi.generateForApplication(job.id, id);
+        const test = await assessmentGenerationApi.generateForApplication(job.id, id, displayTimeNote);
         results.push(test);
       }
       return results;
@@ -218,7 +219,7 @@ export function AutomaticAssessmentCandidateAssigner() {
       if (activeTemplateId == null) throw new Error(t("recruiter.assessments.assigner.noTemplateError"));
       const results = [];
       for (const id of appIds) {
-        results.push(await assessmentApi.assignToApplication(activeTemplateId, id));
+        results.push(await assessmentApi.assignToApplication(activeTemplateId, id, displayTimeNote));
       }
       return results;
     },
@@ -243,7 +244,8 @@ export function AutomaticAssessmentCandidateAssigner() {
   });
 
   const resendMutation = useMutation({
-    mutationFn: ({ testId, appId }: { testId: number; appId: number }) => assessmentApi.send(testId, appId),
+    mutationFn: ({ testId, appId }: { testId: number; appId: number }) =>
+      assessmentApi.send(testId, appId, displayTimeNote),
     onSuccess: () => {
       toast.success(
         t("recruiter.assessments.assigner.resendSuccessTitle"),
@@ -388,6 +390,35 @@ export function AutomaticAssessmentCandidateAssigner() {
             <>{t("recruiter.assessments.assigner.templatesAllowedHint")}</>
           )}
         </p>
+      </div>
+
+      {/* Thời gian hiển thị trong lời mời (chỉ hiển thị, không ảnh hưởng luồng thi) */}
+      <div className="mt-2.5 flex flex-col gap-1.5 sm:flex-row sm:items-end">
+        <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs font-semibold text-[#475467] dark:text-slate-300">
+          <span>Thời gian / hạn hiển thị trong lời mời (tùy chọn — chỉ để xem, không khóa bài thi)</span>
+          <input
+            type="text"
+            maxLength={255}
+            value={displayTimeNote}
+            onChange={(e) => setDisplayTimeNote(e.target.value)}
+            placeholder="VD: Trước 23:59 ngày 25/12/2026 hoặc chọn lịch bên cạnh"
+            className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-[13px] font-normal text-[#101828] placeholder:text-slate-400 focus:border-[var(--color-primary)] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+          />
+        </label>
+        <input
+          type="datetime-local"
+          aria-label="Chọn ngày giờ hiển thị"
+          onChange={(e) => {
+            const val = e.target.value;
+            if (!val) return;
+            const [d, hm] = val.split("T");
+            if (d && hm) {
+              const [y, m, day] = d.split("-");
+              setDisplayTimeNote(`Trước ${hm} ngày ${day}/${m}/${y}`);
+            }
+          }}
+          className="h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-[12px] text-[#101828] focus:border-[var(--color-primary)] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+        />
       </div>
 
       {/* Bảng ứng viên */}

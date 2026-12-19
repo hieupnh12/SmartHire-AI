@@ -41,7 +41,10 @@ public class AssessmentGenerationController {
 
     @PostMapping("/generate-for-application/{applicationId}")
     @Operation(summary = "Generate and assign a test to an application from job question bank")
-    public ApiResponse<JobTestResponse> generateForApplication(@PathVariable long jobId, @PathVariable long applicationId) {
-        return ApiResponse.ok(service.generateForApplicationExplicit(jobId, applicationId));
+    public ApiResponse<JobTestResponse> generateForApplication(
+            @PathVariable long jobId,
+            @PathVariable long applicationId,
+            @RequestParam(required = false) String displayTimeNote) {
+        return ApiResponse.ok(service.generateForApplicationExplicit(jobId, applicationId, displayTimeNote));
     }
 }

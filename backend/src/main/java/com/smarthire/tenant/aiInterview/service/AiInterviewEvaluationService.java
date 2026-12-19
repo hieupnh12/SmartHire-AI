@@ -83,6 +83,8 @@ public class AiInterviewEvaluationService {
     private com.smarthire.tenant.workflow.service.RecruitmentWorkflowService workflow;
     @Autowired(required = false)
     private com.smarthire.tenant.assessment.service.AssessmentGenerationService assessmentGeneration;
+    @Autowired(required = false)
+    private com.smarthire.tenant.auth.service.InviteMailSender mailSender;
 
     @Autowired(required = false)
     public void setRagService(InterviewRagService ragService) {
@@ -878,8 +880,25 @@ public class AiInterviewEvaluationService {
                         .build();
                 emailBody = emailRenderer.renderOrFallback("tenant-general.html", model);
             }
-            emails.save(EmailOutbox.builder().purpose("AI_INTERVIEW_RESULT").toEmail(app.getCandidate().getEmail()).subject(title).body(emailBody).build());
-            activity.record(interview, "EMAIL_QUEUED", "AI_INTERVIEW_RESULT");
+            String toEmail = app.getCandidate().getEmail();
+            boolean sent = false;
+            if (mailSender != null && org.springframework.util.StringUtils.hasText(toEmail)) {
+                try {
+                    sent = mailSender.send(toEmail.trim(), title, emailBody);
+                } catch (Exception ignored) {
+                    // Keep PENDING in EmailOutbox for background retry if immediate send fails
+                }
+            }
+            emails.save(EmailOutbox.builder()
+                    .purpose("AI_INTERVIEW_RESULT")
+                    .toEmail(toEmail)
+                    .subject(title)
+                    .body(emailBody)
+                    .status(sent ? com.smarthire.domain.enums.NotificationStatus.SENT : com.smarthire.domain.enums.NotificationStatus.PENDING)
+                    .attempts(sent ? 1 : 0)
+                    .sentAt(sent ? java.time.Instant.now() : null)
+                    .build());
+            activity.record(interview, sent ? "EMAIL_SENT" : "EMAIL_QUEUED", "AI_INTERVIEW_RESULT");
         }
     }
 }
