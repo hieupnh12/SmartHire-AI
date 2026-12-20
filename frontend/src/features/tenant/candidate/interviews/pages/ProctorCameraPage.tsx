@@ -135,17 +135,34 @@ export function ProctorCameraPage() {
           }
         };
 
-        pc.onconnectionstatechange = () => {
+        const handlePeerFailure = () => {
           if (cancelled || terminalStop) return;
-          if (pc.connectionState === "failed" && ws.readyState === WebSocket.OPEN) {
+          if (peersRef.current.get(viewerId) !== pc) return;
+          if (ws.readyState === WebSocket.OPEN) {
             void createPeerForViewer(viewerId);
           }
         };
 
-        const offer = await pc.createOffer();
-        await pc.setLocalDescription(offer);
-        if (ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ type: "offer", viewerId, sdp: offer }));
+        pc.onconnectionstatechange = () => {
+          if (pc.connectionState === "failed") {
+            handlePeerFailure();
+          }
+        };
+
+        pc.oniceconnectionstatechange = () => {
+          if (pc.iceConnectionState === "failed") {
+            handlePeerFailure();
+          }
+        };
+
+        try {
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "offer", viewerId, sdp: offer }));
+          }
+        } catch {
+          // Ignore transient offer failure when peer closes mid-setup
         }
       };
 
@@ -166,7 +183,7 @@ export function ProctorCameraPage() {
           return;
         }
 
-        if (msg.type === "viewer-joined" && msg.viewerId) {
+        if ((msg.type === "viewer-joined" || msg.type === "request-offer") && msg.viewerId) {
           await createPeerForViewer(msg.viewerId);
           return;
         }
@@ -186,16 +203,20 @@ export function ProctorCameraPage() {
         if (msg.type === "answer" && msg.viewerId && msg.sdp) {
           const pc = peersRef.current.get(msg.viewerId);
           if (pc) {
-            await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
-            remoteDescMap.add(msg.viewerId);
-            const queued = pendingIceMap.get(msg.viewerId) ?? [];
-            pendingIceMap.delete(msg.viewerId);
-            for (const candidate of queued) {
-              try {
-                await pc.addIceCandidate(new RTCIceCandidate(candidate));
-              } catch {
-                // Ignore stale ICE
+            try {
+              await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+              remoteDescMap.add(msg.viewerId);
+              const queued = pendingIceMap.get(msg.viewerId) ?? [];
+              pendingIceMap.delete(msg.viewerId);
+              for (const candidate of queued) {
+                try {
+                  await pc.addIceCandidate(new RTCIceCandidate(candidate));
+                } catch {
+                  // Ignore stale ICE
+                }
               }
+            } catch {
+              // Ignore stale/invalid SDP answer
             }
           }
           return;

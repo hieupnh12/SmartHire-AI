@@ -50,17 +50,33 @@ export function ProctorCameraVideo({
   className?: string;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [autoMuted, setAutoMuted] = useState(false);
 
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
+    setAutoMuted(false);
     if (stream) {
       video.srcObject = stream;
-      void video.play().catch(() => undefined);
+      video.muted = muted;
+      void video.play().catch(() => {
+        // Browser autoplay policy may block unmuted playback; fall back to muted so video still renders.
+        video.muted = true;
+        setAutoMuted(true);
+        void video.play().catch(() => undefined);
+      });
     } else {
       video.srcObject = null;
     }
-  }, [stream]);
+  }, [stream, muted]);
+
+  const handleUnmute = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.muted = false;
+    setAutoMuted(false);
+    void video.play().catch(() => undefined);
+  };
 
   return (
     <div className={cn("relative aspect-video w-full overflow-hidden bg-slate-950 flex items-center justify-center", className)}>
@@ -68,9 +84,18 @@ export function ProctorCameraVideo({
         ref={videoRef}
         autoPlay
         playsInline
-        muted={muted}
+        muted={muted || autoMuted}
         className={cn("absolute inset-0 h-full w-full object-contain", !stream && "hidden")}
       />
+      {stream && autoMuted && !muted && (
+        <button
+          type="button"
+          onClick={handleUnmute}
+          className="absolute bottom-2 right-2 z-10 rounded-full border border-white/25 bg-slate-900/80 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-md hover:bg-slate-800 cursor-pointer"
+        >
+          Bấm để bật âm thanh
+        </button>
+      )}
       {!stream && (
         <div className="flex flex-col items-center gap-2 px-4 text-center text-slate-300">
           <Loader2 className={cn(compact ? "size-5" : "size-7", "text-indigo-400", status !== "error" && "animate-spin")} />
