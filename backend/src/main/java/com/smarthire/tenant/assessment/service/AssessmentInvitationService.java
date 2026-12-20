@@ -166,7 +166,7 @@ public class AssessmentInvitationService {
                                 ? " Thời gian / hạn tham gia: " + test.getDisplayTimeNote() + "."
                                 : "")
                         + (test.isStrictProctorEnabled()
-                                ? " Lưu ý: Bài thi áp dụng Giám sát trực tiếp (Strict Live Proctoring) — bạn cần quét mã QR vào phòng Meet bằng điện thoại phụ góc 45° và chờ Giám sát viên duyệt trước khi bắt đầu."
+                                ? " Lưu ý: Bài thi áp dụng Giám sát trực tiếp (Strict Live Proctoring) — bạn cần quét mã QR mở camera giám sát trực tiếp bằng điện thoại phụ góc 45° và chờ Giám sát viên duyệt trước khi bắt đầu."
                                 : ""));
     }
 

@@ -29,7 +29,7 @@ export function isProctorSessionFinished(row: SubmissionSummary) {
 export function canWatchProctorCamera(row: SubmissionSummary) {
   return (
     !isProctorSessionFinished(row) &&
-    (row.proctorCandidateReady || row.proctorApproved || row.status === "IN_PROGRESS")
+    (row.strictProctorEnabled || row.proctorCandidateReady || row.proctorApproved || row.status === "IN_PROGRESS")
   );
 }
 
