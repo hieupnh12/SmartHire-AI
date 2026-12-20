@@ -32,4 +32,5 @@ function buildIceServers(): RTCIceServer[] {
 
 export const PROCTOR_ICE_CONFIG: RTCConfiguration = {
   iceServers: buildIceServers(),
+  iceCandidatePoolSize: 4,
 };

@@ -28,10 +28,31 @@ export function useProctorWebRtcViewer(
     let terminalStop = false;
     let reconnectTimer: number | undefined;
     let pingTimer: number | undefined;
+    let offerRetryTimer: number | undefined;
     let pendingIce: RTCIceCandidateInit[] = [];
     let remoteDescSet = false;
 
+    const clearOfferRetry = () => {
+      if (offerRetryTimer) {
+        window.clearTimeout(offerRetryTimer);
+        offerRetryTimer = undefined;
+      }
+    };
+
+    const scheduleOfferRetry = (ws: WebSocket, attempt = 0) => {
+      clearOfferRetry();
+      if (cancelled || terminalStop || attempt >= 4) return;
+      offerRetryTimer = window.setTimeout(() => {
+        if (cancelled || terminalStop || ws.readyState !== WebSocket.OPEN) return;
+        const state = pcRef.current?.connectionState;
+        if (state === "connected") return;
+        ws.send(JSON.stringify({ type: "request-offer" }));
+        scheduleOfferRetry(ws, attempt + 1);
+      }, 4000);
+    };
+
     const cleanupPeer = () => {
+      clearOfferRetry();
       pendingIce = [];
       remoteDescSet = false;
       if (pcRef.current) {
@@ -107,6 +128,7 @@ export function useProctorWebRtcViewer(
 
           if (msg.type === "candidate-joined") {
             setStatus("connecting");
+            scheduleOfferRetry(ws, 0);
             return;
           }
 
@@ -118,6 +140,7 @@ export function useProctorWebRtcViewer(
 
             pc.ontrack = (trackEvent) => {
               if (cancelled) return;
+              clearOfferRetry();
               const remoteStream = trackEvent.streams[0];
               if (remoteStream) {
                 setStream(remoteStream);
@@ -140,24 +163,51 @@ export function useProctorWebRtcViewer(
               }
             };
 
+            const handleFailure = () => {
+              if (cancelled) return;
+              setStatus("connecting");
+              if (ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: "request-offer" }));
+                scheduleOfferRetry(ws, 1);
+              }
+            };
+
             pc.onconnectionstatechange = () => {
               if (cancelled) return;
               if (pc.connectionState === "connected") {
+                clearOfferRetry();
                 setStatus("connected");
-              } else if (pc.connectionState === "failed" || pc.connectionState === "closed") {
+              } else if (pc.connectionState === "failed") {
+                handleFailure();
+              } else if (pc.connectionState === "closed") {
                 setStatus("waiting");
               } else if (pc.connectionState === "disconnected") {
                 setStatus("connecting");
               }
             };
 
-            await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
-            remoteDescSet = true;
-            await flushIce(pc);
-            const answer = await pc.createAnswer();
-            await pc.setLocalDescription(answer);
-            if (ws.readyState === WebSocket.OPEN) {
-              ws.send(JSON.stringify({ type: "answer", sdp: answer }));
+            pc.oniceconnectionstatechange = () => {
+              if (cancelled) return;
+              if (pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed") {
+                clearOfferRetry();
+                setStatus("connected");
+              } else if (pc.iceConnectionState === "failed") {
+                handleFailure();
+              }
+            };
+
+            try {
+              await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+              remoteDescSet = true;
+              await flushIce(pc);
+              const answer = await pc.createAnswer();
+              await pc.setLocalDescription(answer);
+              if (ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ type: "answer", sdp: answer }));
+              }
+              scheduleOfferRetry(ws, 1);
+            } catch {
+              handleFailure();
             }
             return;
           }
