@@ -104,7 +104,7 @@ export function AssessmentProctorHubPage() {
     const finishedStatuses = new Set(["SUBMITTED", "PENDING", "GRADING", "COMPLETED", "GRADED", "FAILED", "EXPIRED"]);
     return rows.filter(
       (r) =>
-        (r.proctorCandidateReady || r.proctorApproved || r.status === "IN_PROGRESS") &&
+        (r.strictProctorEnabled || r.proctorCandidateReady || r.proctorApproved || r.status === "IN_PROGRESS") &&
         !r.submittedAt &&
         !finishedStatuses.has(r.status) &&
         !r.proctorTerminatedReason,
